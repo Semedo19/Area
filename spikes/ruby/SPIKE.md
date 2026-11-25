@@ -2,7 +2,7 @@
 
 ## TIMEBOX
 
-* Temps passé : ~XX minutes
+* Temps passé : ~20 minutes
 * Timebox prévue : 30 minutes
 
 ## WHERE
