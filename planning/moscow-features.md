@@ -28,7 +28,7 @@ au-delà du titre, les dépendances et ce qui recoupe le socle obligatoire.
 | AI-EVAL | 2 | **Exige AI-NODE** (5 points à eux deux). Jeu étiqueté ≥ 15 exemples, métrique rejouable, 2 mesures datées. | Won't | → section 4 |
 | AI-GUARD | 2 | Sans AI-NODE. Corpus ≥ 20 attaques, retrait de données perso puis restitution octet pour octet, journal des blocages. | Won't | → section 4 |
 | AI-MULTIMODAL | 2 | Sans AI-NODE. Nœud audio/image → texte, limites de taille et de durée, format non supporté refusé sans casser la chaîne. | Won't | → section 4 |
-| AI-NODE | 3 | Abstraction modèle réel + déterministe, quotas et timeout, cache, dry run, 2 cas d'usage. Clé d'API d'un fournisseur : coût, et service tiers pendant la démo. | Won't | → section 4 |
+| AI-NODE | 3 | Abstraction modèle réel + déterministe, quotas et timeout, cache, dry run, 2 cas d'usage. Dépend du moteur, des key paths et d'ENG-EXT, donc démarre en dernier. Sortie du modèle à valider dans le moteur. Pas de coût avec un petit modèle local. | Won't | → section 4 |
 | AI-PROMPT | 1 | Sans AI-NODE. Prompts versionnés hors du code, rollback par configuration, comparaison de 2 versions sur ≥ 10 entrées. | Won't | → section 4 |
 | AI-REVIEW | 2 | Sans modèle. Run suspendu qui survit à un redémarrage, liste web + mobile, expiration configurable. Touche moteur, web et mobile. | Won't | → section 4 |
 | ENG-ADMIN | 2 | Rôle admin, désactivation d'utilisateurs et de services, audit des actions. Écrans web en plus. | **Should** | Ajoute une nouvelle partie au produit, avec ses écrans. Profite de SEC-CRYPTO, mais aucune Must n'en dépend. |
@@ -92,17 +92,52 @@ catalogue, qui partage ce temps avec le socle. Ça donne un ordre de grandeur, p
 
 Pour chaque élément : pourquoi pas cette fois. Les features qui partagent la même raison sont regroupées.
 
-- **AI-NODE, AI-EVAL, AI-PROMPT, AI-GUARD** : pas de modèle de langage dans notre produit. AI-NODE coûte
-  3 points, une clé d'API chez un fournisseur (coût possible) et fait dépendre la démo d'un tiers. Sans lui,
-  AI-EVAL est impossible, et AI-PROMPT comme AI-GUARD protègent des échanges avec un modèle qu'on n'a pas : leurs
-  critères se démontrent sur une implémentation factice, mais sans besoin réel derrière. On préfère protéger
-  les données qu'on stocke vraiment (SEC-CRYPTO).
-- **AI-MULTIMODAL** : transformer voix ou image en texte n'a de valeur qu'avec une vraie reconnaissance, donc
-  un modèle ou une API tierce. Elle impose aussi de représenter des données non textuelles dans le modèle de
-  données, pour un cas d'usage qu'aucun de nos services ne demande.
-- **AI-REVIEW** : ajoute du travail mobile (liste des validations en attente), alors qu'on a écarté SEC-AUTH
-  justement pour ne pas charger le mobile. Un run suspendu qui survit à un redémarrage impose aussi de
-  persister l'état d'exécution, avant même que notre modèle de workflow soit stabilisé.
+- **AI-NODE** : trop de risque pour 3 points dans notre situation.
+  - *Un seul porteur possible* : un seul membre maîtrise le sujet. S'il est bloqué, personne ne reprend, et une
+    feature incomplète compte 0. Le sujet met en garde contre l'effort concentré sur un seul membre.
+  - *Démarre en dernier* : le nœud ne se branche qu'une fois le moteur, les key paths et l'interface d'ENG-EXT
+    prêts. Sur 7 semaines avec les fêtes, c'est la feature la plus exposée au retard.
+  - *Sortie non fiable* : la réponse du modèle n'est pas garantie conforme à la forme déclarée, surtout avec un
+    petit modèle. Aucune feature du catalogue ne règle ça : il faut la valider et en définir la sémantique
+    d'échec dans le moteur.
+
+  Les autres faiblesses ont une solution : l'injection et les données personnelles sont réglées par AI-GUARD,
+  les régressions de prompt par AI-PROMPT, la preuve de qualité par AI-EVAL, et un petit modèle local évite tout
+  coût. Mais les ajouter concentrerait encore plus la sélection sur un seul membre.
+
+  On lui préfère des features qui renforcent ce que le socle construit de toute façon (ENG-EXT, ENG-ASYNC,
+  SEC-CRYPTO). On ne la prévoit pas non plus pour la révision de M2 : si elle est déjà risquée au début, elle
+  le sera encore plus avec moins de temps devant nous.
+- **AI-EVAL, AI-PROMPT, AI-GUARD** : leur **seul problème est qu'AI-NODE est en Won't**. Ce sont des
+  features qui encadrent un nœud IA ; sans lui, elles rempliraient leurs critères sur une implémentation
+  factice, sans besoin réel derrière. Ce qu'elles apporteraient avec AI-NODE :
+  - *AI-EVAL* : exige AI-NODE. Mesure la qualité du nœud sur un jeu étiqueté, ce qui répond à la question
+    « comment savez-vous que votre IA a raison ? ». Mais AI-NODE + AI-EVAL font 5 points, trop concentrés sur
+    un seul membre.
+  - *AI-PROMPT* : rend le nœud maintenable (prompts versionnés, retour en arrière par configuration,
+    comparaison de deux versions). Utile dès qu'un prompt tourne en production, pas avant.
+  - *AI-GUARD* : répond directement à deux risques d'AI-NODE cités plus haut, le contenu d'un mail qui oriente
+    le modèle et les données personnelles envoyées au fournisseur.
+- **AI-MULTIMODAL** : un nouveau type de donnée, pour un besoin qu'on n'a pas.
+  - *Pas de cas d'usage* : aucun des services envisagés ne produit de notes vocales ou de photos à exploiter.
+  - *Mêmes coûts qu'AI-NODE* : transformer voix ou image en texte demande une vraie reconnaissance, donc un
+    modèle ou une API tierce, avec les mêmes questions de coût, de dépendance et de données envoyées dehors.
+  - *Touche la persistance* : le modèle de données doit représenter des contenus non textuels (fichiers
+    binaires), et le sujet exige d'en déclarer et vérifier la durée et le lieu de conservation, un sujet
+    qui recoupe SEC-GDPR.
+  - *Touche le moteur* : un format non supporté doit terminer le run dans un état documenté sans casser la
+    chaîne, donc avant que notre sémantique d'échec soit fixée.
+- **AI-REVIEW** : pas de modèle d'IA, mais un gros changement du moteur au mauvais moment.
+  - *Nouvel état d'exécution* : un run peut être suspendu, approuvé, rejeté (distinct d'un échec) ou expiré
+    après un délai configurable. C'est notre modèle de workflow et notre sémantique d'échec qu'il faut
+    revoir, avant même qu'ils soient stabilisés.
+  - *Survie au redémarrage* : l'état d'un run suspendu doit être persisté, ce qui impose la forme de
+    l'exécution, déjà tranchée par ENG-ASYNC.
+  - *Les trois parties touchées* : moteur, web (liste, édition de la valeur avant approbation, reprise de la
+    chaîne) et mobile (liste des validations en attente), alors qu'on a écarté SEC-AUTH justement pour ne pas
+    charger le mobile.
+  - *Candidate à M2* : une fois ENG-ASYNC livrée, l'état d'exécution persistant existe déjà et AI-REVIEW
+    devient beaucoup moins chère.
 - **ENG-TEMPLATES** : 3 points pour une feature isolée, dont aucune autre ne profite. ENG-ASYNC occupe déjà la
   place du gros chantier de la sélection.
 - **SEC-AUTH** : seule feature SEC qui ajoute du travail côté mobile (protection contre l'interception du code
