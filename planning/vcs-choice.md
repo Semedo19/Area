@@ -64,7 +64,7 @@ GitHub n'est pas un choix de notre part. On en dépend pourtant : GitHub Project
 
 Ce qui est déjà fixé dans nos conventions et appliqué sur ce dépôt :
 
-- **Branches** : jamais de commit direct sur `main`. Une tâche = une branche nommée `<type>/<id-tâche>-<slug>`.
+- **Branches** : jamais de commit direct sur `main`. Une tâche = une branche nommée `<type>/<slug>` (par exemple `docs/vcs`).
 - **Commits** : Conventional Commits en anglais, `type(zone): description`.
 - **Pull requests** : petites, une seule préoccupation, rattachées à une issue, avec un modèle de description (`.github/pull_request_template.md`). Relue par un autre membre que l'auteur avant le merge.
 - **Rebase** sur `origin/main` avant de demander la revue. `git push --force-with-lease` uniquement sur sa propre branche.
