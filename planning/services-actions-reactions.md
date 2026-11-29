@@ -55,6 +55,7 @@ sur les hooks :
 | **MVP (14/12)** | issue ouverte (1) → condition sur `{{ trigger.labels }}` → si `bug` : message Discord dans #bugs (12) + commentaire sur l'issue (4) ; sinon : commentaire seul (4) | Le tri des bugs est visible tout de suite par l'équipe. N'utilise que GitHub et Discord : ni limite d'utilisateurs, ni expiration de jeton (§5). |
 | **Démo finale (4 réactions, 4 services)** | mail reçu `subject:bug` (5) → créer une issue (3) → message Discord avec `{{ node_1.url }}` (12) → créer l'événement « Traiter le bug » (8) → répondre à `{{ trigger.from }}` avec le lien de l'issue (6) | Un bug signalé par mail est pris en charge sans ressaisie. Montre le passage de données entre nœuds. |
 | CI cassée | run en échec sur `main` (2) → créer une issue (3) + message Discord (12) | Utilisable sur notre propre dépôt dès que la CI existe (M2). |
+| Bug signalé sur Discord | message dans #bugs (11) → créer une issue avec `{{ trigger.content }}` (3) → répondre dans le salon avec `{{ node_1.url }}` (12) | On signale un bug sans quitter Discord. |
 | Réunion imminente | événement dans 10 min (7) → message Discord avec le lien de la visio (12) | Plus besoin de rappeler la réunion à la main. |
 | Playlist d'équipe | titre liké (9) → ajout à la playlist commune (10) + partage sur Discord (12) | Une AREA courte qui couvre Spotify. |
 
