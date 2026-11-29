@@ -23,40 +23,40 @@ valent encore au moins 8 points. Autrement dit : points Must ≥ 8 + difficulté
 `Diff.` = catégorie du sujet (1 petit, 2 moyen, 3 gros). La colonne « Coût réel » donne ce que le sujet exige
 au-delà du titre, les dépendances et ce qui recoupe le socle obligatoire.
 
-| ID | Diff. | Coût réel, dépendances, recoupements | Case | Pourquoi (1 ligne) |
-|---|---|---|---|---|
-| AI-EVAL | 2 | **Exige AI-NODE** (5 points à eux deux). Jeu étiqueté ≥ 15 exemples, métrique rejouable, 2 mesures datées. | Won't | → section 4 |
-| AI-GUARD | 2 | Sans AI-NODE. Corpus ≥ 20 attaques, retrait de données perso puis restitution octet pour octet, journal des blocages. | Won't | → section 4 |
-| AI-MULTIMODAL | 2 | Sans AI-NODE. Nœud audio/image → texte, limites de taille et de durée, format non supporté refusé sans casser la chaîne. | Won't | → section 4 |
-| AI-NODE | 3 | Abstraction modèle réel + déterministe, quotas et timeout, cache, dry run, 2 cas d'usage. Dépend du moteur, des key paths et d'ENG-EXT, donc démarre en dernier. Sortie du modèle à valider dans le moteur. Pas de coût avec un petit modèle local. | Won't | → section 4 |
-| AI-PROMPT | 1 | Sans AI-NODE. Prompts versionnés hors du code, rollback par configuration, comparaison de 2 versions sur ≥ 10 entrées. | Won't | → section 4 |
-| AI-REVIEW | 2 | Sans modèle. Run suspendu qui survit à un redémarrage, liste web + mobile, expiration configurable. Touche moteur, web et mobile. | Won't | → section 4 |
-| ENG-ADMIN | 2 | Rôle admin, désactivation d'utilisateurs et de services, audit des actions. Écrans web en plus. | **Should** | Ajoute une nouvelle partie au produit, avec ses écrans. Profite de SEC-CRYPTO, mais aucune Must n'en dépend. |
-| ENG-ADR | 1 | Recoupe les ADR déjà prévus à M1. ≥ 3 ADR dont un sur le moteur ; n'importe quel membre doit décrire le produit sous une option rejetée. | **Must** | Les ADR sont déjà dus pour M1 ; le travail en plus est de savoir défendre les options rejetées. |
-| ENG-ASYNC | 3 | Broker ou file existante + worker séparé, arrêtable sans perte. Impose la forme de l'exécution des hooks : l'ADR correspondant reste à écrire. Un service de plus dans le compose. | **Must** | Un partenaire lent ne bloque plus l'API, et un worker arrêté ne perd pas le travail en attente. Tranche du même coup la façon d'exécuter les hooks. |
-| ENG-EXT | 2 | Recoupe le socle (about.json, abstractions, HOWTOCONTRIBUTE). Discipline git : le commit du dernier nœud ne touche que ce nœud et son enregistrement. Ajout d'un nœud en direct en soutenance. | **Must** | Recoupe le socle, et rend bon marché l'ajout de services et d'Actions/REActions (voir le périmètre facultatif plus bas). |
-| ENG-RETRY | 2 | Sans broker. Retry borné à délais croissants, idempotence des REActions à effet de bord, dead letter + rejeu. | **Could** | Complète ENG-ASYNC : une erreur passagère d'un tiers se rattrape sans doubler l'effet de bord. Dépend de la sémantique d'échec d'un nœud, à trancher par ADR. |
-| ENG-TEMPLATES | 3 | Export/import d'AREA sans jetons, rattachement aux subscriptions de l'importeur, rejet des fichiers altérés, format versionné. | Won't | → section 4 |
-| SEC-AUTH | 2 | Allow list de redirections, rejet des callbacks rejoués, protection contre l'interception du code **aussi sur mobile**, rate limit et journal. | Won't | → section 4 |
-| SEC-CRYPTO | 2 | Jetons tiers (stockés de toute façon par le socle) chiffrés avec un chiffrement authentifié, clé hors dépôt et hors BDD, rotation documentée, altération détectée. | **Must** | Les jetons tiers sont la donnée la plus sensible et le socle les stocke de toute façon. Rend presque gratuit le critère « jetons » de SYS-BACKUP. |
-| SEC-DEPS | 1 | Scan automatique sur serveur + 2 clients, seuil bloquant. S'appuie sur la CI exigée à M2. | **Must** | Se branche sur la CI exigée à M2. |
-| SEC-GDPR | 2 | Inventaire des données, export, suppression complète avec révocation des jetons, rétention appliquée, sort des backups documenté. | **Should** | S'appuie sur SEC-CRYPTO (jetons). Attention : avec SYS-BACKUP, il faut documenter ce que devient un compte supprimé dans les backups. |
-| SEC-SSRF | 2 | N'a de sens que si un utilisateur fournit une URL (REAction requête HTTP, webhook…). Plages privées, résolution DNS changeante, redirections, timeout et taille max. | Won't | → section 4 |
-| SEC-THREAT | 3 | Modèle de menace + chaîne d'attaque rejouée en direct avec preuves + ≥ 2 indicateurs de détection implémentés. Beaucoup de doc et de démo. | Won't | → section 4 |
-| SYS-BACKUP | 2 | Backups planifiés hors du conteneur BDD, restauration en une commande, perte maximale chiffrée, jetons protégés dans les backups. | **Should** | Profite de SEC-CRYPTO (jetons déjà chiffrés dans les dumps), mais aucune Must n'en dépend. |
-| SYS-HEALTH | 1 | Endpoint de santé par dépendance (BDD, OIDC, hooks), réponse en moins d'1 s même si une dépendance est injoignable. | **Must** | Petite, et se greffe sur le Docker Compose exigé. Doit aussi surveiller le broker et le worker d'ENG-ASYNC, qui exécutent les hooks. |
-| SYS-K8S | 3 | Manifests complets, cluster pendant la soutenance, plusieurs réplicas, diagnostic en ligne de commande. S'ajoute au Docker Compose exigé, ne le remplace pas. | Won't | → section 4 |
-| SYS-OBS | 3 | Recoupe le socle (le mobile doit montrer ce que les workflows ont fait). Records de run immuables, métriques lisibles par un outil du marché, dashboard provisionné, vues web. | Won't | → section 4 |
-| SYS-RELEASE | 2 | Images taguées dans un registre, release auto avec APK + changelog, rollback auto, redéploiement d'une ancienne version. Prolonge le « déploiement sans étape manuelle » de M3. | Won't | → section 4 |
-| SYS-SECRETS | 1 | Recoupe le socle (`.env.example`, aucun secret dans les logs). Scan de l'historique propre, un clone frais démarre. | **Must** | Recoupe les règles de sécurité de base qu'on applique de toute façon. |
+| ID | Diff. | Coût réel, dépendances, recoupements | Case | Responsable | Pourquoi (1 ligne) |
+|---|---|---|---|---|---|
+| AI-EVAL | 2 | **Exige AI-NODE** (5 points à eux deux). Jeu étiqueté ≥ 15 exemples, métrique rejouable, 2 mesures datées. | Won't | — | → section 4 |
+| AI-GUARD | 2 | Sans AI-NODE. Corpus ≥ 20 attaques, retrait de données perso puis restitution octet pour octet, journal des blocages. | Won't | — | → section 4 |
+| AI-MULTIMODAL | 2 | Sans AI-NODE. Nœud audio/image → texte, limites de taille et de durée, format non supporté refusé sans casser la chaîne. | Won't | — | → section 4 |
+| AI-NODE | 3 | Abstraction modèle réel + déterministe, quotas et timeout, cache, dry run, 2 cas d'usage. Dépend du moteur, des key paths et d'ENG-EXT, donc démarre en dernier. Sortie du modèle à valider dans le moteur. Pas de coût avec un petit modèle local. | Won't | — | → section 4 |
+| AI-PROMPT | 1 | Sans AI-NODE. Prompts versionnés hors du code, rollback par configuration, comparaison de 2 versions sur ≥ 10 entrées. | Won't | — | → section 4 |
+| AI-REVIEW | 2 | Sans modèle. Run suspendu qui survit à un redémarrage, liste web + mobile, expiration configurable. Touche moteur, web et mobile. | Won't | — | → section 4 |
+| ENG-ADMIN | 2 | Rôle admin, désactivation d'utilisateurs et de services, audit des actions. Écrans web en plus. | **Should** | Guillaume | Ajoute une nouvelle partie au produit, avec ses écrans. Profite de SEC-CRYPTO, mais aucune Must n'en dépend. |
+| ENG-ADR | 1 | Recoupe les ADR déjà prévus à M1. ≥ 3 ADR dont un sur le moteur ; n'importe quel membre doit décrire le produit sous une option rejetée. | **Must** | Guillaume | Les ADR sont déjà dus pour M1 ; le travail en plus est de savoir défendre les options rejetées. |
+| ENG-ASYNC | 3 | Broker ou file existante + worker séparé, arrêtable sans perte. Impose la forme de l'exécution des hooks : l'ADR correspondant reste à écrire. Un service de plus dans le compose. | **Must** | Thiago | Un partenaire lent ne bloque plus l'API, et un worker arrêté ne perd pas le travail en attente. Tranche du même coup la façon d'exécuter les hooks. |
+| ENG-EXT | 2 | Recoupe le socle (about.json, abstractions, HOWTOCONTRIBUTE). Discipline git : le commit du dernier nœud ne touche que ce nœud et son enregistrement. Ajout d'un nœud en direct en soutenance. | **Must** | Orion | Recoupe le socle, et rend bon marché l'ajout de services et d'Actions/REActions (voir le périmètre facultatif plus bas). |
+| ENG-RETRY | 2 | Sans broker. Retry borné à délais croissants, idempotence des REActions à effet de bord, dead letter + rejeu. | **Could** | Thiago | Complète ENG-ASYNC : une erreur passagère d'un tiers se rattrape sans doubler l'effet de bord. Dépend de la sémantique d'échec d'un nœud, à trancher par ADR. |
+| ENG-TEMPLATES | 3 | Export/import d'AREA sans jetons, rattachement aux subscriptions de l'importeur, rejet des fichiers altérés, format versionné. | Won't | — | → section 4 |
+| SEC-AUTH | 2 | Allow list de redirections, rejet des callbacks rejoués, protection contre l'interception du code **aussi sur mobile**, rate limit et journal. | Won't | — | → section 4 |
+| SEC-CRYPTO | 2 | Jetons tiers (stockés de toute façon par le socle) chiffrés avec un chiffrement authentifié, clé hors dépôt et hors BDD, rotation documentée, altération détectée. | **Must** | Orion | Les jetons tiers sont la donnée la plus sensible et le socle les stocke de toute façon. Rend presque gratuit le critère « jetons » de SYS-BACKUP. |
+| SEC-DEPS | 1 | Scan automatique sur serveur + 2 clients, seuil bloquant. S'appuie sur la CI exigée à M2. | **Must** | Thiago | Se branche sur la CI exigée à M2. |
+| SEC-GDPR | 2 | Inventaire des données, export, suppression complète avec révocation des jetons, rétention appliquée, sort des backups documenté. | **Should** | Orion | S'appuie sur SEC-CRYPTO (jetons). Attention : avec SYS-BACKUP, il faut documenter ce que devient un compte supprimé dans les backups. |
+| SEC-SSRF | 2 | N'a de sens que si un utilisateur fournit une URL (REAction requête HTTP, webhook…). Plages privées, résolution DNS changeante, redirections, timeout et taille max. | Won't | — | → section 4 |
+| SEC-THREAT | 3 | Modèle de menace + chaîne d'attaque rejouée en direct avec preuves + ≥ 2 indicateurs de détection implémentés. Beaucoup de doc et de démo. | Won't | — | → section 4 |
+| SYS-BACKUP | 2 | Backups planifiés hors du conteneur BDD, restauration en une commande, perte maximale chiffrée, jetons protégés dans les backups. | **Should** | Lucas | Profite de SEC-CRYPTO (jetons déjà chiffrés dans les dumps), mais aucune Must n'en dépend. |
+| SYS-HEALTH | 1 | Endpoint de santé par dépendance (BDD, OIDC, hooks), réponse en moins d'1 s même si une dépendance est injoignable. | **Must** | Guillaume | Petite, et se greffe sur le Docker Compose exigé. Doit aussi surveiller le broker et le worker d'ENG-ASYNC, qui exécutent les hooks. |
+| SYS-K8S | 3 | Manifests complets, cluster pendant la soutenance, plusieurs réplicas, diagnostic en ligne de commande. S'ajoute au Docker Compose exigé, ne le remplace pas. | Won't | — | → section 4 |
+| SYS-OBS | 3 | Recoupe le socle (le mobile doit montrer ce que les workflows ont fait). Records de run immuables, métriques lisibles par un outil du marché, dashboard provisionné, vues web. | Won't | — | → section 4 |
+| SYS-RELEASE | 2 | Images taguées dans un registre, release auto avec APK + changelog, rollback auto, redéploiement d'une ancienne version. Prolonge le « déploiement sans étape manuelle » de M3. | Won't | — | → section 4 |
+| SYS-SECRETS | 1 | Recoupe le socle (`.env.example`, aucun secret dans les logs). Scan de l'historique propre, un clone frais démarre. | **Must** | Lucas | Recoupe les règles de sécurité de base qu'on applique de toute façon. |
 
 Périmètre facultatif du socle (le reste du socle n'est pas négociable) :
 
-| Élément | Case | Pourquoi |
-|---|---|---|
-| Client iOS (bonus du sujet) | Won't| Pas du tout prioritaire et demanderai trop de travail.|
-| Plus de 5 services / plus de 10 Actions + REActions | Should | Le but est de faciliter le plus possible la création de services et d'Actions/REActions donc ça demanderai théoriquement pas trop de travail. |
-| Une 3e langue | Could | Si on intègre bien la traduction, ça devrait être assez facile de faire une troisième langue. |
+| Élément | Case | Responsable | Pourquoi |
+|---|---|---|---|
+| Client iOS (bonus du sujet) | Won't | — | Pas du tout prioritaire et demanderai trop de travail. |
+| Plus de 5 services / plus de 10 Actions + REActions | Should | Lucas | Le but est de faciliter le plus possible la création de services et d'Actions/REActions donc ça demanderai théoriquement pas trop de travail. |
+| Une 3e langue | Could | Guillaume | Si on intègre bien la traduction, ça devrait être assez facile de faire une troisième langue. |
 
 ## 3. Répartition de l'effort
 
@@ -87,6 +87,23 @@ de la sélection, une Could pas commencée à M2 sort de la sélection à ce mom
 
 **Approximation assumée.** On raisonne en semaines alors que les pourcentages portent sur l'effort du
 catalogue, qui partage ce temps avec le socle. Ça donne un ordre de grandeur, pas un planning.
+
+**Répartition par membre.** Points du catalogue portés par chacun, entre parenthèses la difficulté. Le
+périmètre facultatif du socle ne compte pas dans D.
+
+| Membre | Must | Should | Could | Points | Périmètre facultatif |
+|---|---|---|---|---|---|
+| Guillaume | ENG-ADR (1), SYS-HEALTH (1) | ENG-ADMIN (2) | — | 4 | Une 3e langue |
+| Lucas | SYS-SECRETS (1) | SYS-BACKUP (2) | — | 3 | Plus de 5 services / plus de 10 Actions + REActions |
+| Orion | ENG-EXT (2), SEC-CRYPTO (2) | SEC-GDPR (2) | — | 6 | — |
+| Thiago | ENG-ASYNC (3), SEC-DEPS (1) | — | ENG-RETRY (2) | 6 | — |
+| **Total** | 11 | 6 | 2 | 19 | |
+
+Dépendances entre porteurs, à caler dans le découpage des tâches :
+- SYS-HEALTH (Guillaume) surveille le broker et le worker d'ENG-ASYNC (Thiago).
+- SYS-BACKUP (Lucas) et ENG-ADMIN (Guillaume) profitent du chiffrement des jetons de SEC-CRYPTO (Orion).
+- SEC-GDPR (Orion) documente ce que devient un compte supprimé dans les backups de SYS-BACKUP (Lucas).
+- Les services en plus (Lucas) s'ajoutent par l'interface d'ENG-EXT (Orion).
 
 ## 4. Won't this time — annoncé à l'équipe
 
@@ -162,5 +179,5 @@ Pour chaque élément : pourquoi pas cette fois. Les features qui partagent la m
 - [x] La case Won't n'est pas vide : 13 features, justifiées en section 4.
 - [x] Points Must : 11 ; plus grosse Must : ENG-ASYNC (3) ; Must sans elle : 8 (doit rester ≥ 8, atteint pile).
 - [x] Domaines couverts : Must ENG 6, SEC 3, SYS 2 ; sélection totale ENG 10, SEC 5, SYS 4 ; AI 0.
-- [x] Chaque feature retenue a un responsable, et chacun des 4 membres en porte au moins une.
+- [x] Chaque feature retenue a un responsable (section 2), et chacun des 4 membres en porte au moins une (section 3).
 - [x] Chaque membre sait défendre chaque ligne « Pourquoi » à voix haute.
