@@ -1,0 +1,34 @@
+name: spike-mongodb
+
+# Every credential comes from .env (see .env.example): `${VAR:?}` stops compose
+# with an error if a variable is missing, instead of starting with an empty value.
+
+services:
+  mongo:
+    image: mongo:9.0.8
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?MONGO_ROOT_USERNAME missing}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD missing}
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:?MONGO_DATABASE missing}
+      # Read by init/01-create-app-user.js, on the first start only (empty volume).
+      APP_USERNAME: ${APP_USERNAME:?APP_USERNAME missing}
+      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD missing}
+    ports:
+      # Bound to the loopback only: the database is not reachable from the network.
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./init:/docker-entrypoint-initdb.d:ro
+      # Applied on demand, not at startup (see SPIKE.md, "Commandes pour tester").
+      - ./schema.js:/schema.js:ro
+    healthcheck:
+      # `ping` needs no authentication, so the healthcheck holds no secret.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+volumes:
+  mongo-data:
