@@ -86,15 +86,17 @@ dépassement s'y discute.
 | MoSCoW | La case de la feature additionnelle. Les tâches du socle sont en Must. |
 | Estimation (h) | Heures de travail effectif, revue non comprise. |
 | Size | Déduite de l'estimation : XS ≤ 1 h, S 2 h, M 3 à 4 h, L 5 à 6 h, XL 8 h. |
-| Start date, Target date | Calculées à la section 6. Ce sont elles qui alimentent la vue Roadmap. |
+| Start date, Target date | Calculées à la section 6. Ce sont des champs d'issue définis par l'organisation : ils appartiennent à l'issue, et le Project les affiche. Ce sont eux qui alimentent la vue Roadmap. |
 | Relations *blocked by* | Les dépendances de la colonne « Dépend de ». Une carte bloquée affiche l'icône Blocked. |
 
 Les labels suivent le journal des conventions : un `type:*`, au moins un `zone:*`, les `domain:*` concernés,
 l'identifiant de la feature additionnelle (`ENG-EXT`…), `needs-decision` sur les ADR, `contract` quand la tâche
 touche le contrat OpenAPI ou le schéma BDD, et `external` quand elle dépend d'un tiers.
 
-Le champ **Priority** n'a aucune option, et la vue « Priority board » qui le regroupe est donc vide. On propose de
-les supprimer : l'ordre vient du jalon, de la case MoSCoW et du chemin critique.
+**Priority** (Urgent, High, Medium, Low) et **Effort** (High, Medium, Low) sont aussi des champs d'issue de
+l'organisation. On propose de ne pas s'en servir : l'ordre vient du jalon, de la case MoSCoW et du chemin critique,
+et l'estimation en heures est plus précise qu'Effort. La vue « Priority board », qui regroupe par Priority, reste
+donc vide : on propose de la supprimer.
 
 ## 5. Vues du Project
 
