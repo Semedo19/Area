@@ -2,7 +2,8 @@
 
 Par défaut : simulation. Les vérifications (lecture seule) tournent, rien n'est créé.
 Avec --apply : crée labels, milestones, champs du Project manquants, issues, sous-issues,
-relations « blocked by », puis remplit les champs du Project.
+relations « blocked by », puis remplit les champs du Project. Les champs d'issue définis par
+l'organisation (Start date, Target date chez EpitechPGE3-2026) sont remplis sur l'issue.
 
 Reprise : les numéros créés sont gardés dans le fichier d'état. Relancer la même commande
 reprend là où elle s'est arrêtée, sans créer de doublon.
@@ -201,10 +202,52 @@ Toutes les sous-issues sont fermées.
 """
 
 
+# ------------------------------------------------------------------ champs d'issue
+# Une organisation peut définir des champs d'issue (Start date, Target date, Priority…). Le Project les
+# affiche, mais ils appartiennent à l'issue : `gh project item-edit` les refuse, il faut setIssueFieldValue.
+ISSUE_FIELDS_QUERY = """query($o: String!) { organization(login: $o) { issueFields(first: 50) { nodes {
+  __typename
+  ... on IssueFieldDate { id name }
+  ... on IssueFieldNumber { id name }
+  ... on IssueFieldText { id name }
+  ... on IssueFieldSingleSelect { id name options { id name } }
+} } } }"""
+ISSUE_FIELD_TYPE = {"date": "IssueFieldDate", "number": "IssueFieldNumber", "select": "IssueFieldSingleSelect"}
+KIND = {"DATE": "date", "NUMBER": "number", "SINGLE_SELECT": "select"}
+ISSUE_FIELDS = {}
+
+
+def org_issue_fields():
+    """Champs d'issue de l'organisation du dépôt : nom -> id, type, options. Vide pour un compte personnel."""
+    data = gh("api", "graphql", "-f", f"query={ISSUE_FIELDS_QUERY}", "-f", f"o={REPO.split('/')[0]}",
+              read=True, parse=True, check=False) or {}
+    org = (data.get("data") or {}).get("organization") or {}
+    nodes = (org.get("issueFields") or {}).get("nodes") or []
+    return {n["name"]: {"id": n["id"], "type": n["__typename"],
+                        "options": {o["name"]: o["id"] for o in n.get("options", [])}}
+            for n in nodes if n.get("name")}
+
+
+def issue_field_input(name, kind, value):
+    """Une entrée IssueFieldCreateOrUpdateInput, écrite en littéral GraphQL (ids et dates sans guillemets)."""
+    f = ISSUE_FIELDS[name]
+    if kind == "select":
+        return f'{{fieldId: "{f["id"]}", singleSelectOptionId: "{f["options"][value]}"}}'
+    if kind == "number":
+        return f'{{fieldId: "{f["id"]}", numberValue: {float(value)}}}'
+    return f'{{fieldId: "{f["id"]}", dateValue: "{value}"}}'
+
+
+def set_issue_fields_mutation(inputs):
+    return ("mutation($id: ID!) { setIssueFieldValue(input: {issueId: $id, issueFields: ["
+            + ", ".join(inputs) + "]}) { clientMutationId } }")
+
+
 # ------------------------------------------------------------------ vérifications
 def preflight():
     """Tout ce qui peut faire échouer la création, vérifié avant la première écriture."""
     problems, todo = [], []
+    ISSUE_FIELDS.update(org_issue_fields())
     if gh("repo", "view", REPO, "--json", "name", read=True, check=False) is None:
         sys.exit(f"dépôt introuvable ou inaccessible : {REPO}")
     for code, (name, login) in MEMBERS.items():
@@ -221,14 +264,27 @@ def preflight():
     if missing:
         problems.append(f"le champ Status du Project n'a pas les options {missing} : ajoute-les dans les réglages "
                         "du Project (Settings → Status)")
+    on_issue = []
     for name, (kind, options) in FIELDS.items():
-        if name not in fields:
+        if name in ISSUE_FIELDS:
+            f = ISSUE_FIELDS[name]
+            if f["type"] != ISSUE_FIELD_TYPE[KIND[kind]]:
+                problems.append(f"« {name} » est un champ d'issue de l'organisation de type {f['type']}, "
+                                f"le script attend {kind}")
+            elif options and [o for o in options if o not in f["options"]]:
+                lack = [o for o in options if o not in f["options"]]
+                problems.append(f"le champ d'issue « {name} » de l'organisation n'a pas les options {lack}")
+            else:
+                on_issue.append(name)
+        elif name not in fields:
             todo.append(f"champ « {name} » ({kind}) à créer dans le Project")
         elif options:
             have = [o["name"] for o in fields[name].get("options", [])]
             lack = [o for o in options if o not in have]
             if lack:
                 problems.append(f"le champ « {name} » n'a pas les options {lack} : ajoute-les dans le Project")
+    if on_issue:
+        todo.append(f"champs d'issue de l'organisation, remplis sur chaque issue : {', '.join(on_issue)}")
     labels = set(gh("label", "list", "--repo", REPO, "--limit", "300", "--json", "name", "--jq", ".[].name",
                     read=True).splitlines())
     new_labels = [lab for lab in LABELS if lab not in labels]
@@ -286,7 +342,7 @@ def main():
     existing = {f["name"] for f in gh("project", "field-list", ARGS.project, "--owner", OWNER,
                                       "--format", "json", read=True, parse=True)["fields"]}
     for name, (kind, options) in FIELDS.items():
-        if name not in existing:
+        if name not in existing and name not in ISSUE_FIELDS:
             extra = ["--single-select-options", ",".join(options)] if options else []
             gh("project", "field-create", ARGS.project, "--owner", OWNER, "--name", name, "--data-type", kind, *extra)
 
@@ -339,6 +395,20 @@ def main():
     def field_id(name):
         return fields[name]["id"] if name in fields else "0"
 
+    def project_field_args(name, kind, value):
+        if kind == "select":
+            flag = ["--single-select-option-id", option(name, value)]
+        elif kind == "number":
+            flag = ["--number", str(value)]
+        else:
+            flag = ["--date", value]
+        return ["--field-id", field_id(name), *flag]
+
+    def node_id(key):
+        if not APPLY:
+            return "0"
+        return gh("api", f"repos/{REPO}/issues/{state[key]}", "--jq", ".node_id", read=True)
+
     filled = state.setdefault("_fields", [])
     targets = [(k, None) for k in EPIC_KEYS] + [(x["key"], x) for x in TASKS]
     for key, x in targets:
@@ -352,19 +422,25 @@ def main():
             end, h, moscow = max(y["e"] for y in ts), None, None
         else:
             start, end, h, moscow = x["s"], x["e"], x["h"], x["moscow"]
-        edits = []
+        values = []  # (champ, type, valeur)
         if key not in REUSED:
-            edits.append(["--field-id", field_id("Status"), "--single-select-option-id", option("Status", "To do")])
+            values.append(("Status", "select", "To do"))
         if start is not None:
-            edits.append(["--field-id", field_id("Start date"), "--date", s.days[start].isoformat()])
-        edits.append(["--field-id", field_id("Target date"), "--date", s.days[end].isoformat()])
+            values.append(("Start date", "date", s.days[start].isoformat()))
+        values.append(("Target date", "date", s.days[end].isoformat()))
         if h:
-            edits.append(["--field-id", field_id("Estimation (h)"), "--number", str(h)])
-            edits.append(["--field-id", field_id("Size"), "--single-select-option-id", option("Size", size(h))])
+            values += [("Estimation (h)", "number", h), ("Size", "select", size(h))]
         if moscow:
-            edits.append(["--field-id", field_id("MoSCoW"), "--single-select-option-id", option("MoSCoW", moscow)])
-        for e in edits:
-            gh("project", "item-edit", "--id", item, "--project-id", project_id, *e)
+            values.append(("MoSCoW", "select", moscow))
+        on_issue = []
+        for name, kind, value in values:
+            if name in ISSUE_FIELDS:
+                on_issue.append(issue_field_input(name, kind, value))
+            else:
+                gh("project", "item-edit", "--id", item, "--project-id", project_id,
+                   *project_field_args(name, kind, value))
+        if on_issue:
+            gh("api", "graphql", "-f", f"query={set_issue_fields_mutation(on_issue)}", "-f", f"id={node_id(key)}")
         filled.append(key)
         save()
 

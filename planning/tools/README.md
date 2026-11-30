@@ -35,7 +35,8 @@ Régénère le document. Le texte fixe est dans `board-template.md`, les tableau
 1. Créer le dépôt et le Project, ajouter les quatre membres comme collaborateurs du dépôt.
 2. Dans le Project, donner au champ **Status** les options `To do`, `Doing`, `Need review`, `Blocked`, `Done`.
    C'est la seule chose que le script ne sait pas faire. Les autres champs, les labels et les milestones manquants
-   sont créés par le script.
+   sont créés par le script. Si l'organisation définit déjà Start date et Target date comme champs d'issue (c'est le
+   cas d'EpitechPGE3-2026), le script les remplit sur chaque issue au lieu de créer des champs dans le Project.
 3. Simulation : elle vérifie tout en lecture seule et n'écrit rien.
 
    ```bash
