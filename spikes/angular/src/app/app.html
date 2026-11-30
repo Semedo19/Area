@@ -1,0 +1,10 @@
+<main>
+  <h1>Ping</h1>
+  @if (error()) {
+    <p role="alert">Server unreachable: {{ error() }}</p>
+  } @else if (status()) {
+    <p>Server status: {{ status() }}</p>
+  } @else {
+    <p>Loading…</p>
+  }
+</main>
