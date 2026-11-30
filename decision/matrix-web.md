@@ -1,8 +1,7 @@
-# Matrice de décision pondérée — front web (version indicative)
+# Matrice de décision pondérée — front web
 
-> **Version indicative, pas la matrice d'équipe.** La matrice d'équipe est faite par Thiago (#41). Aucun PoC web
-> n'existe encore (#23) : toutes les notes s'appuient sur la documentation et sont à revoir quand les trois
-> `SPIKE.md` seront écrits.
+> Matrice d'équipe (#41). Les PoC web de #45 (`spikes/{react,vue,angular}/SPIKE.md`) ne mesurent que l'appel à
+> `GET /ping` et la bascule de langue, en 30 minutes : les notes s'appuient donc sur la documentation (« doc »).
 
 Options : les trois candidates du PoC front (#23), **React (TypeScript)**, **Vue 3 (TypeScript)** et **Angular**.
 
@@ -85,7 +84,7 @@ Ils ne départagent pas les trois options pour ce projet :
 
 ## Justification des notes
 
-Toutes les notes sont « doc » : aucun PoC web n'existe encore. Les faits cités sont détaillés en annexe.
+Toutes les notes sont « doc » : les PoC web ne mesurent que l'appel à `/ping` et la bascule de langue. Les faits cités sont détaillés en annexe.
 
 ### React — 105 / 125
 
