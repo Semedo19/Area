@@ -23,7 +23,10 @@ Vérifié avec `npm run dev` dans le navigateur et `npm run lint` sans erreur.
 
 ## WHAT TOOK THE MOST TIME
 
-_À compléter par le membre qui a fait le spike._
+**Les recherches pour mettre en place les deux langues.**
+
+- Une fois l'appel à `/ping` fonctionnel, le reste de la timebox est passé en recherches sur la façon d'ajouter le français et l'anglais à une application Vue 3 : quelle bibliothèque utiliser, puis comment la configurer et la brancher sur l'application.
+- `vue-i18n` a été identifié et installé, mais la timebox s'est terminée avant que la configuration aboutisse.
 
 Points observables dans le code à la fin de la timebox :
 
