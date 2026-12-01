@@ -59,9 +59,9 @@ t("M1a", "E0", "O", 1, "M1", "Board du projet : `planning/board-project.md`, lim
 t("M1b", "E0", "ALL", 1, "M1", "Valider en équipe le découpage jusqu'à M3 : tâches, porteurs, dates, dépendances",
   "M1a", "type:docs zone:planning",
   done="Chaque membre a relu ses tâches ; écarts corrigés dans le Project")
-t("M1c", "E0", "ALL", 1, "M1", "Question d'architecture de chaque membre, reportée dans le tableau d'équipe",
+t("M1c", "E0", "ALL", 1, "M1", "Question d'architecture de chaque membre, un fichier par membre dans `docs/architecture/questions/`",
   "", "type:docs zone:planning",
-  done="Une question par membre, écrite et rattachée à un ADR à venir")
+  done="Une question par membre, écrite et commitée par lui, rattachée à l'ADR qui la tranchera")
 t("M1d", "E0", "ALL", 1, "M1", "Relecture croisée du rendu M1",
   "M1b M1c", "type:docs zone:docs",
   done="Les livrables M1 du sujet sont cochés un par un")

@@ -200,7 +200,7 @@ Chaque épopée est une issue parente. Ses tâches en sont les sous-issues.
 
 ## 10. Tâches par épopée
 
-Les clés (D5, N1…) servent de référence jusqu'à la création des issues, puis les numéros d'issue les remplacent.
+Chaque tâche garde sa clé (D5, N1…), suivie du numéro de son issue une fois créée.
 « **ne tient pas** » : la tâche ne trouve pas de place avant le 15/01 (section 8).
 
 {TASKS}
