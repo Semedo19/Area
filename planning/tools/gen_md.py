@@ -17,10 +17,14 @@ NAME["ALL"] = "Tous"
 
 
 def who(x):
-    return NAME[x["who"]]
+    if x["who"] == "ALL":
+        return NAME["ALL"]
+    return ", ".join(NAME[c] for c in x["who"])
 
 
 def span(x):
+    if x["key"] in s.DONE:
+        return "fait"
     if x["s"] is None or s.days[x["e"]] > s.DEADLINE[x["ms"]]:
         return "**ne tient pas**"
     a, b = s.fmt(x["s"]), s.fmt(x["e"])
@@ -48,8 +52,8 @@ def issue(key):
 def capacity_table():
     rows = ["| Membre | Capacité M2 | Planifié M2 | Capacité M3 | Must M3 | Should M3 | Could M3 | Total M3 |",
             "|---|---|---|---|---|---|---|---|"]
-    a2, b2 = s.IDX[dt.date(2026, 12, 1)], s.IDX[dt.date(2026, 12, 11)]
-    a3, b3 = s.IDX[dt.date(2026, 12, 15)], s.IDX[dt.date(2027, 1, 15)]
+    a2, b2 = s.IDX[s.M2_START], s.IDX[s.DEADLINE["M2"]]
+    a3, b3 = s.IDX[s.M3_START], s.IDX[s.DEADLINE["M3"]]
     for p in s.PEOPLE:
         c2 = sum(s.CAP0[p][a2:b2 + 1])
         c3 = sum(s.CAP0[p][a3:b3 + 1])
@@ -87,7 +91,7 @@ def tasks_tables():
 
 
 def deferred_list():
-    keys = ["N3", "D9", "W5", "W4", "S3", "MB1", "C4", "F7", "F10", "MB2", "H1", "N5", "X6", "K2", "K3", "SS1", "F11", "DP1"]
+    keys = ["W5", "S3", "N5", "H1", "X6", "K2", "K3", "SS1", "F11", "DP1"]
     return "\n".join(f"| {k} | {s.task[k]['title']} | {who(s.task[k])} | {span(s.task[k])} |" for k in keys)
 
 
@@ -111,7 +115,7 @@ def overflow_table():
 def must_end():
     rows = []
     for p in s.PEOPLE:
-        e = max(x["e"] for x in s.T if x["who"] == p and x["moscow"] == "Must")
+        e = max(x["e"] for x in s.T if x["who"] == p and x["moscow"] == "Must" and x["key"] not in s.DONE)
         rows.append(f"{NAME[p]} {s.fmt(e)}")
     return ", ".join(rows)
 

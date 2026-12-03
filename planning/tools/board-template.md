@@ -7,8 +7,25 @@ Livrables M1 couverts (`area-project.pdf`) :
 Ce fichier est aussi le `board-project.md` de l'exercice kanban du bootstrap : notre board, avec nos propres
 limites.
 
-**Statut** : proposition du 30/11, à valider en équipe (tâche M1b). L'outil est déjà choisi : GitHub Project
+**Statut** : validé en équipe le 30/11 (tâche M1b), replanifié le 03/12. L'outil est GitHub Project
 (`planning/pm-tool-comparison.md`).
+
+**Révision du 03/12.**
+- **Ce qui a changé** :
+  - Les zones : Guillaume prend le client web, Lucas le client mobile, Thiago la base, Docker, la CI, les
+    connecteurs et le worker. Orion garde le cœur du serveur, et les features additionnelles gardent leur porteur.
+  - M2 doit livrer les deux clients avec un parcours utilisable, et plus seulement le serveur et le web.
+  - Le temps de travail jusqu'à M2 : 6 h par jour de semaine et 2 h par jour de week-end.
+  - Guillaume ne travaille ni le jeudi ni le vendredi.
+- **Pourquoi** : au 03/12, aucune tâche de M2 n'avait commencé (le plan en prévoyait dès le 01/12), et l'équipe
+  veut montrer les deux clients à M2.
+- **Ce que ça coûte** :
+  - les deux week-ends avant M2 sont utilisés par tout le monde ;
+  - le builder v0 passe au 15/12 ;
+  - l'intégration du 11/12 se fait sans Guillaume ;
+  - Thiago finit ses Must le 15/01, sans marge.
+
+  Le détail est dans les sections 6 à 8.
 
 ## 1. Méthode : kanban à flux tiré, rythmé par les jalons
 
@@ -32,8 +49,8 @@ Ce qu'on emprunte à d'autres méthodes :
 |---|---|
 | Chaque lundi, 30 min | Point d'équipe, dans cet ordre : la colonne Blocked, puis Need review, puis les dates du chemin critique. Ensuite, chacun choisit ses tâches de la semaine dans To do. |
 | Au fil de l'eau | Le porteur change le statut de sa carte quand il change. Une PR en Need review se relit **avant** de tirer une nouvelle tâche. |
-| 10/12 et 11/12 | Plan mis à jour et analyse des changements (J4), révision de la sélection de features et redécoupage des tâches M3 (J5). |
-| 15/12 et 14/01 | Rétrospective M2 (J6), post-mortem (J10). |
+| 10/12 et 12/12 | Plan mis à jour et analyse des changements (J4), révision de la sélection de features, répétition de la démo et redécoupage des tâches M3 (J5). |
+| 15/12 et 12/01 | Rétrospective M2 (J6), post-mortem (J10). |
 
 ## 2. Colonnes
 
@@ -109,85 +126,110 @@ donc vide : on propose de la supprimer.
 
 ## 6. Comment les dates sont calculées
 
-Hypothèses :
-- **20 h par membre et par semaine**, soit 4 h par jour ouvré. Du 21/12 au 01/01, le rythme est divisé par deux
-  (2 h par jour), sans travail le 25/12 ni le 01/01. Rien n'est planifié le 14/12 ni le 18/01, jours de jalon.
+Hypothèses, depuis la révision du 03/12 :
+- **Point de départ** : rien n'est planifié avant le 03/12. Les tâches de M1 sont faites et gardent leur date.
+- **Jusqu'à M2** : 6 h par jour de semaine, et 3 h le 03/12, déjà entamé. Les deux week-ends comptent 2 h par jour.
+- **Après M2** : 20 h par semaine, soit 4 h par jour de semaine, sans week-end. Du 21/12 au 01/01, le rythme est
+  divisé par deux, et on ne travaille ni le 25/12 ni le 01/01.
+- **Guillaume** ne travaille ni le jeudi ni le vendredi. Après M2, il fait 6 h ses autres jours de semaine (3 h
+  pendant les fêtes).
+- **Jours de jalon** : rien n'est planifié le 14/12 ni le 18/01.
 - **Taille des tâches** : au plus 4 h jusqu'à M2, au plus 8 h après. Les tâches de M3 sont redécoupées à M2,
   quand on en saura plus.
 - **Une dépendance entre deux personnes coûte au moins un jour** : le temps de la revue et du merge.
-- Chacun enchaîne ses tâches une par une. À date égale, on prend d'abord celle dont dépend la plus longue chaîne
-  de travail.
+- **Ordre des tâches** : chacun enchaîne ses tâches une par une. À date égale, passent d'abord les tâches qui en
+  débloquent d'autres (ADR, images Docker, polling), puis celle dont dépend la plus longue chaîne de travail.
 - **Ordre des cases** : à M3, toutes les Must d'un membre passent avant ses Should, et ses Should avant ses Could.
-- Les réunions à quatre ont une date fixe : 30/11, 01/12, 11/12, 15/12, puis du 13/01 au 15/01.
-- Revues de PR, points d'équipe et imprévus ne sont pas comptés dans les durées : c'est la marge.
+- **Réunions et jalons à date fixe** : 07/12, 10/12, 11/12, 12/12, 15/12, puis 08/01, 11/01, 12/01 et 13/01.
+  Toutes tombent un jour où Guillaume travaille, sauf l'intégration du 11/12, faite sans lui.
+- **Non compté** : revues de PR, points d'équipe et imprévus. C'est la marge.
 
 Au total : {N_TASKS} tâches et {TOTAL_H} h de travail planifié, réunions comprises.
 
 Le calcul est fait par `planning/tools/schedule.py`, à partir de `planning/tools/plan_data.py`. Pour changer le
-découpage, on modifie ce fichier puis on régénère ce document (`planning/tools/README.md`).
+découpage, on modifie ce fichier, puis on régénère ce document (`planning/tools/README.md`).
 
 ## 7. Capacité et charge
 
 {CAPACITY}
 
-Capacité de M2 : du 01/12 au 11/12. Le week-end du 12-13/12 est gardé en réserve. Capacité de M3 : du 15/12 au
-15/01. Les heures planifiées comptent les réunions à quatre.
+Capacité de M2 : du 03/12 au 13/12, week-ends compris. Capacité de M3 : du 15/12 au 15/01. Les heures planifiées
+comptent les réunions à quatre.
 
-### M2 : une première version ne tenait pas
+### M2 : ce qu'on livre
 
-La première version du découpage demandait 148 h avant M2 pour 144 h de capacité. Avec un jour de revue à chaque
-passage de relais, la chaîne « auth → OAuth → GitHub → web » finissait le 17/12, trois jours après le jalon.
+- **Serveur** :
+  - Docker Compose avec PostgreSQL, le serveur, le worker et la file de travail ;
+  - inscription et connexion locales ;
+  - abonnement OAuth2 à GitHub ;
+  - API des workflows, avec la structure vérifiée à l'enregistrement ;
+  - `about.json`, le nœud condition et la substitution des key paths ;
+  - polling dédupliqué, et exécution des runs par le worker ;
+  - description OpenAPI servie, avec son interface.
+- **Web** : inscription, connexion, relier son compte GitHub, liste et activation des workflows.
+- **Mobile** : adresse du serveur réglable, connexion, liste et activation des workflows, APK produit par le
+  Compose.
+- **Workflow de bout en bout** : une issue GitHub déclenche une condition sur son label, puis un message Discord et
+  un commentaire sur l'issue. Il tourne sans client ouvert. Pour la démo, on le crée depuis l'interface de l'API.
+- **CI** : lint, tests et build du serveur (avec `govulncheck`), du web et du mobile.
+- **Docs** : les ADR de M2, la doc d'architecture v0 et le plan mis à jour.
 
-M2 n'exige ni le builder, ni le mobile (`area-project.pdf`, jalon 2). On a donc reporté après M2 tout ce que le
-jalon ne demande pas. Pour M2, le workflow se crée depuis l'interface navigable de l'API, et le client web se
-limite à l'inscription, la connexion et la liste des workflows.
+Catalogue observable à M2 : 8 points sur 19, au-dessus du tiers exigé (6,3).
+- ENG-ADR (1) : les ADR D2 à D10.
+- ENG-ASYNC (3) : file, worker et exécution hors de la requête.
+- ENG-EXT (2) : interface et registre des nœuds, `about.json`.
+- SYS-SECRETS (1) : `.env.example`.
+- SEC-DEPS (1) : `govulncheck` dans la CI.
+
+Ne tient pas avant M2, et passe juste après :
 
 | Clé | Reporté après M2 | Qui | Dates |
 |---|---|---|---|
 {DEFERRED}
 
-Ce qui reste observable à M2 sur le catalogue : ENG-ADR (1, les ADR D2 à D8 et D10), ENG-ASYNC (3, file, worker et
-exécution hors requête), ENG-EXT (2, interface et registre des nœuds), SYS-SECRETS (1, `.env.example`), SEC-DEPS
-(1, `govulncheck` dans la CI). Soit 8 points sur 19, au-dessus du tiers exigé (6,3).
+Le builder v0 (W5) est le seul élément du parcours web qui manque. Guillaume n'a que 26 h avant M2 : il ne
+travaille ni le jeudi ni le vendredi, et ne peut commencer le web que le samedi 05/12.
 
 ### M2 : aucune marge
 
-Les quatre membres finissent leur dernière tâche M2 le **10/12**. Le 11/12 est réservé à l'intégration du workflow
-de bout en bout (X5) et à la répétition (J5). Un jour de retard n'importe où entame le week-end de réserve.
+Week-ends compris, M2 demande 158 h pour 167 h de capacité, soit 95 %. Tout le monde finit sa dernière tâche M2 le
+12 ou le 13/12. Les week-ends ne sont donc pas une réserve : ils sont déjà planifiés.
 
-La chaîne la plus fragile est celle du contrat, avec deux passages de relais :
-**D3 → C1 → C2** (Guillaume, 02/12 → 07/12) **→ S2** (Orion, 08/12 → 09/12) **→ N4** (Guillaume, 10/12) **→ X5**.
-L'inscription et la connexion (S2) attendent le code généré depuis le contrat. L'API des workflows (N4) attend S2
-et le schéma de la base (N2, Lucas).
+L'intégration de bout en bout (X5) a lieu le vendredi 11/12 avec Orion, Lucas et Thiago. L'exécuteur des runs (X3)
+et l'API des workflows (N4) finissent le matin même. La répétition de la démo (J5) se fait à quatre le samedi 12/12.
 
-Autres chaînes sans marge : **D7 → X1 → X2 → X3**, du choix de la file de travail à l'exécuteur de runs (Thiago),
-puis **S2 → K1**, le flux OAuth (Orion).
+Les chaînes les plus fragiles :
+- **Le contrat** : D3 → C1 → C2 (Lucas, 03/12 → 08/12), puis S2 (Orion, 09/12), puis N4 (Orion, 10/12 → 11/12),
+  puis X5. L'inscription et la connexion attendent le code généré depuis le contrat, et l'API des workflows
+  attend la connexion et le schéma de la base (N2, Thiago).
+- **La file de travail** : D7 → F2 → X1 → X2 → X3 (Thiago, 03/12 → 11/12). C'est la question d'architecture de
+  Thiago, et elle porte ENG-ASYNC.
+- **Le web** : D2, puis W1 → W2 → W3 (Guillaume, 05/12 → 08/12). L'écran des services (W4) attend le flux OAuth
+  d'Orion (K1, 10/12) et se fait le week-end du 12-13/12.
 
 Ce qui casse M2 en premier, et la parade :
-- **Un ADR qui n'est pas tranché le 02/12.** D2, D3, D5, D7 et D8 bloquent tout le reste. Ils se tranchent en
-  équipe le 01/12 (D1), et le porteur rédige le lendemain.
-- **Le contrat (C1) qui tarde.** Il bloque le serveur et le web. Guillaume le livre d'abord pour l'auth et les
-  workflows, puis l'étend dans des PR dédiées.
+- **Un ADR qui tarde.** D3, D5, D7 et D8 bloquent le reste. Leurs porteurs les tranchent le 03 ou le 04/12, avec
+  le statut « proposé ». L'équipe les valide en relisant la PR, sans attendre la réunion du 07/12.
+- **Le contrat (C1) qui tarde.** Il bloque le serveur et les deux clients. Lucas le livre d'abord pour l'auth et les
+  workflows, puis l'étend dans des PR dédiées. Les clients avancent contre un mock dérivé du contrat.
 - **Une revue qui traîne.** Avec la limite de Need review à 3, une PR qui attend passe avant toute nouvelle tâche.
 
-## 8. M3 : les Should et les Could ne tiennent pas
+## 8. M3 : les Should et les Could ne tiennent pas toutes
 
-Les Must tiennent : chacun a fini les siennes avant les répétitions du 13 au 15/01, mais sans marge pour Orion.
-Dernière tâche Must de chacun : {MUST_END}.
+Les Must tiennent : chacun a fini les siennes avant les répétitions du 11 au 13/01, sauf Thiago, qui finit le
+15/01 sans marge. Dernière tâche Must de chacun : {MUST_END}.
 
-Les Should et les Could ne tiennent pas. Au rythme prévu, chacune démarre après les Must de son porteur, entre le
-08/01 et le 12/01, et **aucune n'est terminée au 15/01** :
+Les Should et les Could démarrent après les Must de leur porteur, entre le 05/01 et le 15/01. Seules celles de
+Lucas tiennent avant le 15/01 :
 
 {OVERFLOW}
 
-Or une feature incomplète compte 0. Laisser chacun commencer « sa » Should en janvier, c'est risquer d'en finir
-zéro sur quatre.
+Or une feature incomplète compte 0. SEC-GDPR et ENG-ADMIN, à moitié faites, ne rapporteraient rien.
 
 **À trancher à M2**, dernière occasion de changer la sélection (J5). Trois pistes, à chiffrer avec le plan mis à
 jour :
-1. Retirer ENG-RETRY (Could) et une Should, et mettre deux membres sur chacune des Should restantes.
-2. Garder la sélection, mais démarrer une Should par membre dès le 04/01, en sachant qu'une Must risque alors de
-   glisser.
+1. Retirer ENG-RETRY (Could) et une Should, et reporter leurs heures sur les Should restantes.
+2. Garder la sélection, mais démarrer chaque Should plus tôt, en sachant qu'une Must risque alors de glisser.
 3. Augmenter le temps passé sur le projet en janvier, si chacun le peut.
 
 Le seuil D ≥ 8 n'est pas en jeu : les Must valent 11 points.
