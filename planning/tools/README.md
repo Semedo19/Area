@@ -62,6 +62,28 @@ Régénère le document. Le texte fixe est dans `board-template.md`, les tableau
 6. À la main, dans la vue Board : limites WIP Doing 4, Need review 3, Blocked 2 (menu de chaque colonne,
    *Set limit*).
 
+## Replanifier et mettre à jour les issues existantes
+
+Après une modification de `plan_data.py` (porteurs, jalons, dépendances, durées) :
+
+```bash
+python3 schedule.py
+python3 create_issues.py --repo ORG/DEPOT --project NUMERO --reuse E1=44 --reuse M1a=7 --reuse M1c=66 --sync
+python3 create_issues.py --repo ORG/DEPOT --project NUMERO --reuse E1=44 --reuse M1a=7 --reuse M1c=66 --sync --apply
+python3 gen_md.py board-template.md --state issues-ORG-DEPOT.json > ../board-project.md
+```
+
+La synchronisation ne crée rien. Elle aligne sur le plan :
+- les assignés, le jalon et le corps des issues que le script a générées ;
+- les relations *blocked by* entre issues du plan ;
+- les dates, l'estimation, la taille et la case MoSCoW.
+
+Elle ne touche jamais au statut des cartes, ni aux issues réutilisées (`--reuse`), ni aux relations ajoutées à la
+main vers des issues hors du plan. Sans `--apply`, elle lit l'état réel et compte ce qui changerait.
+
+Le fichier d'état `issues-ORG-DEPOT.json` relie chaque clé du plan (D5, N1…) à son numéro d'issue. Il est
+versionné, parce que la synchronisation et le document en ont besoin à chaque replanification.
+
 Options utiles :
 - `--with-m1` crée aussi les tâches du jalon M1 (épopée E0). Par défaut, elles sont ignorées : M1 est passé.
 - `--reuse E1=44` réutilise une issue existante au lieu d'en créer une. Option répétable.

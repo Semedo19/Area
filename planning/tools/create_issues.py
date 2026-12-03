@@ -8,12 +8,20 @@ l'organisation (Start date, Target date chez EpitechPGE3-2026) sont remplis sur 
 Reprise : les numéros créés sont gardés dans le fichier d'état. Relancer la même commande
 reprend là où elle s'est arrêtée, sans créer de doublon.
 
+Avec --sync : ne crée rien, aligne les issues existantes sur le plan après une replanification.
+Assignés, jalon et corps des issues générées par ce script, relations « blocked by » entre issues du
+plan, dates, estimation, taille et case MoSCoW. Le statut des cartes n'est jamais touché, ni les
+issues réutilisées (--reuse), ni les relations ajoutées à la main vers des issues hors du plan.
+
 Exemple :
     python3 create_issues.py --repo ORG/NOUVEAU-DEPOT --project 12
     python3 create_issues.py --repo ORG/NOUVEAU-DEPOT --project 12 --apply
+    python3 create_issues.py --repo ORG/DEPOT --project 12 --sync           # simulation de la synchro
+    python3 create_issues.py --repo ORG/DEPOT --project 12 --sync --apply
 """
 import argparse
 import json
+from collections import defaultdict
 import os
 import subprocess
 import sys
@@ -92,6 +100,7 @@ parser.add_argument("--reuse", action="append", default=[], metavar="CLE=NUMERO"
                     help="réutiliser une issue existante pour une clé (ex. E1=44), répétable")
 parser.add_argument("--state", help="fichier d'état (par défaut : issues-<owner>-<nom>.json)")
 parser.add_argument("--pause", type=float, default=3.0, help="secondes entre deux écritures (défaut : 3)")
+parser.add_argument("--sync", action="store_true", help="aligner les issues existantes sur le plan, sans rien créer")
 ARGS = parser.parse_args()
 
 REPO = ARGS.repo
@@ -141,8 +150,13 @@ def save():
             json.dump(state, f, indent=1)
 
 
+def people(code):
+    """« ALL » ou une ou plusieurs initiales (« OLT »)."""
+    return list(MEMBERS) if code == "ALL" else list(code)
+
+
 def logins(code):
-    return [MEMBERS[p][1] for p in (MEMBERS if code == "ALL" else [code])]
+    return [MEMBERS[p][1] for p in people(code)]
 
 
 def size(h):
@@ -154,7 +168,7 @@ def ref(key):
 
 
 def selected_tasks():
-    keep = [x for x in s.T if ARGS.with_m1 or x["ms"] != "M1"]
+    keep = [x for x in s.T if ARGS.with_m1 or ARGS.sync or x["ms"] != "M1"]
     keys = {x["key"] for x in keep}
     for x in keep:
         x["deps"] = [d for d in x["deps"] if d in keys]
@@ -173,7 +187,7 @@ EPIC_KEYS = [k for k in EPICS if any(x["epic"] == k for x in TASKS)]
 
 def task_body(x):
     deps = "\n".join(f"- {ref(d)} {s.task[d]['title']}" for d in x["deps"]) or "- aucune"
-    who = ", ".join(MEMBERS[p][0] for p in (MEMBERS if x["who"] == "ALL" else [x["who"]]))
+    who = ", ".join(MEMBERS[p][0] for p in people(x["who"]))
     start = s.fmt(x["s"]) if x["s"] is not None else "—"
     return f"""Épopée : {ref(x['epic'])}. Tâche `{x['key']}` du découpage (`planning/board-project.md`).
 
@@ -454,5 +468,159 @@ def main():
               "hors pauses imposées par GitHub. Rien n'a été envoyé. Ajoute --apply pour lancer.")
 
 
+# ------------------------------------------------------------------ synchronisation
+MARKER = "du découpage (`planning/board-project.md`"
+
+
+def norm(text):
+    return (text or "").replace("\r\n", "\n").strip()
+
+
+def epic_milestone(k):
+    return max((x for x in TASKS if x["epic"] == k), key=lambda x: x["e"])["ms"]
+
+
+def wanted_dates(key):
+    x = s.task.get(key)
+    if x is None:
+        ts = [y for y in TASKS if y["epic"] == key and y["key"] not in s.DONE] or [y for y in TASKS if y["epic"] == key]
+        return s.days[min(y["s"] for y in ts if y["s"] is not None)].isoformat(), s.days[max(y["e"] for y in ts)].isoformat()
+    start = s.days[x["s"]].isoformat() if x["s"] is not None else None
+    return start, s.days[x["e"]].isoformat()
+
+
+def current_dates(keys):
+    """Dates actuelles (champs d'issue de l'organisation), lues par lots de 40."""
+    out = {}
+    name = REPO.split("/")
+    for i in range(0, len(keys), 40):
+        part = keys[i:i + 40]
+        body = " ".join(f"k{j}: issue(number: {state[k]}) {{ issueFieldValues(first: 10) {{ nodes {{ "
+                        f"... on IssueFieldDateValue {{ value field {{ ... on IssueFieldDate {{ name }} }} }} }} }} }}"
+                        for j, k in enumerate(part))
+        q = f'{{ repository(owner: "{name[0]}", name: "{name[1]}") {{ {body} }} }}'
+        data = gh("api", "graphql", "-f", f"query={q}", parse=True, read=True)["data"]["repository"]
+        for j, k in enumerate(part):
+            out[k] = {n["field"]["name"]: n["value"] for n in data[f"k{j}"]["issueFieldValues"]["nodes"] if n}
+    return out
+
+
+def sync():
+    problems, _, project_id, _, _ = preflight()
+    print(f"Synchronisation : {REPO}, Project {OWNER}/{ARGS.project}, état dans {STATE}")
+    if problems:
+        print("\nÀ corriger avant de lancer :")
+        for p in problems:
+            print(f"  - {p}")
+        sys.exit(1)
+    keys = [k for k in EPIC_KEYS] + [x["key"] for x in TASKS if x["key"] not in s.DONE]
+    missing = [k for k in keys if not state.get(k)]
+    if missing:
+        sys.exit(f"issues absentes du fichier d'état : {missing}. Crée-les d'abord (sans --sync).")
+    counts = defaultdict(int)
+    milestones = {m["title"]: m["number"] for m in
+                  gh("api", f"repos/{REPO}/milestones?state=all&per_page=100", parse=True, read=True)}
+
+    # 1. Assignés, jalon et corps des issues générées par le script
+    for key in keys:
+        issue = gh("api", f"repos/{REPO}/issues/{state[key]}", parse=True, read=True)
+        if MARKER not in (issue.get("body") or "") or key in REUSED:
+            continue
+        x = s.task.get(key)
+        who, ms = (EPICS[key][1], epic_milestone(key)) if x is None else (x["who"], x["ms"])
+        body = epic_body(key) if x is None else task_body(x)
+        patch = {}
+        if sorted(a["login"] for a in issue["assignees"]) != sorted(logins(who)):
+            patch["assignees"] = logins(who)
+            counts["assignés"] += 1
+        if (issue.get("milestone") or {}).get("title") != MILESTONES[ms][0]:
+            patch["milestone"] = milestones[MILESTONES[ms][0]]
+            counts["jalon"] += 1
+        if norm(issue.get("body")) != norm(body):
+            patch["body"] = body
+            counts["corps"] += 1
+        if patch:
+            path = f".patch-{key}.json"
+            with open(path, "w") as f:
+                json.dump(patch, f, ensure_ascii=False)
+            gh("api", "-X", "PATCH", f"repos/{REPO}/issues/{state[key]}", "--input", path, "--silent")
+            os.remove(path)
+
+    # 2. Relations « blocked by » entre issues du plan
+    plan_numbers = {v for k, v in state.items() if not k.startswith("_")}
+    ids = {}
+
+    def issue_id(key):
+        if key not in ids:
+            ids[key] = gh("api", f"repos/{REPO}/issues/{state[key]}", "--jq", ".id", read=True)
+        return ids[key]
+
+    for x in TASKS:
+        if x["key"] in s.DONE:
+            continue
+        have = {i["number"]: i["id"] for i in gh("api", f"repos/{REPO}/issues/{state[x['key']]}/dependencies/blocked_by",
+                                                   parse=True, read=True)}
+        want = {state[d]: d for d in x["deps"]}
+        for n, d in want.items():
+            if n not in have:
+                gh("api", "-X", "POST", f"repos/{REPO}/issues/{state[x['key']]}/dependencies/blocked_by",
+                   "-F", f"issue_id={issue_id(d)}", "--silent")
+                counts["dépendance ajoutée"] += 1
+        for n, iid in have.items():
+            if n in plan_numbers and n not in want:
+                gh("api", "-X", "DELETE", f"repos/{REPO}/issues/{state[x['key']]}/dependencies/blocked_by/{iid}",
+                   "--silent")
+                counts["dépendance retirée"] += 1
+
+    # 3. Dates (champs d'issue de l'organisation ou du Project)
+    fields = {f["name"]: f for f in gh("project", "field-list", ARGS.project, "--owner", OWNER,
+                                       "--format", "json", read=True, parse=True)["fields"]}
+    items = {it["content"].get("number"): it for it in
+             gh("project", "item-list", ARGS.project, "--owner", OWNER, "--limit", "1000", "--format", "json",
+                read=True, parse=True)["items"] if it["content"].get("type") == "Issue"}
+    dates = current_dates(keys) if ISSUE_FIELDS else {}
+    for key in keys:
+        start, end = wanted_dates(key)
+        item = items.get(state[key], {})
+        have = dates.get(key) if ISSUE_FIELDS else {"Start date": item.get("start date"), "Target date": item.get("target date")}
+        changes = [(n, v) for n, v in (("Start date", start), ("Target date", end)) if v and (have or {}).get(n) != v]
+        if not changes:
+            continue
+        counts["dates"] += 1
+        on_issue = [issue_field_input(n, "date", v) for n, v in changes if n in ISSUE_FIELDS]
+        if on_issue:
+            nid = gh("api", f"repos/{REPO}/issues/{state[key]}", "--jq", ".node_id", read=True)
+            gh("api", "graphql", "-f", f"query={set_issue_fields_mutation(on_issue)}", "-f", f"id={nid}", "--silent")
+        for n, v in changes:
+            if n not in ISSUE_FIELDS:
+                gh("project", "item-edit", "--id", item["id"], "--project-id", project_id,
+                   "--field-id", fields[n]["id"], "--date", v)
+
+    # 4. Estimation, taille et case MoSCoW (champs du Project)
+    for x in TASKS:
+        if x["key"] in s.DONE or state[x["key"]] not in items:
+            continue
+        item = items[state[x["key"]]]
+        for name, key, value, kind in (("Estimation (h)", "estimation (h)", x["h"], "number"),
+                                       ("Size", "size", size(x["h"]), "select"),
+                                       ("MoSCoW", "moSCoW", x["moscow"], "select")):
+            if item.get(key) == value:
+                continue
+            counts[name] += 1
+            if kind == "number":
+                flag = ["--number", str(value)]
+            else:
+                flag = ["--single-select-option-id", next(o["id"] for o in fields[name]["options"] if o["name"] == value)]
+            gh("project", "item-edit", "--id", item["id"], "--project-id", project_id,
+               "--field-id", fields[name]["id"], *flag)
+
+    summary = ", ".join(f"{n} : {c}" for n, c in counts.items()) or "rien à changer"
+    verb = "Mis à jour" if APPLY else "Simulation, rien n'a été envoyé"
+    print(f"\n{verb}. {summary}. Écritures : {writes}.")
+
+
 if __name__ == "__main__":
-    main()
+    if ARGS.sync:
+        sync()
+    else:
+        main()
