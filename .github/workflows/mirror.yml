@@ -1,0 +1,30 @@
+name: Push mirror to epitech
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    if: github.repository == 'Semedo19/Area'
+    steps:
+      - name: Checkout mirror
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to epitech
+        env:
+          SSH_KEY: ${{ secrets.GIT_SSH_PRIVATE_KEY }}
+          TARGET_REPO_URL: git@github.com:EpitechPGE3-2026/G-YEP-500-PAR-5-1-area-10.git
+        run: |
+          set -u
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/mirror_key"
+          chmod 600 "$HOME/.ssh/mirror_key"
+          ssh-keyscan github.com >> "$HOME/.ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/mirror_key -o IdentitiesOnly=yes"
+          git remote add epitech "$TARGET_REPO_URL"
+          git push --force --prune --tags epitech "refs/remotes/origin/*:refs/heads/*"
