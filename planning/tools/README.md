@@ -81,8 +81,9 @@ La synchronisation ne crée rien. Elle aligne sur le plan :
 Elle ne touche jamais au statut des cartes, ni aux issues réutilisées (`--reuse`), ni aux relations ajoutées à la
 main vers des issues hors du plan. Sans `--apply`, elle lit l'état réel et compte ce qui changerait.
 
-Le fichier d'état `issues-ORG-DEPOT.json` relie chaque clé du plan (D5, N1…) à son numéro d'issue. Il est
-versionné, parce que la synchronisation et le document en ont besoin à chaque replanification.
+Le fichier d'état `issues-ORG-DEPOT.json` relie chaque clé du plan (D5, N1…) à son numéro d'issue. Il est propre
+à un dépôt et à son Project. Garde-le tant que le board existe, en le versionnant de préférence : la synchronisation
+et les numéros du document en dépendent.
 
 Options utiles :
 - `--with-m1` crée aussi les tâches du jalon M1 (épopée E0). Par défaut, elles sont ignorées : M1 est passé.
