@@ -351,8 +351,9 @@ def main():
         gh("label", "create", lab, "--repo", REPO, "--color", color, "--description", desc)
     for m in new_ms:
         title, due, desc = MILESTONES[m]
+        # Midi UTC : une échéance à minuit UTC s'affiche la veille sur GitHub (constaté sur Semedo19/Area).
         gh("api", "-X", "POST", f"repos/{REPO}/milestones", "-f", f"title={title}",
-           "-f", f"due_on={due}T00:00:00Z", "-f", f"description={desc}")
+           "-f", f"due_on={due}T12:00:00Z", "-f", f"description={desc}")
     existing = {f["name"] for f in gh("project", "field-list", ARGS.project, "--owner", OWNER,
                                       "--format", "json", read=True, parse=True)["fields"]}
     for name, (kind, options) in FIELDS.items():
