@@ -23,11 +23,11 @@
 
   Critères : cohérence des données, isolation (un service peut-il lire les tables d'un autre ?), coût
   d'exploitation (conteneurs, mémoire, sauvegardes) et effort pour une équipe débutante.
-- **Livrable et échéance** : ADR D2 (#83), à partir du numéro 0005, avant le 01/12 dans le plan.
+- **Livrable et échéance** : ADR D2 (#17), à partir du numéro 0005, avant le 01/12 dans le plan.
 - **Lien avec mes features** :
-  - **SYS-HEALTH** : l'endpoint de santé par dépendance (#133) surveille une base ou une par service, et la démo
-    « arrêt de la BDD » (#168) n'a pas le même effet selon le choix ;
-  - **ENG-ADMIN** : désactiver un utilisateur ou un service (#197) doit couper l'authentification et arrêter ses
+  - **SYS-HEALTH** : l'endpoint de santé par dépendance (#67) surveille une base ou une par service, et la démo
+    « arrêt de la BDD » (#102) n'a pas le même effet selon le choix ;
+  - **ENG-ADMIN** : désactiver un utilisateur ou un service (#131) doit couper l'authentification et arrêter ses
     AREA, ce qui traverse plusieurs services ;
   - **ENG-ADR** : la réponse devient un ADR, et le découpage en microservices est la décision dont dépend
     l'ADR 0001.
