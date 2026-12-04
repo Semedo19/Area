@@ -70,7 +70,7 @@ def epics_table():
     rows = ["| Épopée | Porteur | Issue | Tâches | Heures |", "|---|---|---|---|---|"]
     for k, (title, owner, num, _) in EPICS.items():
         ts = [x for x in s.T if x["epic"] == k]
-        rows.append(f"| {k} {title} | {NAME[owner]} | {issue(k) if k in NUM else ('#' + str(num) if num and not OPTS.state else 'à créer')} | {len(ts)} | {sum(x['h'] for x in ts)} h |")
+        rows.append(f"| {k} {title} | {NAME[owner]} | {issue(k) if k in NUM else ('#' + str(num) if num and not OPTS.state else '—')} | {len(ts)} | {sum(x['h'] for x in ts)} h |")
     return "\n".join(rows)
 
 

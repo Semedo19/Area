@@ -261,20 +261,20 @@ Chaque épopée est une issue parente. Ses tâches en sont les sous-issues.
 
 | Épopée | Porteur | Issue | Tâches | Heures |
 |---|---|---|---|---|
-| E0 Rendu M1 | Orion | à créer | 4 | 4 h |
-| E1 ENG-ADR : ADR des décisions d'architecture (hors stack) | Guillaume | #44 | 14 | 31 h |
-| E2 Fondations : monorepo, Docker Compose, CI/CD | Thiago | à créer | 14 | 38 h |
-| E3 Contrat API OpenAPI | Lucas | à créer | 5 | 16 h |
-| E4 Serveur : comptes et authentification | Orion | à créer | 6 | 26 h |
-| E5 Abonnements aux services et SEC-CRYPTO | Orion | à créer | 6 | 20 h |
-| E6 Moteur de workflow et ENG-EXT | Orion | à créer | 9 | 30 h |
-| E7 Hooks et exécution asynchrone : ENG-ASYNC, ENG-RETRY | Thiago | à créer | 12 | 45 h |
-| E8 Connecteurs des 5 services | Thiago | à créer | 11 | 46 h |
-| E9 Client web Angular | Guillaume | à créer | 10 | 41 h |
-| E10 Client mobile Flutter | Lucas | à créer | 7 | 28 h |
-| E11 Exploitation et sécurité : SYS-HEALTH, SYS-SECRETS, SEC-DEPS, SYS-BACKUP | Lucas | à créer | 11 | 34 h |
-| E12 Données personnelles et administration : SEC-GDPR, ENG-ADMIN | Orion | à créer | 8 | 37 h |
-| E13 Documentation, jalons et soutenance | Orion | à créer | 10 | 28 h |
+| E0 Rendu M1 | Orion | — | 4 | 4 h |
+| E1 ENG-ADR : ADR des décisions d'architecture (hors stack) | Guillaume | #3 | 14 | 31 h |
+| E2 Fondations : monorepo, Docker Compose, CI/CD | Thiago | #4 | 14 | 38 h |
+| E3 Contrat API OpenAPI | Lucas | #5 | 5 | 16 h |
+| E4 Serveur : comptes et authentification | Orion | #6 | 6 | 26 h |
+| E5 Abonnements aux services et SEC-CRYPTO | Orion | #7 | 6 | 20 h |
+| E6 Moteur de workflow et ENG-EXT | Orion | #8 | 9 | 30 h |
+| E7 Hooks et exécution asynchrone : ENG-ASYNC, ENG-RETRY | Thiago | #9 | 12 | 45 h |
+| E8 Connecteurs des 5 services | Thiago | #10 | 11 | 46 h |
+| E9 Client web Angular | Guillaume | #11 | 10 | 41 h |
+| E10 Client mobile Flutter | Lucas | #12 | 7 | 28 h |
+| E11 Exploitation et sécurité : SYS-HEALTH, SYS-SECRETS, SEC-DEPS, SYS-BACKUP | Lucas | #13 | 11 | 34 h |
+| E12 Données personnelles et administration : SEC-GDPR, ENG-ADMIN | Orion | #14 | 8 | 37 h |
+| E13 Documentation, jalons et soutenance | Orion | #15 | 10 | 28 h |
 
 ## 10. Tâches par épopée
 
@@ -287,8 +287,8 @@ Clôture du jalon Plan : board, validation du découpage, questions d'architectu
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| M1a (#7) | Board du projet : `planning/board-project.md`, limites WIP reportées dans le Project | Orion | 1 | M1 | Must | fait | — | `planning/board-project.md` mergé ; limites WIP saisies dans la vue Board du Project |
-| M1b | Valider en équipe le découpage jusqu'à M3 : tâches, porteurs, dates, dépendances | Tous | 1 | M1 | Must | fait | M1a (#7) | Chaque membre a relu ses tâches ; écarts corrigés dans le Project |
+| M1a | Board du projet : `planning/board-project.md`, limites WIP reportées dans le Project | Orion | 1 | M1 | Must | fait | — | `planning/board-project.md` mergé ; limites WIP saisies dans la vue Board du Project |
+| M1b | Valider en équipe le découpage jusqu'à M3 : tâches, porteurs, dates, dépendances | Tous | 1 | M1 | Must | fait | M1a | Chaque membre a relu ses tâches ; écarts corrigés dans le Project |
 | M1c | Question d'architecture de chaque membre, un fichier par membre dans `docs/architecture/questions/` | Tous | 1 | M1 | Must | fait | — | Une question par membre, écrite et commitée par lui, rattachée à l'ADR qui la tranchera |
 | M1d | Relecture croisée du rendu M1 | Tous | 1 | M1 | Must | fait | M1b, M1c | Les livrables M1 du sujet sont cochés un par un |
 
@@ -298,20 +298,20 @@ Toutes les décisions d'architecture laissées au groupe, chacune dans un ADR. P
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| D3 | ADR : contrat API spec-first et génération du serveur Go et des clients Angular et Dart | Lucas | 3 | M2 | Must | 03/12 | — | ADR mergé : générateurs choisis pour Go, Angular et Dart |
-| D5 | ADR : modèle de workflow, validation à l'enregistrement, branche vide après une condition | Orion | 3 | M2 | Must | 03/12 | — | ADR mergé : types de nœuds, clés publiées, règles de validation, sort d'une branche vide |
-| D7 | ADR : exécution des hooks, file de travail, worker, déduplication des événements | Thiago | 3 | M2 | Must | 03/12 | — | ADR mergé : file choisie et justifiée, identifiant d'occurrence par Action |
-| D4 | ADR : arborescence du monorepo, outils de lint, format et tests par zone | Thiago | 2 | M2 | Must | 04/12 | — | ADR mergé ; commandes reportées dans le tableau des commandes |
-| D6 | ADR : valeur manquante à l'exécution d'un key path | Orion | 2 | M2 | Must | 04/12 → 05/12 | D5 | ADR mergé : comportement déterministe documenté |
-| D8 | ADR : session des clients, liaison OIDC et compte local, cycle de vie des jetons délégués | Orion | 3 | M2 | Must | 04/12 | — | ADR mergé : fournisseur OIDC, forme de la session, durée et renouvellement des jetons |
-| D9 | ADR : schéma de `about.json` et politique de version | Orion | 2 | M2 | Must | 04/12 | D5 | ADR mergé : schéma documenté et versionné |
-| D10 | ADR : sémantique d'échec d'un nœud en cours de run | Thiago | 2 | M2 | Must | 04/12 | D5, D7 | ADR mergé : état d'un run après l'échec d'un nœud ; premier livrable d'ENG-RETRY |
-| D2 | ADR : découpage en microservices, base partagée ou par service | Guillaume | 3 | M2 | Must | 05/12 → 06/12 | — | ADR mergé : liste des services, leurs responsabilités et leur accès à la base |
-| D1 | Trancher en équipe : stratégie de merge, langue de la doc, protection de `main` | Tous | 1 | M2 | Must | 07/12 | — | Décisions reportées dans le journal des décisions et `planning/vcs-choice.md` |
-| D11 | Services du MVP : GitHub OAuth App ou GitHub App, abonnement au bot Discord | Lucas | 1 | M2 | Must | 09/12 | — | Questions 2 et 4 de `planning/services-actions-reactions.md` tranchées |
-| D12 | ADR : cible et chaîne du déploiement continu | Thiago | 2 | M3 | Must | 17/12 | — | ADR mergé |
-| D13 | ENG-ADR : statuts à jour, ADR remplacés reliés, `docs/features/ENG-ADR.md` | Guillaume | 2 | M3 | Must | 29/12 | D12 | Chaque ADR a un statut et une date |
-| D14 | ENG-ADR : répétition, décrire le produit sous une option rejetée de chaque ADR | Tous | 2 | M3 | Must | 11/01 | D13 | Chaque membre répond pour chaque ADR |
+| D3 (#18) | ADR : contrat API spec-first et génération du serveur Go et des clients Angular et Dart | Lucas | 3 | M2 | Must | 03/12 | — | ADR mergé : générateurs choisis pour Go, Angular et Dart |
+| D5 (#20) | ADR : modèle de workflow, validation à l'enregistrement, branche vide après une condition | Orion | 3 | M2 | Must | 03/12 | — | ADR mergé : types de nœuds, clés publiées, règles de validation, sort d'une branche vide |
+| D7 (#22) | ADR : exécution des hooks, file de travail, worker, déduplication des événements | Thiago | 3 | M2 | Must | 03/12 | — | ADR mergé : file choisie et justifiée, identifiant d'occurrence par Action |
+| D4 (#19) | ADR : arborescence du monorepo, outils de lint, format et tests par zone | Thiago | 2 | M2 | Must | 04/12 | — | ADR mergé ; commandes reportées dans le tableau des commandes |
+| D6 (#21) | ADR : valeur manquante à l'exécution d'un key path | Orion | 2 | M2 | Must | 04/12 → 05/12 | D5 (#20) | ADR mergé : comportement déterministe documenté |
+| D8 (#23) | ADR : session des clients, liaison OIDC et compte local, cycle de vie des jetons délégués | Orion | 3 | M2 | Must | 04/12 | — | ADR mergé : fournisseur OIDC, forme de la session, durée et renouvellement des jetons |
+| D9 (#24) | ADR : schéma de `about.json` et politique de version | Orion | 2 | M2 | Must | 04/12 | D5 (#20) | ADR mergé : schéma documenté et versionné |
+| D10 (#25) | ADR : sémantique d'échec d'un nœud en cours de run | Thiago | 2 | M2 | Must | 04/12 | D5 (#20), D7 (#22) | ADR mergé : état d'un run après l'échec d'un nœud ; premier livrable d'ENG-RETRY |
+| D2 (#17) | ADR : découpage en microservices, base partagée ou par service | Guillaume | 3 | M2 | Must | 05/12 → 06/12 | — | ADR mergé : liste des services, leurs responsabilités et leur accès à la base |
+| D1 (#16) | Trancher en équipe : stratégie de merge, langue de la doc, protection de `main` | Tous | 1 | M2 | Must | 07/12 | — | Décisions reportées dans le journal des décisions et `planning/vcs-choice.md` |
+| D11 (#26) | Services du MVP : GitHub OAuth App ou GitHub App, abonnement au bot Discord | Lucas | 1 | M2 | Must | 09/12 | — | Questions 2 et 4 de `planning/services-actions-reactions.md` tranchées |
+| D12 (#111) | ADR : cible et chaîne du déploiement continu | Thiago | 2 | M3 | Must | 17/12 | — | ADR mergé |
+| D13 (#114) | ENG-ADR : statuts à jour, ADR remplacés reliés, `docs/features/ENG-ADR.md` | Guillaume | 2 | M3 | Must | 29/12 | D12 (#111) | Chaque ADR a un statut et une date |
+| D14 (#120) | ENG-ADR : répétition, décrire le produit sous une option rejetée de chaque ADR | Tous | 2 | M3 | Must | 11/01 | D13 (#114) | Chaque membre répond pour chaque ADR |
 
 ### E2. Fondations : monorepo, Docker Compose, CI/CD
 
@@ -319,20 +319,20 @@ Le produit se construit, se teste et se lance de façon reproductible. Porteur :
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| F1 | Squelette du monorepo selon l'ADR d'arborescence | Thiago | 2 | M2 | Must | 04/12 | D4 | Dossiers créés, module Go initialisé, README minimal, `.editorconfig` |
-| F10 | CI mobile : `flutter analyze`, tests, build de l'APK | Lucas | 2 | M2 | Must | 04/12 | MB1 | Un échec est visible sur la PR |
-| F2 | Docker Compose : PostgreSQL 17, volume nommé, utilisateur applicatif à moindres privilèges | Thiago | 4 | M2 | Must | 05/12 → 06/12 | F1 | `docker compose up` lance la base ; l'utilisateur applicatif ne peut pas créer de table |
-| F3 | Pilote PostgreSQL et outil de migration du serveur, migrations jouées au démarrage | Thiago | 3 | M2 | Must | 07/12 | F2 | Une migration de test passe et repasse sans erreur |
-| F7 | APK Android produit par le compose, SDK Flutter et NDK figés | Lucas | 4 | M2 | Must | 07/12 → 08/12 | MB1, F2 | `docker compose up` produit un APK installable |
-| F5 | Images Docker du serveur et du worker, services du compose | Thiago | 3 | M2 | Must | 08/12 | S1, F2, D2 | Image multi-étapes minimale ; `docker compose up` sert l'API |
-| F6 | Image Docker du client web, service du compose | Guillaume | 2 | M2 | Must | 09/12 | W1, F2 | Le client web est servi par le compose |
-| F9 | CI web : lint, tests, build | Guillaume | 2 | M2 | Must | 09/12 | W1 | Un échec est visible sur la PR |
-| F4 | `.env.example` complet, configuration uniquement par l'environnement | Lucas | 1 | M2 | Must | 11/12 | F2 | Chaque variable a une description et une valeur factice |
-| F8 | CI serveur : `go vet`, tests avec `-race`, `govulncheck`, build | Thiago | 3 | M2 | Must | 11/12 → 13/12 | S1 | Un échec est visible sur la PR |
-| J3 | README v0 : lancer la stack, adresses de l'API, de sa doc et du web | Lucas | 1 | M2 | Must | 12/12 | F5, F6 | Un membre lance la stack sur un clone frais en suivant le README |
-| F11 | Protection de `main` : revue approuvée et CI verte obligatoires | Thiago | 1 | M3 | Must | 18/12 | F8, F9, F10, D1 | Un push direct et une PR rouge sont refusés |
-| F13 | Déploiement automatique depuis `main`, sans étape manuelle | Thiago | 6 | M3 | Must | 31/12 → 04/01 | D12, F11 | Un merge sur `main` déploie le produit |
-| F12 | Test de bout en bout du workflow MVP en CI, sur le compose | Thiago | 4 | M3 | Must | 07/01 → 08/01 | X5 | La CI lance le compose et vérifie un run réussi |
+| F1 (#27) | Squelette du monorepo selon l'ADR d'arborescence | Thiago | 2 | M2 | Must | 04/12 | D4 (#19) | Dossiers créés, module Go initialisé, README minimal, `.editorconfig` |
+| F10 (#65) | CI mobile : `flutter analyze`, tests, build de l'APK | Lucas | 2 | M2 | Must | 04/12 | MB1 (#62) | Un échec est visible sur la PR |
+| F2 (#28) | Docker Compose : PostgreSQL 17, volume nommé, utilisateur applicatif à moindres privilèges | Thiago | 4 | M2 | Must | 05/12 → 06/12 | F1 (#27) | `docker compose up` lance la base ; l'utilisateur applicatif ne peut pas créer de table |
+| F3 (#29) | Pilote PostgreSQL et outil de migration du serveur, migrations jouées au démarrage | Thiago | 3 | M2 | Must | 07/12 | F2 (#28) | Une migration de test passe et repasse sans erreur |
+| F7 (#64) | APK Android produit par le compose, SDK Flutter et NDK figés | Lucas | 4 | M2 | Must | 07/12 → 08/12 | MB1 (#62), F2 (#28) | `docker compose up` produit un APK installable |
+| F5 (#34) | Images Docker du serveur et du worker, services du compose | Thiago | 3 | M2 | Must | 08/12 | S1 (#33), F2 (#28), D2 (#17) | Image multi-étapes minimale ; `docker compose up` sert l'API |
+| F6 (#54) | Image Docker du client web, service du compose | Guillaume | 2 | M2 | Must | 09/12 | W1 (#53), F2 (#28) | Le client web est servi par le compose |
+| F9 (#55) | CI web : lint, tests, build | Guillaume | 2 | M2 | Must | 09/12 | W1 (#53) | Un échec est visible sur la PR |
+| F4 (#31) | `.env.example` complet, configuration uniquement par l'environnement | Lucas | 1 | M2 | Must | 11/12 | F2 (#28) | Chaque variable a une description et une valeur factice |
+| F8 (#35) | CI serveur : `go vet`, tests avec `-race`, `govulncheck`, build | Thiago | 3 | M2 | Must | 11/12 → 13/12 | S1 (#33) | Un échec est visible sur la PR |
+| J3 (#56) | README v0 : lancer la stack, adresses de l'API, de sa doc et du web | Lucas | 1 | M2 | Must | 12/12 | F5 (#34), F6 (#54) | Un membre lance la stack sur un clone frais en suivant le README |
+| F11 (#77) | Protection de `main` : revue approuvée et CI verte obligatoires | Thiago | 1 | M3 | Must | 18/12 | F8 (#35), F9 (#55), F10 (#65), D1 (#16) | Un push direct et une PR rouge sont refusés |
+| F13 (#113) | Déploiement automatique depuis `main`, sans étape manuelle | Thiago | 6 | M3 | Must | 31/12 → 04/01 | D12 (#111), F11 (#77) | Un merge sur `main` déploie le produit |
+| F12 (#112) | Test de bout en bout du workflow MVP en CI, sur le compose | Thiago | 4 | M3 | Must | 07/01 → 08/01 | X5 (#70) | La CI lance le compose et vérifie un run réussi |
 
 ### E3. Contrat API OpenAPI
 
@@ -340,11 +340,11 @@ Contrat spec-first, code et clients générés, description servie et testée. P
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| C1 | Contrat OpenAPI v0 : auth locale, workflows, `about.json`, abonnements, runs | Lucas | 4 | M2 | Must | 05/12 → 06/12 | D3, D5 | Contrat mergé dans une PR dédiée, valide au linter OpenAPI |
-| C3 | Client HTTP Angular généré depuis le contrat | Guillaume | 2 | M2 | Must | 07/12 | C1, W1 | Le client est régénéré par une commande documentée |
-| C4 | Client HTTP Dart généré depuis le contrat | Lucas | 3 | M2 | Must | 07/12 | C1, MB1 | Le client est régénéré par une commande documentée |
-| C2 | Code serveur généré depuis le contrat, description et interface navigable servies | Lucas | 3 | M2 | Must | 08/12 | C1, S1 | La description et son interface sont accessibles depuis le compose |
-| C5 | Test de conformité : échoue si l'implémentation diverge de la description | Lucas | 4 | M3 | Must | 18/12 → 21/12 | C2 | Le test casse quand on modifie une réponse sans toucher au contrat |
+| C1 (#32) | Contrat OpenAPI v0 : auth locale, workflows, `about.json`, abonnements, runs | Lucas | 4 | M2 | Must | 05/12 → 06/12 | D3 (#18), D5 (#20) | Contrat mergé dans une PR dédiée, valide au linter OpenAPI |
+| C3 (#57) | Client HTTP Angular généré depuis le contrat | Guillaume | 2 | M2 | Must | 07/12 | C1 (#32), W1 (#53) | Le client est régénéré par une commande documentée |
+| C4 (#63) | Client HTTP Dart généré depuis le contrat | Lucas | 3 | M2 | Must | 07/12 | C1 (#32), MB1 (#62) | Le client est régénéré par une commande documentée |
+| C2 (#36) | Code serveur généré depuis le contrat, description et interface navigable servies | Lucas | 3 | M2 | Must | 08/12 | C1 (#32), S1 (#33) | La description et son interface sont accessibles depuis le compose |
+| C5 (#83) | Test de conformité : échoue si l'implémentation diverge de la description | Lucas | 4 | M3 | Must | 18/12 → 21/12 | C2 (#36) | Le test casse quand on modifie une réponse sans toucher au contrat |
 
 ### E4. Serveur : comptes et authentification
 
@@ -352,12 +352,12 @@ Inscription, confirmation, connexion locale et OIDC, cloisonnement par utilisate
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| S1 | Squelette du serveur Go : routeur, configuration par l'environnement, logs sans secret | Orion | 4 | M2 | Must | 05/12 → 07/12 | F1 | Le serveur démarre, lit son port dans l'environnement, journalise en JSON |
-| S2 | Inscription et connexion locales : mot de passe haché, session selon l'ADR | Orion | 4 | M2 | Must | 09/12 | S1, F3, C2, D8 | Tests du succès, du mauvais mot de passe et du compte inexistant |
-| S3 | Tests de cloisonnement : un utilisateur ne voit jamais les ressources d'un autre | Orion | 3 | M3 | Must | 18/12 | S2 | Test : un utilisateur reçoit 404 sur le workflow d'un autre |
-| S5 | Connexion OIDC : redirection, callback, vérification du jeton d'identité | Orion | 6 | M3 | Must | 21/12 → 23/12 | S2, D8 | Connexion de bout en bout avec le fournisseur choisi |
-| S4 | Confirmation de compte par e-mail : lien à usage unique, SMTP de dev dans le compose | Orion | 6 | M3 | Must | 24/12 → 29/12 | S2 | Compte non confirmé refusé ; lien rejoué refusé |
-| S6 | OIDC : rattachement à un compte local existant | Orion | 3 | M3 | Must | 06/01 | S5 | Même e-mail : comportement de l'ADR, testé |
+| S1 (#33) | Squelette du serveur Go : routeur, configuration par l'environnement, logs sans secret | Orion | 4 | M2 | Must | 05/12 → 07/12 | F1 (#27) | Le serveur démarre, lit son port dans l'environnement, journalise en JSON |
+| S2 (#37) | Inscription et connexion locales : mot de passe haché, session selon l'ADR | Orion | 4 | M2 | Must | 09/12 | S1 (#33), F3 (#29), C2 (#36), D8 (#23) | Tests du succès, du mauvais mot de passe et du compte inexistant |
+| S3 (#38) | Tests de cloisonnement : un utilisateur ne voit jamais les ressources d'un autre | Orion | 3 | M3 | Must | 18/12 | S2 (#37) | Test : un utilisateur reçoit 404 sur le workflow d'un autre |
+| S5 (#80) | Connexion OIDC : redirection, callback, vérification du jeton d'identité | Orion | 6 | M3 | Must | 21/12 → 23/12 | S2 (#37), D8 (#23) | Connexion de bout en bout avec le fournisseur choisi |
+| S4 (#79) | Confirmation de compte par e-mail : lien à usage unique, SMTP de dev dans le compose | Orion | 6 | M3 | Must | 24/12 → 29/12 | S2 (#37) | Compte non confirmé refusé ; lien rejoué refusé |
+| S6 (#81) | OIDC : rattachement à un compte local existant | Orion | 3 | M3 | Must | 06/01 | S5 (#80) | Même e-mail : comportement de l'ADR, testé |
 
 ### E5. Abonnements aux services et SEC-CRYPTO
 
@@ -365,12 +365,12 @@ OAuth2 délégué, jetons stockés chiffrés, rafraîchis, rotation de clé. Por
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| K1 | Abonnement OAuth2 générique : `state` anti-CSRF, callback, Subscription enregistrée | Orion | 4 | M2 | Must | 09/12 → 10/12 | S2, D8 | Un compte GitHub est relié ; un `state` rejoué est refusé |
-| K2 | SEC-CRYPTO : dump de la base avant chiffrement, données sensibles identifiées | Orion | 2 | M3 | Must | 15/12 | K1 | Extrait du dump « avant » conservé pour la note de preuve |
-| K3 | SEC-CRYPTO : jetons chiffrés (AES-GCM), clé fournie par l'environnement, altération refusée | Orion | 4 | M3 | Must | 15/12 → 16/12 | K2 | Le dump ne montre que du chiffré ; un octet modifié est refusé |
-| K4 | Rafraîchissement des jetons délégués expirés | Orion | 3 | M3 | Must | 17/12 → 18/12 | K3 | Un hook Google tourne au-delà de l'heure de vie du jeton d'accès |
-| K5 | SEC-CRYPTO : rotation de clé outillée et documentée, aucun jeton dans les logs d'un run | Orion | 4 | M3 | Must | 30/12 → 31/12 | K3 | Rotation rejouée ; grep des logs d'un run complet vide |
-| K6 | SEC-CRYPTO : note de preuve `docs/security/SEC-CRYPTO.md` | Orion | 3 | M3 | Must | 06/01 → 07/01 | K5 | Au format de `area-security_evidence.pdf` |
+| K1 (#39) | Abonnement OAuth2 générique : `state` anti-CSRF, callback, Subscription enregistrée | Orion | 4 | M2 | Must | 09/12 → 10/12 | S2 (#37), D8 (#23) | Un compte GitHub est relié ; un `state` rejoué est refusé |
+| K2 (#74) | SEC-CRYPTO : dump de la base avant chiffrement, données sensibles identifiées | Orion | 2 | M3 | Must | 15/12 | K1 (#39) | Extrait du dump « avant » conservé pour la note de preuve |
+| K3 (#75) | SEC-CRYPTO : jetons chiffrés (AES-GCM), clé fournie par l'environnement, altération refusée | Orion | 4 | M3 | Must | 15/12 → 16/12 | K2 (#74) | Le dump ne montre que du chiffré ; un octet modifié est refusé |
+| K4 (#82) | Rafraîchissement des jetons délégués expirés | Orion | 3 | M3 | Must | 17/12 → 18/12 | K3 (#75) | Un hook Google tourne au-delà de l'heure de vie du jeton d'accès |
+| K5 (#107) | SEC-CRYPTO : rotation de clé outillée et documentée, aucun jeton dans les logs d'un run | Orion | 4 | M3 | Must | 30/12 → 31/12 | K3 (#75) | Rotation rejouée ; grep des logs d'un run complet vide |
+| K6 (#108) | SEC-CRYPTO : note de preuve `docs/security/SEC-CRYPTO.md` | Orion | 3 | M3 | Must | 06/01 → 07/01 | K5 (#107) | Au format de `area-security_evidence.pdf` |
 
 ### E6. Moteur de workflow et ENG-EXT
 
@@ -378,15 +378,15 @@ Modèle de workflow, registre de nœuds, about.json, key paths, validation. Port
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| N2 | Schéma BDD des workflows et des nœuds, avec la doc du modèle de persistance | Thiago | 3 | M2 | Must | 07/12 → 08/12 | D5, F3 | Migration mergée ; `docs/architecture/` décrit tables, contraintes et cascades |
-| N1 | ENG-EXT : interface commune des nœuds (validation, exécution) et registre au démarrage | Orion | 4 | M2 | Must | 07/12 | D5, F1 | Interface documentée ; aucun chargement dynamique ; tests du registre |
-| N6 | Substitution des key paths sans évaluation de code, valeur manquante selon l'ADR | Orion | 3 | M2 | Must | 08/12 | N1, D6 | Tests : clé présente, clé manquante, tentative d'injection de template |
-| N4 | API des workflows : créer, lire, lister, activer, désactiver, supprimer, structure validée | Orion | 4 | M2 | Must | 10/12 → 11/12 | N2, S2, C2 | Une chaîne invalide (2 conditions, branche qui fusionne) est refusée à l'enregistrement ; requêtes filtrées par utilisateur |
-| N3 | Endpoint `about.json` généré depuis le registre | Orion | 3 | M2 | Must | 11/12 → 12/12 | N1, D9, C2 | Un nœud enregistré apparaît dans `about.json` sans autre modification |
-| N7 | Nœud condition : égal, contient, supérieur à | Lucas | 3 | M2 | Must | 11/12 | N1 | Deux successeurs ; tests des deux branches |
-| N5 | Validation des key paths à l'enregistrement : référence non déclarée refusée | Orion | 3 | M3 | Must | 16/12 → 17/12 | N4, N1 | Test : `{{ node_2.inconnu }}` refusé avec un message clair |
-| N8 | `HOWTOCONTRIBUTE.md` : ajouter un Service, une Action, une REAction, un type de nœud | Orion | 4 | M3 | Must | 04/01 | N5 | Un autre membre ajoute un nœud en suivant la procédure |
-| N9 | ENG-EXT : `docs/features/ENG-EXT.md`, répétition de l'ajout d'un nœud en direct | Orion | 3 | M3 | Must | 07/01 → 08/01 | N8 | Le commit du dernier nœud ne touche que le nœud et son enregistrement |
+| N2 (#30) | Schéma BDD des workflows et des nœuds, avec la doc du modèle de persistance | Thiago | 3 | M2 | Must | 07/12 → 08/12 | D5 (#20), F3 (#29) | Migration mergée ; `docs/architecture/` décrit tables, contraintes et cascades |
+| N1 (#40) | ENG-EXT : interface commune des nœuds (validation, exécution) et registre au démarrage | Orion | 4 | M2 | Must | 07/12 | D5 (#20), F1 (#27) | Interface documentée ; aucun chargement dynamique ; tests du registre |
+| N6 (#43) | Substitution des key paths sans évaluation de code, valeur manquante selon l'ADR | Orion | 3 | M2 | Must | 08/12 | N1 (#40), D6 (#21) | Tests : clé présente, clé manquante, tentative d'injection de template |
+| N4 (#42) | API des workflows : créer, lire, lister, activer, désactiver, supprimer, structure validée | Orion | 4 | M2 | Must | 10/12 → 11/12 | N2 (#30), S2 (#37), C2 (#36) | Une chaîne invalide (2 conditions, branche qui fusionne) est refusée à l'enregistrement ; requêtes filtrées par utilisateur |
+| N3 (#41) | Endpoint `about.json` généré depuis le registre | Orion | 3 | M2 | Must | 11/12 → 12/12 | N1 (#40), D9 (#24), C2 (#36) | Un nœud enregistré apparaît dans `about.json` sans autre modification |
+| N7 (#44) | Nœud condition : égal, contient, supérieur à | Lucas | 3 | M2 | Must | 11/12 | N1 (#40) | Deux successeurs ; tests des deux branches |
+| N5 (#68) | Validation des key paths à l'enregistrement : référence non déclarée refusée | Orion | 3 | M3 | Must | 16/12 → 17/12 | N4 (#42), N1 (#40) | Test : `{{ node_2.inconnu }}` refusé avec un message clair |
+| N8 (#109) | `HOWTOCONTRIBUTE.md` : ajouter un Service, une Action, une REAction, un type de nœud | Orion | 4 | M3 | Must | 04/01 | N5 (#68) | Un autre membre ajoute un nœud en suivant la procédure |
+| N9 (#110) | ENG-EXT : `docs/features/ENG-EXT.md`, répétition de l'ajout d'un nœud en direct | Orion | 3 | M3 | Must | 07/01 → 08/01 | N8 (#109) | Le commit du dernier nœud ne touche que le nœud et son enregistrement |
 
 ### E7. Hooks et exécution asynchrone : ENG-ASYNC, ENG-RETRY
 
@@ -394,18 +394,18 @@ File de travail, worker, polling dédupliqué, exécution des runs, retries. Por
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| X1 | ENG-ASYNC : file de travail choisie par l'ADR, ajoutée au compose | Thiago | 3 | M2 | Must | 08/12 → 09/12 | D7, F2 | La file démarre avec le compose |
-| X2 | ENG-ASYNC : worker séparé, capacité réglée par configuration | Thiago | 4 | M2 | Must | 09/12 → 10/12 | X1, S1 | Changer une variable change le nombre de runs en parallèle |
-| X7 | Client HTTP sortant commun avec timeouts bornés et documentés | Lucas | 2 | M2 | Must | 09/12 | F1 | Tous les connecteurs passent par lui ; un tiers muet coupe au timeout |
-| X4 | Planificateur de polling des Actions, déduplication par identifiant d'occurrence | Thiago | 4 | M2 | Must | 09/12 | X1, N1, N2, D7 | Test : la même issue vue deux fois ne lance qu'un run |
-| X3 | Exécuteur de run : trigger, condition, réactions, résultat de chaque nœud enregistré | Thiago | 4 | M2 | Must | 10/12 → 11/12 | X2, N6, N2, D10 | Un run réussi et un run en échec sont enregistrés selon l'ADR |
-| X5 | Workflow MVP de bout en bout sur le compose : issue GitHub, condition, Discord et commentaire | Orion, Lucas, Thiago | 2 | M2 | Must | 11/12 | X3, X4, V2, V3, K1, N4, W3, F5, MB2 | Le workflow tourne sans client ouvert, sur un clone frais |
-| X6 | API de l'historique des runs d'un workflow | Thiago | 3 | M3 | Must | 15/12 | X3, C2 | Contrat étendu dans une PR dédiée ; pagination |
-| X8 | ENG-ASYNC : worker arrêté, travail mis en file, redémarrage sans perte | Thiago | 3 | M3 | Must | 07/01 | X3 | Scénario rejouable en démo, test automatisé |
-| X9 | ENG-ASYNC : `docs/features/ENG-ASYNC.md` | Thiago | 2 | M3 | Must | 14/01 → 15/01 | X8 | Où observer chaque critère |
-| R2 | ENG-RETRY : REActions à effet de bord protégées contre les doublons | Thiago | 6 | M3 | Could | **ne tient pas** | R1 | Mécanisme expliqué, test du double envoi |
-| R3 | ENG-RETRY : dead letter, inspection et rejeu, `docs/features/ENG-RETRY.md` | Thiago | 6 | M3 | Could | **ne tient pas** | R1 | Run en dead letter rejoué avec succès après correction |
-| R1 | ENG-RETRY : retries bornés à délais croissants, politique en configuration | Thiago | 6 | M3 | Could | **ne tient pas** | X3, D10 | Politique annoncée avant la panne provoquée |
+| X1 (#45) | ENG-ASYNC : file de travail choisie par l'ADR, ajoutée au compose | Thiago | 3 | M2 | Must | 08/12 → 09/12 | D7 (#22), F2 (#28) | La file démarre avec le compose |
+| X2 (#46) | ENG-ASYNC : worker séparé, capacité réglée par configuration | Thiago | 4 | M2 | Must | 09/12 → 10/12 | X1 (#45), S1 (#33) | Changer une variable change le nombre de runs en parallèle |
+| X7 (#47) | Client HTTP sortant commun avec timeouts bornés et documentés | Lucas | 2 | M2 | Must | 09/12 | F1 (#27) | Tous les connecteurs passent par lui ; un tiers muet coupe au timeout |
+| X4 (#49) | Planificateur de polling des Actions, déduplication par identifiant d'occurrence | Thiago | 4 | M2 | Must | 09/12 | X1 (#45), N1 (#40), N2 (#30), D7 (#22) | Test : la même issue vue deux fois ne lance qu'un run |
+| X3 (#48) | Exécuteur de run : trigger, condition, réactions, résultat de chaque nœud enregistré | Thiago | 4 | M2 | Must | 10/12 → 11/12 | X2 (#46), N6 (#43), N2 (#30), D10 (#25) | Un run réussi et un run en échec sont enregistrés selon l'ADR |
+| X5 (#70) | Workflow MVP de bout en bout sur le compose : issue GitHub, condition, Discord et commentaire | Orion, Lucas, Thiago | 2 | M2 | Must | 11/12 | X3 (#48), X4 (#49), V2 (#51), V3 (#52), K1 (#39), N4 (#42), W3 (#69), F5 (#34), MB2 (#66) | Le workflow tourne sans client ouvert, sur un clone frais |
+| X6 (#73) | API de l'historique des runs d'un workflow | Thiago | 3 | M3 | Must | 15/12 | X3 (#48), C2 (#36) | Contrat étendu dans une PR dédiée ; pagination |
+| X8 (#91) | ENG-ASYNC : worker arrêté, travail mis en file, redémarrage sans perte | Thiago | 3 | M3 | Must | 07/01 | X3 (#48) | Scénario rejouable en démo, test automatisé |
+| X9 (#92) | ENG-ASYNC : `docs/features/ENG-ASYNC.md` | Thiago | 2 | M3 | Must | 14/01 → 15/01 | X8 (#91) | Où observer chaque critère |
+| R2 (#136) | ENG-RETRY : REActions à effet de bord protégées contre les doublons | Thiago | 6 | M3 | Could | **ne tient pas** | R1 (#135) | Mécanisme expliqué, test du double envoi |
+| R3 (#137) | ENG-RETRY : dead letter, inspection et rejeu, `docs/features/ENG-RETRY.md` | Thiago | 6 | M3 | Could | **ne tient pas** | R1 (#135) | Run en dead letter rejoué avec succès après correction |
+| R1 (#135) | ENG-RETRY : retries bornés à délais croissants, politique en configuration | Thiago | 6 | M3 | Could | **ne tient pas** | X3 (#48), D10 (#25) | Politique annoncée avant la panne provoquée |
 
 ### E8. Connecteurs des 5 services
 
@@ -413,17 +413,17 @@ GitHub, Discord, Gmail, Google Calendar, Spotify : Actions et REActions. Porteur
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| V1 | GitHub : app OAuth et Action « nouvelle issue » (polling avec ETag) | Lucas | 4 | M2 | Must | 10/12 | N1, D11, X7, D8 | Une issue ouverte publie `title`, `labels`, `url`, `number` |
-| V2 | GitHub : REAction « commenter une issue » | Lucas | 2 | M2 | Must | 10/12 | V1 | Commentaire posté avec un texte qui contient un key path |
-| V3 | Discord : REAction « envoyer un message » par webhook de salon | Thiago | 2 | M2 | Must | 10/12 | N1, D11, X7 | Message posté dans un salon de test |
-| V4 | GitHub : REAction « créer une issue » et Action « run en échec » | Thiago | 6 | M3 | Must | 16/12 → 17/12 | V1 | Workflow « CI cassée » rejoué sur notre propre dépôt |
-| V5 | Discord : bot et Action « nouveau message dans un salon » | Thiago | 4 | M3 | Must | 18/12 → 21/12 | V3 | Message vu une fois, jamais retraité |
-| V6 | Gmail : client OAuth Google et Action « mail reçu » | Thiago | 6 | M3 | Must | 21/12 → 24/12 | K4 | Mail filtré publie `from`, `subject`, `message_id` ; question 1 des services tranchée |
-| V9 | Spotify : app OAuth, Action « titre liké » et REAction « ajouter à une playlist » | Lucas | 6 | M3 | Must | 21/12 → 24/12 | K4 | Question 3 des services tranchée ; chemins d'API de 2026 |
-| V7 | Gmail : REAction « envoyer un mail » | Thiago | 3 | M3 | Must | 24/12 → 28/12 | V6 | Mail envoyé avec un objet issu d'un key path |
-| V8 | Google Calendar : Action « événement imminent » et REAction « créer un événement » | Lucas | 6 | M3 | Must | 29/12 → 04/01 | V6 | Les deux nœuds apparaissent dans `about.json` |
-| V11 | Contrôle des seuils : S ≥ 5 dont 3 en OAuth2, A + R ≥ 10 sur le client le moins complet | Thiago | 1 | M3 | Must | 06/01 | V4, V5, V7, V8, V9 | Décompte écrit, vérifié sur le web et le mobile |
-| V10 | Actions et REActions au-delà de 10, puisées dans la réserve | Lucas | 6 | M3 | Should | 08/01 → 12/01 | V11 | Chaque ajout a un workflow qui le justifie |
+| V1 (#50) | GitHub : app OAuth et Action « nouvelle issue » (polling avec ETag) | Lucas | 4 | M2 | Must | 10/12 | N1 (#40), D11 (#26), X7 (#47), D8 (#23) | Une issue ouverte publie `title`, `labels`, `url`, `number` |
+| V2 (#51) | GitHub : REAction « commenter une issue » | Lucas | 2 | M2 | Must | 10/12 | V1 (#50) | Commentaire posté avec un texte qui contient un key path |
+| V3 (#52) | Discord : REAction « envoyer un message » par webhook de salon | Thiago | 2 | M2 | Must | 10/12 | N1 (#40), D11 (#26), X7 (#47) | Message posté dans un salon de test |
+| V4 (#84) | GitHub : REAction « créer une issue » et Action « run en échec » | Thiago | 6 | M3 | Must | 16/12 → 17/12 | V1 (#50) | Workflow « CI cassée » rejoué sur notre propre dépôt |
+| V5 (#85) | Discord : bot et Action « nouveau message dans un salon » | Thiago | 4 | M3 | Must | 18/12 → 21/12 | V3 (#52) | Message vu une fois, jamais retraité |
+| V6 (#86) | Gmail : client OAuth Google et Action « mail reçu » | Thiago | 6 | M3 | Must | 21/12 → 24/12 | K4 (#82) | Mail filtré publie `from`, `subject`, `message_id` ; question 1 des services tranchée |
+| V9 (#89) | Spotify : app OAuth, Action « titre liké » et REAction « ajouter à une playlist » | Lucas | 6 | M3 | Must | 21/12 → 24/12 | K4 (#82) | Question 3 des services tranchée ; chemins d'API de 2026 |
+| V7 (#87) | Gmail : REAction « envoyer un mail » | Thiago | 3 | M3 | Must | 24/12 → 28/12 | V6 (#86) | Mail envoyé avec un objet issu d'un key path |
+| V8 (#88) | Google Calendar : Action « événement imminent » et REAction « créer un événement » | Lucas | 6 | M3 | Must | 29/12 → 04/01 | V6 (#86) | Les deux nœuds apparaissent dans `about.json` |
+| V11 (#90) | Contrôle des seuils : S ≥ 5 dont 3 en OAuth2, A + R ≥ 10 sur le client le moins complet | Thiago | 1 | M3 | Must | 06/01 | V4 (#84), V5 (#85), V7 (#87), V8 (#88), V9 (#89) | Décompte écrit, vérifié sur le web et le mobile |
+| V10 (#134) | Actions et REActions au-delà de 10, puisées dans la réserve | Lucas | 6 | M3 | Should | 08/01 → 12/01 | V11 (#90) | Chaque ajout a un workflow qui le justifie |
 
 ### E9. Client web Angular
 
@@ -431,16 +431,16 @@ Parcours complet, builder, i18n, WCAG AA. Porteur : Guillaume.
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| W1 | Squelette Angular : routeur, intercepteur d'auth, Transloco fr/en, ESLint | Guillaume | 4 | M2 | Must | 06/12 → 07/12 | — | Lint et tests passent ; bascule fr/en sans rechargement |
-| W2 | Écrans d'inscription et de connexion | Guillaume | 3 | M2 | Must | 08/12 | W1, C3 | Erreurs du serveur affichées ; aucune chaîne en dur |
-| W3 | Web : liste des workflows, activer et désactiver | Guillaume | 3 | M2 | Must | 08/12 | W2, C1 | Activation visible immédiatement ; aucune chaîne en dur |
-| W4 | Écran des services : relier un compte par OAuth2 | Guillaume | 2 | M2 | Must | 12/12 → 13/12 | W2, K1 | Le compte GitHub se relie depuis le web |
-| W5 | Builder v0 : trigger, condition, réactions, paramètres lus dans `about.json` | Guillaume | 4 | M3 | Must | 15/12 | W3, N3, N4 | Le workflow MVP se crée depuis le web ; aucun catalogue codé en dur |
-| W7 | Web : historique des runs d'un workflow | Guillaume | 4 | M3 | Must | 16/12 → 21/12 | W3, X6 | Succès et échec de chaque nœud visibles |
-| W6 | Builder : réordonner (glisser-déposer et boutons clavier), branches, insertion de key paths | Guillaume | 8 | M3 | Must | 21/12 → 23/12 | W5, N5 | Workflow de 4 réactions créé au clavier seul |
-| W9 | Web : responsive et cohérence visuelle avec le mobile | Guillaume | 4 | M3 | Must | 28/12 → 29/12 | W6 | Parcours complet sur mobile, tablette et bureau |
-| W8 | Web : connexion OIDC et confirmation de compte | Guillaume | 3 | M3 | Must | 04/01 | S4, S5 | Parcours d'inscription complet depuis le web |
-| W10 | Web : audit WCAG AA et corrections, deux langues sur tout le parcours | Guillaume | 6 | M3 | Must | 04/01 → 05/01 | W9, W8 | `docs/accessibility/` : outil, écrans, corrigé, non corrigé et pourquoi |
+| W1 (#53) | Squelette Angular : routeur, intercepteur d'auth, Transloco fr/en, ESLint | Guillaume | 4 | M2 | Must | 06/12 → 07/12 | — | Lint et tests passent ; bascule fr/en sans rechargement |
+| W2 (#58) | Écrans d'inscription et de connexion | Guillaume | 3 | M2 | Must | 08/12 | W1 (#53), C3 (#57) | Erreurs du serveur affichées ; aucune chaîne en dur |
+| W3 (#69) | Web : liste des workflows, activer et désactiver | Guillaume | 3 | M2 | Must | 08/12 | W2 (#58), C1 (#32) | Activation visible immédiatement ; aucune chaîne en dur |
+| W4 (#59) | Écran des services : relier un compte par OAuth2 | Guillaume | 2 | M2 | Must | 12/12 → 13/12 | W2 (#58), K1 (#39) | Le compte GitHub se relie depuis le web |
+| W5 (#71) | Builder v0 : trigger, condition, réactions, paramètres lus dans `about.json` | Guillaume | 4 | M3 | Must | 15/12 | W3 (#69), N3 (#41), N4 (#42) | Le workflow MVP se crée depuis le web ; aucun catalogue codé en dur |
+| W7 (#94) | Web : historique des runs d'un workflow | Guillaume | 4 | M3 | Must | 16/12 → 21/12 | W3 (#69), X6 (#73) | Succès et échec de chaque nœud visibles |
+| W6 (#93) | Builder : réordonner (glisser-déposer et boutons clavier), branches, insertion de key paths | Guillaume | 8 | M3 | Must | 21/12 → 23/12 | W5 (#71), N5 (#68) | Workflow de 4 réactions créé au clavier seul |
+| W9 (#96) | Web : responsive et cohérence visuelle avec le mobile | Guillaume | 4 | M3 | Must | 28/12 → 29/12 | W6 (#93) | Parcours complet sur mobile, tablette et bureau |
+| W8 (#95) | Web : connexion OIDC et confirmation de compte | Guillaume | 3 | M3 | Must | 04/01 | S4 (#79), S5 (#80) | Parcours d'inscription complet depuis le web |
+| W10 (#97) | Web : audit WCAG AA et corrections, deux langues sur tout le parcours | Guillaume | 6 | M3 | Must | 04/01 → 05/01 | W9 (#96), W8 (#95) | `docs/accessibility/` : outil, écrans, corrigé, non corrigé et pourquoi |
 
 ### E10. Client mobile Flutter
 
@@ -448,13 +448,13 @@ Liste, activation, historique des runs, i18n, WCAG AA, APK. Porteur : Lucas.
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| MB1 | Squelette Flutter : `gen-l10n` fr/en, adresse du serveur configurable | Lucas | 4 | M2 | Must | 04/12 | — | L'application démarre ; l'adresse du serveur se change dans les réglages |
-| MB2 | Mobile : connexion, liste des workflows, activer et désactiver | Lucas | 4 | M2 | Must | 08/12 → 09/12 | MB1, C4 | Tests widget avec `MockClient` et `meetsGuideline` |
-| MB3 | Mobile : historique des runs d'un workflow | Lucas | 4 | M3 | Must | 16/12 → 17/12 | MB2, X6 | Le mobile montre ce que le workflow a fait |
-| MB5 | Mobile : responsive et cohérence visuelle avec le web | Lucas | 3 | M3 | Must | 17/12 → 18/12 | MB3 | Téléphone et tablette, portrait et paysage |
-| MB4 | Mobile : connexion OIDC | Lucas | 4 | M3 | Must | 24/12 → 29/12 | S5, MB2 | Connexion OIDC depuis l'APK |
-| MB6 | Mobile : audit WCAG AA et corrections, deux langues sur tout le parcours | Lucas | 6 | M3 | Must | 04/01 → 05/01 | MB5, MB4 | `docs/accessibility/` : outil, écrans, corrigé, non corrigé et pourquoi |
-| MB8 | 3e langue sur les deux clients | Guillaume | 3 | M3 | Could | **ne tient pas** | W10, MB6 | Parcours complet dans la 3e langue |
+| MB1 (#62) | Squelette Flutter : `gen-l10n` fr/en, adresse du serveur configurable | Lucas | 4 | M2 | Must | 04/12 | — | L'application démarre ; l'adresse du serveur se change dans les réglages |
+| MB2 (#66) | Mobile : connexion, liste des workflows, activer et désactiver | Lucas | 4 | M2 | Must | 08/12 → 09/12 | MB1 (#62), C4 (#63) | Tests widget avec `MockClient` et `meetsGuideline` |
+| MB3 (#98) | Mobile : historique des runs d'un workflow | Lucas | 4 | M3 | Must | 16/12 → 17/12 | MB2 (#66), X6 (#73) | Le mobile montre ce que le workflow a fait |
+| MB5 (#100) | Mobile : responsive et cohérence visuelle avec le web | Lucas | 3 | M3 | Must | 17/12 → 18/12 | MB3 (#98) | Téléphone et tablette, portrait et paysage |
+| MB4 (#99) | Mobile : connexion OIDC | Lucas | 4 | M3 | Must | 24/12 → 29/12 | S5 (#80), MB2 (#66) | Connexion OIDC depuis l'APK |
+| MB6 (#101) | Mobile : audit WCAG AA et corrections, deux langues sur tout le parcours | Lucas | 6 | M3 | Must | 04/01 → 05/01 | MB5 (#100), MB4 (#99) | `docs/accessibility/` : outil, écrans, corrigé, non corrigé et pourquoi |
+| MB8 (#138) | 3e langue sur les deux clients | Guillaume | 3 | M3 | Could | **ne tient pas** | W10 (#97), MB6 (#101) | Parcours complet dans la 3e langue |
 
 ### E11. Exploitation et sécurité : SYS-HEALTH, SYS-SECRETS, SEC-DEPS, SYS-BACKUP
 
@@ -462,17 +462,17 @@ Features additionnelles d'exploitation et leurs preuves. Porteur : Lucas.
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| H1 | SYS-HEALTH : endpoint de santé par dépendance (BDD, OIDC, file), réponse en moins d'1 s | Guillaume | 4 | M3 | Must | 15/12 → 16/12 | S1, X1 | Base arrêtée : identifiée, statut en échec, réponse < 1 s, aucun secret |
-| SS1 | SYS-SECRETS : scan des secrets du contenu et de l'historique en CI | Lucas | 1 | M3 | Must | 15/12 | F8 | Scan propre, ou secret historique documenté comme révoqué |
-| SS2 | SYS-SECRETS : clone frais lancé depuis `.env.example`, aucun secret dans les logs d'un run | Lucas | 4 | M3 | Must | 15/12 → 16/12 | SS1, X5 | Scénario de l'évaluateur rejoué, grep des logs vide |
-| DP1 | SEC-DEPS : scan des dépendances du serveur et des deux clients en CI, seuil bloquant | Thiago | 4 | M3 | Must | 29/12 → 30/12 | F8, F9, F10 | Une dépendance vulnérable connue bloque la PR |
-| H2 | SYS-HEALTH : healthchecks du compose, démo arrêt de la BDD, `docs/features/SYS-HEALTH.md` | Guillaume | 3 | M3 | Must | 30/12 | H1 | Où observer chaque critère |
-| SS3 | SYS-SECRETS : `docs/features/SYS-SECRETS.md` | Lucas | 2 | M3 | Must | 05/01 → 06/01 | SS2 | Où observer chaque critère |
-| DP2 | SEC-DEPS : rapport accessible, findings acceptés justifiés, veille des vulnérabilités | Thiago | 3 | M3 | Must | 05/01 | DP1 | Le finding le plus grave est expliqué |
-| B1 | SYS-BACKUP : sauvegardes horodatées planifiées hors du conteneur BDD | Lucas | 4 | M3 | Should | 06/01 → 07/01 | F2 | Une sauvegarde par période, stockée hors du conteneur |
-| B2 | SYS-BACKUP : restauration en une commande, démo destruction puis restauration | Lucas | 4 | M3 | Should | 07/01 → 08/01 | B1 | Le produit repart sur les données précédentes |
-| DP3 | SEC-DEPS : note de preuve `docs/security/SEC-DEPS.md` | Thiago | 3 | M3 | Must | 14/01 | DP2 | Au format de `area-security_evidence.pdf` |
-| B3 | SYS-BACKUP : perte maximale, jetons dans les dumps, `docs/features/SYS-BACKUP.md` | Lucas | 2 | M3 | Should | 14/01 | B2, K3 | Perte maximale déduite du planning des sauvegardes |
+| H1 (#67) | SYS-HEALTH : endpoint de santé par dépendance (BDD, OIDC, file), réponse en moins d'1 s | Guillaume | 4 | M3 | Must | 15/12 → 16/12 | S1 (#33), X1 (#45) | Base arrêtée : identifiée, statut en échec, réponse < 1 s, aucun secret |
+| SS1 (#76) | SYS-SECRETS : scan des secrets du contenu et de l'historique en CI | Lucas | 1 | M3 | Must | 15/12 | F8 (#35) | Scan propre, ou secret historique documenté comme révoqué |
+| SS2 (#103) | SYS-SECRETS : clone frais lancé depuis `.env.example`, aucun secret dans les logs d'un run | Lucas | 4 | M3 | Must | 15/12 → 16/12 | SS1 (#76), X5 (#70) | Scénario de l'évaluateur rejoué, grep des logs vide |
+| DP1 (#78) | SEC-DEPS : scan des dépendances du serveur et des deux clients en CI, seuil bloquant | Thiago | 4 | M3 | Must | 29/12 → 30/12 | F8 (#35), F9 (#55), F10 (#65) | Une dépendance vulnérable connue bloque la PR |
+| H2 (#102) | SYS-HEALTH : healthchecks du compose, démo arrêt de la BDD, `docs/features/SYS-HEALTH.md` | Guillaume | 3 | M3 | Must | 30/12 | H1 (#67) | Où observer chaque critère |
+| SS3 (#104) | SYS-SECRETS : `docs/features/SYS-SECRETS.md` | Lucas | 2 | M3 | Must | 05/01 → 06/01 | SS2 (#103) | Où observer chaque critère |
+| DP2 (#105) | SEC-DEPS : rapport accessible, findings acceptés justifiés, veille des vulnérabilités | Thiago | 3 | M3 | Must | 05/01 | DP1 (#78) | Le finding le plus grave est expliqué |
+| B1 (#123) | SYS-BACKUP : sauvegardes horodatées planifiées hors du conteneur BDD | Lucas | 4 | M3 | Should | 06/01 → 07/01 | F2 (#28) | Une sauvegarde par période, stockée hors du conteneur |
+| B2 (#124) | SYS-BACKUP : restauration en une commande, démo destruction puis restauration | Lucas | 4 | M3 | Should | 07/01 → 08/01 | B1 (#123) | Le produit repart sur les données précédentes |
+| DP3 (#106) | SEC-DEPS : note de preuve `docs/security/SEC-DEPS.md` | Thiago | 3 | M3 | Must | 14/01 | DP2 (#105) | Au format de `area-security_evidence.pdf` |
+| B3 (#125) | SYS-BACKUP : perte maximale, jetons dans les dumps, `docs/features/SYS-BACKUP.md` | Lucas | 2 | M3 | Should | 14/01 | B2 (#124), K3 (#75) | Perte maximale déduite du planning des sauvegardes |
 
 ### E12. Données personnelles et administration : SEC-GDPR, ENG-ADMIN
 
@@ -480,14 +480,14 @@ Features additionnelles Should côté utilisateur et support. Porteur : Orion.
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| AD1 | ENG-ADMIN : rôle administrateur et zone d'administration protégée | Guillaume | 4 | M3 | Should | 05/01 → 06/01 | S3 | Un utilisateur normal est refusé |
-| AD2 | ENG-ADMIN : désactiver un utilisateur ou un service, effets sur l'auth et les AREA | Guillaume | 6 | M3 | Should | 06/01 → 11/01 | AD1 | Utilisateur désactivé ne se connecte plus ; AREA du service désactivé ne se déclenchent plus |
-| P1 | SEC-GDPR : inventaire des données personnelles (finalité, lieu, rétention) | Orion | 3 | M3 | Should | 11/01 → 12/01 | N2 | Inventaire commité |
-| AD3 | ENG-ADMIN : inspection des AREA sans jetons, journal d'audit | Guillaume | 4 | M3 | Should | 11/01 → 12/01 | AD1 | Chaque action admin enregistre acteur et date |
-| P3 | SEC-GDPR : suppression complète du compte, révocation des jetons délégués | Orion | 6 | M3 | Should | 14/01 → 15/01 | P1, K3 | Après suppression, la base ne contient que ce qui est documenté |
-| P4 | SEC-GDPR : rétention des runs appliquée, sort des sauvegardes, note de preuve | Orion | 4 | M3 | Should | **ne tient pas** | P3, B1 | `docs/security/SEC-GDPR.md` au format du sujet |
-| AD4 | ENG-ADMIN : écrans web d'administration, `docs/features/ENG-ADMIN.md` | Guillaume | 6 | M3 | Should | **ne tient pas** | AD2, AD3 | Où observer chaque critère |
-| P2 | SEC-GDPR : export des données depuis le web, fichier lisible par machine | Orion | 4 | M3 | Should | **ne tient pas** | P1 | Export JSON téléchargé depuis le web |
+| AD1 (#130) | ENG-ADMIN : rôle administrateur et zone d'administration protégée | Guillaume | 4 | M3 | Should | 05/01 → 06/01 | S3 (#38) | Un utilisateur normal est refusé |
+| AD2 (#131) | ENG-ADMIN : désactiver un utilisateur ou un service, effets sur l'auth et les AREA | Guillaume | 6 | M3 | Should | 06/01 → 11/01 | AD1 (#130) | Utilisateur désactivé ne se connecte plus ; AREA du service désactivé ne se déclenchent plus |
+| P1 (#126) | SEC-GDPR : inventaire des données personnelles (finalité, lieu, rétention) | Orion | 3 | M3 | Should | 11/01 → 12/01 | N2 (#30) | Inventaire commité |
+| AD3 (#132) | ENG-ADMIN : inspection des AREA sans jetons, journal d'audit | Guillaume | 4 | M3 | Should | 11/01 → 12/01 | AD1 (#130) | Chaque action admin enregistre acteur et date |
+| P3 (#128) | SEC-GDPR : suppression complète du compte, révocation des jetons délégués | Orion | 6 | M3 | Should | 14/01 → 15/01 | P1 (#126), K3 (#75) | Après suppression, la base ne contient que ce qui est documenté |
+| P4 (#129) | SEC-GDPR : rétention des runs appliquée, sort des sauvegardes, note de preuve | Orion | 4 | M3 | Should | **ne tient pas** | P3 (#128), B1 (#123) | `docs/security/SEC-GDPR.md` au format du sujet |
+| AD4 (#133) | ENG-ADMIN : écrans web d'administration, `docs/features/ENG-ADMIN.md` | Guillaume | 6 | M3 | Should | **ne tient pas** | AD2 (#131), AD3 (#132) | Où observer chaque critère |
+| P2 (#127) | SEC-GDPR : export des données depuis le web, fichier lisible par machine | Orion | 4 | M3 | Should | **ne tient pas** | P1 (#126) | Export JSON téléchargé depuis le web |
 
 ### E13. Documentation, jalons et soutenance
 
@@ -495,14 +495,14 @@ Docs livrables, plan mis à jour, post-mortem, démos. Porteur : Orion.
 
 | Clé | Tâche | Qui | h | Jalon | Case | Dates | Dépend de | Terminé quand |
 |---|---|---|---|---|---|---|---|---|
-| J1 | `docs/architecture/` v0 : modèle de workflow et sémantique d'échec | Orion | 2 | M2 | Must | 08/12 | D5, D10 | Le modèle et la sémantique d'échec sont décrits, avec renvoi aux ADR |
-| J4 | Plan mis à jour et analyse des changements depuis M1 | Orion | 2 | M2 | Must | 10/12 | — | `planning/` : ce qui a changé, la preuve qui l'a fait changer, son coût |
-| J5 | Révision de la sélection de features (dernière possible) et répétition de la démo M2 | Tous | 1 | M2 | Must | 12/12 | J4, X5 | Sélection confirmée ou modifiée dans `planning/moscow-features.md` |
-| J6 | Rétrospective M2 | Tous | 1 | M3 | Must | 15/12 | J5 | Trois actions décidées, reportées dans le board |
-| J8 | `docs/architecture/` complète : moteur, persistance, features et où les observer | Orion | 4 | M3 | Must | 05/01 | J1, N2 | Chaque critère d'acceptation a un endroit où l'observer |
-| J11 | Workflow de démo finale (≥ 4 réactions) et enregistrement de secours | Thiago | 4 | M3 | Must | 05/01 → 06/01 | V7, V8 | Mail → issue → Discord → événement → réponse, enregistré en vidéo |
-| J7 | README complet : installation, exploitation, API, commandes, endpoints, artefacts | Thiago | 4 | M3 | Must | 08/01 → 12/01 | F13 | Un membre qui ne l'a pas écrit lance tout en le suivant |
-| J9 | Planning final réel : prévu contre réalisé | Orion | 3 | M3 | Must | 08/01 | — | Board, WBS et MoSCoW reflètent ce qui s'est passé |
-| J10 | Post-mortem | Tous | 3 | M3 | Must | 12/01 | J9 | Ce qui a réussi, échoué, changé, quelle preuve, ce qu'on referait autrement |
-| J12 | Présentation, démo live et répétition de la défense individuelle | Tous | 4 | M3 | Must | 13/01 | J11, D14 | Chaque membre défend une décision à laquelle il a contribué |
+| J1 (#60) | `docs/architecture/` v0 : modèle de workflow et sémantique d'échec | Orion | 2 | M2 | Must | 08/12 | D5 (#20), D10 (#25) | Le modèle et la sémantique d'échec sont décrits, avec renvoi aux ADR |
+| J4 (#61) | Plan mis à jour et analyse des changements depuis M1 | Orion | 2 | M2 | Must | 10/12 | — | `planning/` : ce qui a changé, la preuve qui l'a fait changer, son coût |
+| J5 (#72) | Révision de la sélection de features (dernière possible) et répétition de la démo M2 | Tous | 1 | M2 | Must | 12/12 | J4 (#61), X5 (#70) | Sélection confirmée ou modifiée dans `planning/moscow-features.md` |
+| J6 (#119) | Rétrospective M2 | Tous | 1 | M3 | Must | 15/12 | J5 (#72) | Trois actions décidées, reportées dans le board |
+| J8 (#116) | `docs/architecture/` complète : moteur, persistance, features et où les observer | Orion | 4 | M3 | Must | 05/01 | J1 (#60), N2 (#30) | Chaque critère d'acceptation a un endroit où l'observer |
+| J11 (#117) | Workflow de démo finale (≥ 4 réactions) et enregistrement de secours | Thiago | 4 | M3 | Must | 05/01 → 06/01 | V7 (#87), V8 (#88) | Mail → issue → Discord → événement → réponse, enregistré en vidéo |
+| J7 (#115) | README complet : installation, exploitation, API, commandes, endpoints, artefacts | Thiago | 4 | M3 | Must | 08/01 → 12/01 | F13 (#113) | Un membre qui ne l'a pas écrit lance tout en le suivant |
+| J9 (#118) | Planning final réel : prévu contre réalisé | Orion | 3 | M3 | Must | 08/01 | — | Board, WBS et MoSCoW reflètent ce qui s'est passé |
+| J10 (#121) | Post-mortem | Tous | 3 | M3 | Must | 12/01 | J9 (#118) | Ce qui a réussi, échoué, changé, quelle preuve, ce qu'on referait autrement |
+| J12 (#122) | Présentation, démo live et répétition de la défense individuelle | Tous | 4 | M3 | Must | 13/01 | J11 (#117), D14 (#120) | Chaque membre défend une décision à laquelle il a contribué |
 
