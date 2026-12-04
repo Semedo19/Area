@@ -1,0 +1,147 @@
+openapi: 3.0.3
+info:
+  title: AREA PoC
+  version: 0.0.1
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+servers:
+  - url: /
+tags:
+  - name: auth
+    description: Connexion
+  - name: workflows
+    description: Workflows
+security:
+  - bearer: []
+paths:
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Se connecter
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Session ouverte
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /workflows:
+    get:
+      operationId: listWorkflows
+      tags: [workflows]
+      summary: Lister les workflows
+      responses:
+        "200":
+          description: Les workflows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Workflow"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /workflows/{id}:
+    get:
+      operationId: getWorkflow
+      tags: [workflows]
+      summary: Lire un workflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Le workflow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Workflow introuvable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  responses:
+    Unauthorized:
+      description: Non authentifié
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    Credentials:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          format: password
+    Session:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+    Workflow:
+      type: object
+      additionalProperties: false
+      required: [id, name, enabled, nodes]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        enabled:
+          type: boolean
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Node"
+    Node:
+      type: object
+      additionalProperties: false
+      required: [id, kind, params]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [trigger, reaction, condition]
+        params:
+          type: object
+          additionalProperties: true
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string

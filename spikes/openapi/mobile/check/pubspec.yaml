@@ -1,0 +1,7 @@
+name: check
+publish_to: none
+environment:
+  sdk: ^3.6.0
+dependencies:
+  area_api:
+    path: ../dart

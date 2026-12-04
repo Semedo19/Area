@@ -1,0 +1,7 @@
+node_modules/
+.dart_tool/
+build/
+pubspec.lock
+web/gen/
+mobile/dart/
+mobile/dio/
