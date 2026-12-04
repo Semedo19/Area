@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v p="$APP_PASSWORD" <<'SQL'
+CREATE TABLE users (id BIGSERIAL PRIMARY KEY, disabled BOOLEAN NOT NULL DEFAULT false);
+CREATE TABLE workflows (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE TABLE tokens (
+  user_id BIGINT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  encrypted BYTEA NOT NULL
+);
+CREATE ROLE comptes LOGIN PASSWORD :'p';
+CREATE ROLE workflows LOGIN PASSWORD :'p';
+CREATE ROLE connecteurs LOGIN PASSWORD :'p';
+GRANT SELECT, INSERT, UPDATE, DELETE ON users TO comptes;
+GRANT USAGE ON SEQUENCE users_id_seq TO comptes;
+GRANT SELECT (id, disabled) ON users TO workflows;
+GRANT SELECT, INSERT, DELETE ON workflows TO workflows;
+GRANT USAGE ON SEQUENCE workflows_id_seq TO workflows;
+GRANT SELECT, INSERT, UPDATE, DELETE ON tokens TO connecteurs;
+SQL
