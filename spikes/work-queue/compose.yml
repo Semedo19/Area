@@ -1,0 +1,39 @@
+# PostgreSQL (qui contient aussi la file River), le worker et le producteur.
+name: poc-work-queue
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://postgres:${DB_PASSWORD:?voir .env.example}@db:5432/postgres
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+  WORK_DURATION: ${WORK_DURATION:-2s}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?voir .env.example}
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      retries: 30
+
+  worker:
+    build: .
+    image: poc-work-queue-app
+    command: ["worker"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Lancé à la demande par test.sh : docker compose run --rm producer producer <N>
+  producer:
+    image: poc-work-queue-app
+    pull_policy: never
+    command: ["producer"]
+    profiles: ["tools"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
