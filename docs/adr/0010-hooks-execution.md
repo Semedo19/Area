@@ -71,19 +71,54 @@ pas.
 > reprise ou ignorés, **au choix de l'utilisateur pour chaque workflow** ; par défaut, ils sont traités.
 
 Mise en œuvre :
-- tables `watch` (`UNIQUE (subscription_id, action, params_hash)`, avec le curseur de polling), `watch_workflow`
+- tables `watch` (`UNIQUE (subscription_id, action, params)`, avec le curseur de polling), `watch_workflow`
   (workflows actifs et leur seuil), `occurrence` (`UNIQUE (watch_id, occurrence_id)`) et `run`
   (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent celle de l'ADR 0002 ;
+- `watch.params` contient les paramètres du trigger sous une forme canonique, en `JSONB` : les paramètres facultatifs
+  absents, vides (`""`, `[]`) ou `null` sont retirés, et le serveur n'ajoute aucune valeur par défaut. `JSONB`
+  normalise déjà l'ordre des clés et les espaces. Deux workflows qui surveillent la même chose partagent ainsi la
+  surveillance, même si l'un précise un paramètre facultatif vide, et l'ajout d'un paramètre facultatif à une Action,
+  compatible selon l'ADR sur `about.json` (#24), ne sépare pas les surveillances existantes. Les paramètres du trigger
+  ne contiennent jamais de key path, puisque le trigger est le premier nœud (ADR 0007) ;
+- le planificateur est le seul à écrire `watch` et `watch_workflow`. À l'activation, l'API écrit seulement
+  `activated_at` sur le workflow. À chaque cycle, le planificateur aligne `watch_workflow` sur les workflows actifs :
+  il rattache les nouveaux avec `activated_at` pour seuil, détache les désactivés et supprime les surveillances vides.
+  Le cycle de retard ne fait rien manquer, puisque le seuil est `activated_at` et non l'heure du cycle. La création
+  des runs vérifie `workflow.active` dans la même requête, sans se fier à `watch_workflow`, qui peut avoir un cycle
+  de retard ;
 - en **une transaction**, le planificateur enregistre les nouvelles occurrences, crée les runs et leurs tâches River,
   et avance le curseur. S'il s'arrête au milieu, rien n'est écrit et les contraintes absorbent le polling suivant ;
 - les tâches ne portent qu'un `run_id`, jamais de jeton ni de donnée personnelle. La capacité du worker vient d'une
   variable d'environnement ;
 - chaque workflow a un seuil dans `watch_workflow`, qui vaut sa date d'activation. Un élément antérieur au seuil ne
-  crée pas de run pour ce workflow. À la reconnexion d'une Subscription, le curseur de la surveillance reprend là où
-  il s'était arrêté : un workflow réglé sur « ignorer » voit son seuil avancé à la date de reconnexion, un workflow
-  réglé sur « traiter » garde le sien. Le réglage est un champ du workflow, modifiable dans le builder ;
+  crée pas de run pour ce workflow ;
+- un workflow est en pause tant qu'une des Subscriptions qu'il utilise est « à reconnecter » (ADR 0008) :
+  - si c'est la Subscription du trigger, la surveillance n'est plus interrogée et son curseur ne bouge pas. À la
+    reconnexion, le polling reprend à ce curseur et retrouve les éléments de la pause ;
+  - si c'est la Subscription d'une réaction, la surveillance continue d'avancer pour les autres workflows qui la
+    partagent. Le planificateur crée quand même le run du workflow en pause, avec le statut « en attente », sans
+    tâche River. Sans cela, le curseur dépasserait les éléments de la pause et ils seraient perdus ;
+- à la reconnexion, les connecteurs écrivent `reconnected_at` sur la Subscription, dans leur propre table. Au cycle
+  suivant, pour chaque workflow qui n'a plus aucune Subscription « à reconnecter », le planificateur applique le
+  réglage de la pause :
+  - « traiter » : le seuil ne bouge pas, et les runs en attente reçoivent leur tâche River ;
+  - « ignorer » : le seuil passe à `GREATEST(seuil, reconnected_at)`, et les runs en attente sont marqués ignorés.
+    `GREATEST` rend l'opération rejouable sans effet, et `reconnected_at` ne dépend pas de l'heure du cycle ;
+- le réglage de la pause est un champ du workflow. Il échappe au `409` de l'ADR 0007, qui refuse toute modification
+  d'un workflow actif : ce refus protège un run qui relirait une définition modifiée entre deux nœuds, or le worker
+  ne lit jamais ce réglage. Seul le planificateur le lit, à la reconnexion. L'utilisateur peut donc le changer
+  pendant la pause, au moment où il en a besoin. Changé après la reconnexion, il ne vaut que pour la pause suivante ;
+- les données publiées par le trigger (`subject`, `from`, `snippet`…) sont copiées dans le run, comme résultat de
+  son étape trigger : l'ADR 0007 fait déjà enregistrer à chaque étape son propre résultat. L'occurrence ne garde que
+  son identifiant et sa date, qui suffisent à la déduplication. Les données personnelles venues des services ne
+  sont donc que dans `run` ;
 - les occurrences sont purgées au-delà d'une fenêtre configurable (30 jours). Un élément plus ancien que cette
-  fenêtre est ignoré, pour qu'une occurrence purgée ne revienne pas comme nouvelle ;
+  fenêtre est ignoré, pour qu'une occurrence purgée ne revienne pas comme nouvelle. Le lien d'un run vers son
+  occurrence passe alors à `NULL` (`ON DELETE SET NULL`) : la purge ne touche ni l'historique des runs ni les runs
+  en dead letter. `UNIQUE (workflow_id, occurrence_id)` l'accepte, PostgreSQL tenant les `NULL` pour distincts ;
+- la dead letter d'ENG-RETRY est le run, pas la tâche River, que River supprime lui-même après un délai réglable.
+  Rejouer un run crée une nouvelle tâche pour son `run_id`, quel que soit son âge. La durée de conservation des
+  runs relève de l'ADR SEC-GDPR ; le rejeu d'un run après une modification du workflow, de #25 et #135 ;
 - chaque Action fournit un identifiant et une date d'occurrence :
 
 | Action | Identifiant d'occurrence | Date |
@@ -112,7 +147,41 @@ Options écartées, pour ce projet :
 - **Tout traiter** ou **point de départ au premier polling** : une rafale de REActions dans le premier cas, des
   éléments manqués dans le second.
 - **Une seule règle pour la pause**, traiter ou ignorer : aucune ne convient à tous les workflows. Le réglage par
-  workflow coûte peu, puisqu'il ne fait que déplacer le seuil déjà prévu pour l'activation.
+  workflow coûte peu, puisqu'il ne fait que déplacer le seuil déjà prévu pour l'activation, ou libérer des runs en
+  attente.
+- **Distribution par le worker** : le planificateur n'écrirait que l'occurrence et une tâche « distribuer », et le
+  worker créerait les runs. La table des rôles de l'ADR 0005 resterait presque intacte, au prix d'une étape et d'un
+  type de tâche de plus. Nous préférons une seule transaction, du polling jusqu'aux tâches.
+- **Écriture de `watch_workflow` par l'API et les connecteurs**, au moment de l'activation ou de la reconnexion :
+  plusieurs services écriraient la même table, avec des courses (un workflow rattaché à une surveillance que le
+  planificateur supprime au même moment) et des droits en plus pour le service qui détient les jetons.
+- **Rattrapage depuis les occurrences** après la pause d'une Subscription de réaction, au lieu de runs en attente :
+  l'occurrence devrait garder les données du trigger pendant toute la fenêtre de rétention, et l'historique ne
+  montrerait pas ce qui a été retenu pendant la pause.
+- **Empreinte des paramètres (`params_hash`)** au lieu de `JSONB` canonique : même forme canonique à définir, et une
+  valeur illisible en base.
+- **Données du trigger dans `occurrence`**, liées aux runs par une clé étrangère stricte : la purge à 30 jours serait
+  bloquée, ou supprimerait l'historique des runs.
+
+### Droits par service
+
+Cet ADR **modifie la table des rôles de l'ADR 0005**. Le planificateur y écrivait seulement les occurrences, et seul
+le worker écrivait les runs. Ici, le planificateur crée aussi les runs et leurs tâches River, pour tout écrire dans
+une seule transaction. Droits de chaque rôle PostgreSQL sur les tables concernées :
+
+| Table | API | Planificateur | Worker | Connecteurs |
+| ----- | --- | ------------- | ------ | ----------- |
+| `watch`, `watch_workflow` | — | lecture, écriture | — | — |
+| `occurrence` | — | lecture, écriture | — | — |
+| `run` | lecture | création ; statut des runs en attente | lecture, écriture | — |
+| tâches River | insertion, pour le rejeu (#135) | insertion | lecture, écriture | — |
+| workflow : `active`, `activated_at`, réglage de la pause | lecture, écriture | lecture | lecture | — |
+| Subscription : état, `reconnected_at`, sans les jetons | lecture | lecture | — | lecture, écriture |
+
+Le worker n'a plus besoin de lire `occurrence`, puisque le run porte les données du trigger. Le planificateur lit
+l'état des Subscriptions pour savoir quels workflows sont en pause (ADR 0008), sans accès aux colonnes des jetons.
+La liste exacte des tables de River et des droits qu'elles demandent reste à vérifier : le PoC tourne en
+superutilisateur.
 
 ### Preuve
 
@@ -146,8 +215,16 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
 - deux workflows sur la même surveillance, activés à des dates différentes : un élément situé entre les deux ne
   déclenche que le premier ;
 - un élément renvoyé par plusieurs pollings ne crée qu'une occurrence, et un run par workflow ;
-- après une pause, un élément arrivé pendant la pause déclenche un workflow réglé sur « traiter », pas un workflow
-  réglé sur « ignorer ».
+- après la pause de la Subscription du trigger, un élément arrivé pendant la pause déclenche un workflow réglé sur
+  « traiter », pas un workflow réglé sur « ignorer » ;
+- pendant la pause de la Subscription d'une réaction, alors qu'un autre workflow fait avancer la surveillance, un
+  élément crée un run en attente, qui part dans la file à la reconnexion avec « traiter » et est marqué ignoré avec
+  « ignorer » ;
+- deux workflows sur le même dépôt, l'un avec un paramètre facultatif vide et l'autre sans, partagent la même
+  surveillance ;
+- une occurrence purgée laisse son run intact, et un run en dead letter se rejoue après la suppression de sa tâche
+  River ;
+- tout cela avec les rôles PostgreSQL du tableau des droits, et non en superutilisateur.
 
 ## Conséquences
 
@@ -162,16 +239,24 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
   - **River n'est pas un broker** : nous défendons qu'il répond à la partie « job queue » du critère d'ENG-ASYNC.
     S'il était refusé, NATS le remplacerait au prix d'une outbox.
   - **plus de code qu'une déduplication par workflow** : regroupement à l'activation, seuil par workflow,
-    surveillances vides à supprimer. Nous couvrons ces cas par des tests dédiés.
+    surveillances vides à supprimer, runs en attente pendant une pause. Nous couvrons ces cas par des tests dédiés.
+  - **la table des rôles de l'ADR 0005 change** : le planificateur crée désormais les runs, et l'API insère des
+    tâches River pour le rejeu. 0005 doit renvoyer au tableau des droits de cet ADR.
+  - **un cycle de retard** entre l'activation ou la reconnexion et sa prise en compte par le planificateur. Rien n'est
+    manqué, puisque les seuils viennent des dates notées par l'API et les connecteurs.
+  - **une copie des données du trigger par run** : une surveillance partagée par plusieurs workflows stocke les mêmes
+    données une fois par workflow.
+  - **des équivalences propres à un service ne sont pas reconnues** : `Owner/Repo` et `owner/repo` désignent le même
+    dépôt GitHub, mais donnent deux surveillances. Le coût est un polling de plus, sans doublon de run.
   - **exécution au moins une fois** : une tâche interrompue après un effet de bord est reprise. L'idempotence des
     REActions (#48, #136) évite de répéter l'effet.
   - **ce qui arrive pendant une désactivation est ignoré**, comme tout élément plus vieux que la fenêtre de
     rétention. Nous le disons dans l'interface et dans la doc.
-  - **le réglage de la pause touche plusieurs zones** : un champ dans le modèle de workflow (ADR 0007), le contrat
-    OpenAPI, le builder et ses traductions. Avec « traiter », par défaut, une longue pause produit une rafale de runs
-    à la reconnexion, bornée par la fenêtre de rétention.
+  - **le réglage de la pause touche plusieurs zones** : un champ dans le modèle de workflow (ADR 0007), avec une
+    exception à son `409`, le contrat OpenAPI, le builder et ses traductions. Avec « traiter », par défaut, une longue
+    pause produit une rafale de runs à la reconnexion, bornée par la fenêtre de rétention.
 - **Neutres :**
-  - les rôles PostgreSQL de l'ADR 0005 doivent inclure les tables de River ;
+  - le statut « en attente » d'un run s'ajoute à ceux de l'ADR sur la sémantique d'échec (#25) ;
   - l'intervalle de polling par Action est configurable ;
   - les Actions qui passent par le bot Discord commun n'ont pas d'abonnement propre : leur rattachement à une
     surveillance reste à préciser avec #85 ;
