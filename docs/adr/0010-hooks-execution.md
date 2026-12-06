@@ -71,43 +71,57 @@ pas.
 > reprise ou ignorés, **au choix de l'utilisateur pour chaque workflow** ; par défaut, ils sont traités.
 
 Mise en œuvre :
-- tables `watch` (`UNIQUE (subscription_id, action, params)`, avec le curseur de polling), `watch_workflow`
-  (workflows actifs et leur seuil), `occurrence` (`UNIQUE (watch_id, occurrence_id)`) et `run`
-  (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent celle de l'ADR 0002 ;
+- tables `watch` (`UNIQUE (subscription_id, action, params)`, avec le curseur de polling), `occurrence`
+  (`UNIQUE (watch_id, occurrence_id)`) et `run` (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent
+  celle de l'ADR 0002. Aucune table ne relie un workflow à sa surveillance : la création des runs retrouve les
+  workflows concernés à partir de leur trigger ;
 - `watch.params` contient les paramètres du trigger sous une forme canonique, en `JSONB` : les paramètres facultatifs
   absents, vides (`""`, `[]`) ou `null` sont retirés, et le serveur n'ajoute aucune valeur par défaut. `JSONB`
   normalise déjà l'ordre des clés et les espaces. Deux workflows qui surveillent la même chose partagent ainsi la
   surveillance, même si l'un précise un paramètre facultatif vide, et l'ajout d'un paramètre facultatif à une Action,
   compatible selon l'ADR sur `about.json` (#24), ne sépare pas les surveillances existantes. Les paramètres du trigger
-  ne contiennent jamais de key path, puisque le trigger est le premier nœud (ADR 0007) ;
-- le planificateur est le seul à écrire `watch` et `watch_workflow`. À l'activation, l'API écrit seulement
-  `activated_at` sur le workflow. À chaque cycle, le planificateur aligne `watch_workflow` sur les workflows actifs :
-  il rattache les nouveaux avec `activated_at` pour seuil, détache les désactivés et supprime les surveillances vides.
-  Le cycle de retard ne fait rien manquer, puisque le seuil est `activated_at` et non l'heure du cycle. La création
-  des runs vérifie `workflow.active` dans la même requête, sans se fier à `watch_workflow`, qui peut avoir un cycle
-  de retard ;
-- en **une transaction**, le planificateur enregistre les nouvelles occurrences, crée les runs et leurs tâches River,
-  et avance le curseur. S'il s'arrête au milieu, rien n'est écrit et les contraintes absorbent le polling suivant ;
+  ne contiennent jamais de key path, puisque le trigger est le premier nœud (ADR 0007). L'API enregistre ces
+  paramètres sous la même forme canonique, quand elle les valide contre le catalogue à l'enregistrement du workflow :
+  un workflow correspond à une surveillance par simple égalité ;
+- l'API écrit seulement `active` et `activated_at` sur le workflow, et les connecteurs `reconnected_at` sur la
+  Subscription. Le planificateur est le seul à écrire `watch` : à chaque cycle, il crée une surveillance pour chaque
+  trigger actif qui n'en a pas, avec un curseur initial qui couvre l'`activated_at` du workflow, et supprime celles
+  qui n'ont plus de workflow actif ;
+- chaque polling relit une marge avant le curseur (une minute, configurable). Les contraintes `UNIQUE` absorbent ce
+  qui a déjà été vu, et un workflow qui avait manqué un élément le rattrape au polling suivant : une activation
+  validée juste après la création des runs, ou un service qui publie ses éléments avec retard ;
+- en **une transaction**, le planificateur enregistre les nouvelles occurrences, crée les runs qui manquent pour les
+  occurrences relues, avec leurs tâches River, et avance le curseur. S'il s'arrête au milieu, rien n'est écrit et les
+  contraintes absorbent le polling suivant ;
+- la requête qui crée les runs lit, **au moment de la création**, tous les workflows actifs dont le trigger
+  correspond à la surveillance : même Subscription, même Action, mêmes paramètres canoniques. Pour chacun, elle
+  calcule le seuil à partir des dates notées par l'API et les connecteurs :
+  - réglé sur « traiter » : `activated_at` ;
+  - réglé sur « ignorer » : le plus récent de `activated_at` et du dernier `reconnected_at` de ses Subscriptions, qui
+    marque la fin de sa dernière pause.
+
+  Un élément antérieur au seuil ne crée pas de run pour ce workflow. Aucune copie de ces informations ne peut avoir
+  de retard sur elles, et aucun ordre n'est à respecter entre le polling et la prise en compte d'une activation ou
+  d'une reconnexion ;
 - les tâches ne portent qu'un `run_id`, jamais de jeton ni de donnée personnelle. La capacité du worker vient d'une
   variable d'environnement ;
-- chaque workflow a un seuil dans `watch_workflow`, qui vaut sa date d'activation. Un élément antérieur au seuil ne
-  crée pas de run pour ce workflow ;
 - un workflow est en pause tant qu'une des Subscriptions qu'il utilise est « à reconnecter » (ADR 0008) :
   - si c'est la Subscription du trigger, la surveillance n'est plus interrogée et son curseur ne bouge pas. À la
     reconnexion, le polling reprend à ce curseur et retrouve les éléments de la pause ;
   - si c'est la Subscription d'une réaction, la surveillance continue d'avancer pour les autres workflows qui la
     partagent. Le planificateur crée quand même le run du workflow en pause, avec le statut « en attente », sans
     tâche River. Sans cela, le curseur dépasserait les éléments de la pause et ils seraient perdus ;
-- à la reconnexion, les connecteurs écrivent `reconnected_at` sur la Subscription, dans leur propre table. Au cycle
-  suivant, pour chaque workflow qui n'a plus aucune Subscription « à reconnecter », le planificateur applique le
-  réglage de la pause :
-  - « traiter » : le seuil ne bouge pas, et les runs en attente reçoivent leur tâche River ;
-  - « ignorer » : le seuil passe à `GREATEST(seuil, reconnected_at)`, et les runs en attente sont marqués ignorés.
-    `GREATEST` rend l'opération rejouable sans effet, et `reconnected_at` ne dépend pas de l'heure du cycle ;
+- à chaque cycle, pour chaque workflow qui n'a plus aucune Subscription « à reconnecter », le planificateur applique
+  le réglage de la pause à ses runs en attente : avec « traiter », ils reçoivent leur tâche River ; avec « ignorer »,
+  ils sont marqués ignorés ;
+- à chaque cycle aussi, un run en attente dont l'élément est plus ancien que la fenêtre de rétention est marqué
+  ignoré, même avec « traiter », comme un élément trop ancien retrouvé par le polling. La rafale à la reconnexion
+  reste ainsi bornée à la fenêtre de rétention, que la pause vienne de la Subscription du trigger ou d'une réaction ;
 - le réglage de la pause est un champ du workflow. Il échappe au `409` de l'ADR 0007, qui refuse toute modification
   d'un workflow actif : ce refus protège un run qui relirait une définition modifiée entre deux nœuds, or le worker
-  ne lit jamais ce réglage. Seul le planificateur le lit, à la reconnexion. L'utilisateur peut donc le changer
-  pendant la pause, au moment où il en a besoin. Changé après la reconnexion, il ne vaut que pour la pause suivante ;
+  ne lit jamais ce réglage. Seul le planificateur le lit, pour calculer le seuil et traiter les runs en attente.
+  L'utilisateur peut donc le changer pendant la pause, au moment où il en a besoin. Changé après la reconnexion, il
+  ne vaut que pour la pause suivante ;
 - les données publiées par le trigger (`subject`, `from`, `snippet`…) sont copiées dans le run, comme résultat de
   son étape trigger : l'ADR 0007 fait déjà enregistrer à chaque étape son propre résultat. L'occurrence ne garde que
   son identifiant et sa date, qui suffisent à la déduplication. Les données personnelles venues des services ne
@@ -152,9 +166,15 @@ Options écartées, pour ce projet :
 - **Distribution par le worker** : le planificateur n'écrirait que l'occurrence et une tâche « distribuer », et le
   worker créerait les runs. La table des rôles de l'ADR 0005 resterait presque intacte, au prix d'une étape et d'un
   type de tâche de plus. Nous préférons une seule transaction, du polling jusqu'aux tâches.
-- **Écriture de `watch_workflow` par l'API et les connecteurs**, au moment de l'activation ou de la reconnexion :
-  plusieurs services écriraient la même table, avec des courses (un workflow rattaché à une surveillance que le
-  planificateur supprime au même moment) et des droits en plus pour le service qui détient les jetons.
+- **Table `watch_workflow`** des workflows rattachés à chaque surveillance, avec leur seuil :
+  - tenue par le planificateur à chaque cycle, elle a un cycle de retard. Un élément arrivé entre l'activation d'un
+    workflow et son rattachement passe derrière le curseur sans le déclencher, et un polling fait avant la prise en
+    compte d'une reconnexion traite des éléments que l'utilisateur voulait ignorer ;
+  - tenue par l'API et les connecteurs, au moment de l'activation ou de la reconnexion, elle serait écrite par
+    plusieurs services, avec des courses et des droits en plus pour le service qui détient les jetons.
+- **Ordre fixe dans le cycle**, le réglage de la pause appliqué avant tout polling : juste aujourd'hui, mais une
+  règle d'ordre qu'une modification du code peut casser en silence. Un seuil calculé dans la requête ne dépend
+  d'aucun ordre.
 - **Rattrapage depuis les occurrences** après la pause d'une Subscription de réaction, au lieu de runs en attente :
   l'occurrence devrait garder les données du trigger pendant toute la fenêtre de rétention, et l'historique ne
   montrerait pas ce qui a été retenu pendant la pause.
@@ -171,11 +191,11 @@ une seule transaction. Droits de chaque rôle PostgreSQL sur les tables concern�
 
 | Table | API | Planificateur | Worker | Connecteurs |
 | ----- | --- | ------------- | ------ | ----------- |
-| `watch`, `watch_workflow` | — | lecture, écriture | — | — |
+| `watch` | — | lecture, écriture | — | — |
 | `occurrence` | — | lecture, écriture | — | — |
 | `run` | lecture | création ; statut des runs en attente | lecture, écriture | — |
 | tâches River | insertion, pour le rejeu (#135) | insertion | lecture, écriture | — |
-| workflow : `active`, `activated_at`, réglage de la pause | lecture, écriture | lecture | lecture | — |
+| workflow : `active`, `activated_at`, réglage de la pause, trigger | lecture, écriture | lecture | lecture | — |
 | Subscription : état, `reconnected_at`, sans les jetons | lecture | lecture | — | lecture, écriture |
 
 Le worker n'a plus besoin de lire `occurrence`, puisque le run porte les données du trigger. Le planificateur lit
@@ -214,6 +234,11 @@ Le PoC règle ce délai à 15 s.
 Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste à montrer :
 - deux workflows sur la même surveillance, activés à des dates différentes : un élément situé entre les deux ne
   déclenche que le premier ;
+- un workflow activé sur une surveillance déjà active est déclenché par un élément arrivé entre son activation et
+  le cycle suivant, et par un élément qu'un polling a vu avant que son activation soit validée, grâce à la marge ;
+- un workflow réglé sur « ignorer », reconnecté juste avant un polling, ne crée aucun run pour les éléments de la
+  pause ;
+- un run en attente plus ancien que la fenêtre de rétention est marqué ignoré, même avec « traiter » ;
 - un élément renvoyé par plusieurs pollings ne crée qu'une occurrence, et un run par workflow ;
 - après la pause de la Subscription du trigger, un élément arrivé pendant la pause déclenche un workflow réglé sur
   « traiter », pas un workflow réglé sur « ignorer » ;
@@ -238,12 +263,16 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
     panne est déjà accepté dans l'ADR 0005 ; SYS-HEALTH le signale, avec le nombre de tâches en attente.
   - **River n'est pas un broker** : nous défendons qu'il répond à la partie « job queue » du critère d'ENG-ASYNC.
     S'il était refusé, NATS le remplacerait au prix d'une outbox.
-  - **plus de code qu'une déduplication par workflow** : regroupement à l'activation, seuil par workflow,
-    surveillances vides à supprimer, runs en attente pendant une pause. Nous couvrons ces cas par des tests dédiés.
+  - **plus de code qu'une déduplication par workflow** : surveillances créées et supprimées à chaque cycle, seuil
+    calculé par workflow, marge de recouvrement, runs en attente pendant une pause. Nous couvrons ces cas par des
+    tests dédiés.
+  - **une requête de création des runs plus lourde** : à chaque polling, elle joint les workflows actifs, leur
+    trigger et leurs Subscriptions, au lieu de lire une liste prête. À notre échelle, quelques dizaines de workflows,
+    le coût est négligeable ; au-delà, il faudrait un index sur les triggers.
+  - **la marge de recouvrement relit des éléments déjà vus** : un peu plus de quota consommé auprès des services à
+    chaque polling.
   - **la table des rôles de l'ADR 0005 change** : le planificateur crée désormais les runs, et l'API insère des
     tâches River pour le rejeu. 0005 doit renvoyer au tableau des droits de cet ADR.
-  - **un cycle de retard** entre l'activation ou la reconnexion et sa prise en compte par le planificateur. Rien n'est
-    manqué, puisque les seuils viennent des dates notées par l'API et les connecteurs.
   - **une copie des données du trigger par run** : une surveillance partagée par plusieurs workflows stocke les mêmes
     données une fois par workflow.
   - **des équivalences propres à un service ne sont pas reconnues** : `Owner/Repo` et `owner/repo` désignent le même
@@ -254,10 +283,11 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
     rétention. Nous le disons dans l'interface et dans la doc.
   - **le réglage de la pause touche plusieurs zones** : un champ dans le modèle de workflow (ADR 0007), avec une
     exception à son `409`, le contrat OpenAPI, le builder et ses traductions. Avec « traiter », par défaut, une longue
-    pause produit une rafale de runs à la reconnexion, bornée par la fenêtre de rétention.
+    pause produit une rafale de runs à la reconnexion, bornée par la fenêtre de rétention ; ce qui la dépasse est
+    ignoré sans que l'utilisateur l'ait choisi.
 - **Neutres :**
   - le statut « en attente » d'un run s'ajoute à ceux de l'ADR sur la sémantique d'échec (#25) ;
-  - l'intervalle de polling par Action est configurable ;
+  - l'intervalle de polling par Action est configurable, comme la marge de recouvrement ;
   - les Actions qui passent par le bot Discord commun n'ont pas d'abonnement propre : leur rattachement à une
     surveillance reste à préciser avec #85 ;
   - la politique de retry relève de l'ADR sur la sémantique d'échec (#25) et d'ENG-RETRY (#135).
