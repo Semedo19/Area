@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Scénario de la question M1 (docs/architecture/questions/thiago.md), qui est aussi la démo d'ENG-ASYNC :
 #   1. arrêter le worker ; 2. mettre N runs en file ; 3. relancer le worker ; 4. compter les runs perdus et doublons ;
-#   5. tuer le worker en plein run, le relancer, et regarder ce que deviennent les runs interrompus.
+#   5. tuer le worker en plein run, le relancer, et regarder ce que deviennent les runs interrompus ;
+#   6. arrêter le worker (SIGTERM) en plein run, sans le relancer : les runs en cours doivent finir avant l'arrêt.
 # Usage : ./test.sh      (N et TIMEOUT se règlent par variable d'environnement)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -64,4 +65,16 @@ echo "    runs en cours au moment de l'arrêt : $(sql "SELECT count(*) FROM runs
 dc kill worker >/dev/null
 dc start worker >/dev/null
 wait_done "$since"
+report "$since"
+
+echo; echo "--- 6. Arrêter le worker proprement en plein run, sans le relancer"
+since=$(last_id)
+dc run --rm producer producer 4
+sleep 1
+echo "    runs en cours au moment de l'arrêt : $(sql "SELECT count(*) FROM runs WHERE id > $since AND started_count > 0 AND executions = 0")"
+# docker compose stop envoie SIGTERM, puis SIGKILL au bout de 10 s si le worker n'est pas sorti.
+start=$(date +%s)
+dc stop worker >/dev/null
+echo "    durée de l'arrêt : $(( $(date +%s) - start )) s"
+echo "    dernière ligne du worker : $(dc logs --no-log-prefix worker | tail -1)"
 report "$since"
