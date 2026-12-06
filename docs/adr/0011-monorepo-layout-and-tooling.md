@@ -32,17 +32,17 @@
 | ------ | ---- | ------ |
 | **`compose.yaml` à la racine**, `deploy/` pour le reste | `docker compose up` marche depuis la racine, comme l'évaluateur le tapera ; chemins simples vers chaque zone | un fichier de plus à la racine |
 | `compose.yaml` dans `deploy/` | tout le déploiement au même endroit | `docker compose -f deploy/compose.yaml up` ; un `docker compose up` à la racine échoue ; chemins en `../` dans les builds |
-| **Un Dockerfile par zone** | chaque zone construit son image sans toucher aux autres ; convention la plus courante | une zone qui lit le contrat doit recevoir `api/` en plus de son dossier |
+| **Un Dockerfile par zone** | chaque zone construit son image sans toucher aux autres ; convention la plus courante | une zone qui lit le contrat doit recevoir `contracts/` en plus de son dossier |
 | Tous les Dockerfiles dans `deploy/` | un seul dossier à relire | chaque zone dépend d'un dossier commun pour sa propre image, d'où des conflits entre sessions |
 
 ### Emplacement des contrats
 
 | Option | Pour | Contre |
 | ------ | ---- | ------ |
-| **Contrat public dans `api/` à la racine** | frontière commune, rangée hors de toute zone ; les trois zones y accèdent de la même façon | les builds Docker doivent recevoir `api/` en plus de leur dossier |
+| **Contrat public dans `contracts/` à la racine** | frontière commune, rangée hors de toute zone ; les trois zones y accèdent de la même façon | les builds Docker doivent recevoir `contracts/` en plus de leur dossier |
 | Contrat public dans `server/` | rangé à côté de son implémentation | les clients vont lire un fichier dans la zone du serveur, alors qu'ils le consomment avant que le serveur existe |
-| Contrat interne dans `api/`, avec le public | un seul dossier de contrats | les clients voient un fichier qui ne les concerne pas |
-| **Contrat interne dans `server/api/`** | rangé là où il sert ; `api/` ne contient que ce que les clients consomment | deux emplacements à vérifier ; risque de le modifier sans PR dédiée |
+| Contrat interne dans `contracts/`, avec le public | un seul dossier de contrats | les clients voient un fichier qui ne les concerne pas |
+| **Contrat interne dans `server/contracts/`** | rangé là où il sert ; `contracts/` ne contient que ce que les clients consomment | deux emplacements à vérifier ; risque de le modifier sans PR dédiée |
 
 ### Migrations
 
@@ -96,9 +96,9 @@
 ## Décision
 
 > Le dépôt suit l'arborescence ci-dessous : `compose.yaml` à la racine, un Dockerfile par zone, le contrat public dans
-> `api/` et le contrat interne dans `server/api/`, les migrations dans `server/migrations/`. Le code généré depuis les
-> contrats **n'est pas commité** : il est généré automatiquement avant chaque build, dans un dossier `generated/` de
-> chaque zone. Le serveur est vérifié par **`golangci-lint`**, le client web par **`angular-eslint`** et formaté par
+> `contracts/` et le contrat interne dans `server/contracts/`, les migrations dans `server/migrations/`. Le code
+> généré depuis les contrats **n'est pas commité** : il est généré automatiquement avant chaque build, dans un dossier
+> `generated/` de chaque zone. Le serveur est vérifié par **`golangci-lint`**, le client web par **`angular-eslint`** et formaté par
 > **Prettier**, le client mobile par les outils officiels de Dart et Flutter, et les contrats par **Redocly CLI**.
 
 ### Arborescence
@@ -108,12 +108,12 @@ compose.yaml                lance tout le produit (docker compose up)
 redocly.yaml                règles du lint des deux contrats
 .editorconfig               indentation par type de fichier
 .gitattributes              fins de ligne LF pour tous les fichiers texte
-api/
+contracts/
   openapi.yaml              contrat public, partagé par le serveur et les clients (ADR 0006)
 server/                     un seul module Go (go.mod)
   Dockerfile
   .golangci.yml
-  api/connectors.yaml       contrat interne des connecteurs, lu par le serveur seul (ADR 0005)
+  contracts/connectors.yaml contrat interne des connecteurs, lu par le serveur seul (ADR 0005)
   cmd/api/                  un exécutable par service (ADR 0005)
   cmd/scheduler/
   cmd/worker/
@@ -133,12 +133,13 @@ docs/  spikes/  decision/  planning/  .github/
 ```
 
 Règles :
-- **Docker** : chaque zone qui lit le contrat public reçoit `api/` comme contexte de build supplémentaire
+- **Docker** : chaque zone qui lit le contrat public reçoit `contracts/` comme contexte de build supplémentaire
   (`additional_contexts` dans `compose.yaml`), sans quoi son Dockerfile ne voit que son propre dossier. Le script
   d'init de PostgreSQL, qui crée un rôle par service (ADR 0005, #28), va dans `deploy/` ;
-- **contrats** : le contrat interne suit les mêmes règles que le public, bien qu'il soit rangé dans le serveur : PR
-  dédiée avant le code, lint, relecture. Le serveur sert le contrat public tel qu'`oapi-codegen` l'inclut dans le code
-  généré (option `embedded-spec`) ;
+- **contrats** : les dossiers s'appellent `contracts/`, et non `api/`, pour ne pas confondre une description d'API
+  avec le code du service API (`server/cmd/api/`). Le contrat interne suit les mêmes règles que le public, bien qu'il
+  soit rangé dans le serveur : PR dédiée avant le code, lint, relecture. Le serveur sert le contrat public tel
+  qu'`oapi-codegen` l'inclut dans le code généré (option `embedded-spec`) ;
 - **migrations** : incluses dans le binaire par `//go:embed`. Aucun service ne pouvant modifier le schéma avec son
   rôle limité, un exécutable dédié (`cmd/migrate`), lancé avec le compte administrateur avant les autres services, est
   une piste pour #29, qui choisira aussi l'outil de migration ;
@@ -152,10 +153,10 @@ Règles :
 
 | Zone | Emplacement | Contrat | Déclenchement |
 | ---- | ----------- | ------- | ------------- |
-| Serveur | `server/internal/generated/publicapi/` | `api/openapi.yaml` | `go generate ./...` : `oapi-codegen` est déclaré comme outil dans `server/go.mod` (`go get -tool`), sans installation ; lancé par le Dockerfile et la CI |
-| Serveur | `server/internal/generated/connectorsapi/` | `server/api/connectors.yaml` | idem |
-| Web | `web/src/generated/api/` | `api/openapi.yaml` | `openapi-generator` 7.28.0 par Docker (ADR 0006), dans les scripts `prestart` et `prebuild` de `package.json` : `npm start` et `npm run build` génèrent seuls |
-| Mobile | `mobile/generated/area_api/` | `api/openapi.yaml` | `openapi-generator` 7.28.0 par Docker, lancé à la main par `mobile/tool/generate.sh`, et par le Dockerfile et la CI |
+| Serveur | `server/internal/generated/publicapi/` | `contracts/openapi.yaml` | `go generate ./...` : `oapi-codegen` est déclaré comme outil dans `server/go.mod` (`go get -tool`), sans installation ; lancé par le Dockerfile et la CI |
+| Serveur | `server/internal/generated/connectorsapi/` | `server/contracts/connectors.yaml` | idem |
+| Web | `web/src/generated/api/` | `contracts/openapi.yaml` | `openapi-generator` 7.28.0 par Docker (ADR 0006), dans les scripts `prestart` et `prebuild` de `package.json` : `npm start` et `npm run build` génèrent seuls |
+| Mobile | `mobile/generated/area_api/` | `contracts/openapi.yaml` | `openapi-generator` 7.28.0 par Docker, lancé à la main par `mobile/tool/generate.sh`, et par le Dockerfile et la CI |
 
 - Le web et le mobile diffèrent parce que les générateurs diffèrent. Le client TypeScript est un ensemble de fichiers
   compilés avec l'application : il va dans `src/`, comme tout le code Angular, et un alias `@api` dans
@@ -218,8 +219,9 @@ Options écartées, pour ce projet :
 ### Preuve
 
 Pas de PoC dédié : la décision ne lève pas d'incertitude technique. Le lint Redocly et la génération par
-`oapi-codegen` et `openapi-generator` ont tourné dans le spike de l'ADR 0006 (`spikes/openapi/`). Le squelette du
-monorepo (#27) applique cet ADR : chaque commande du tableau ci-dessus doit y tourner sans erreur.
+`oapi-codegen` et `openapi-generator` ont tourné dans le spike de l'ADR 0006 (`spikes/openapi/`). Chaque commande du
+tableau ci-dessus doit tourner sans erreur dès que sa zone existe : celles du serveur sur le squelette du monorepo
+(#27), celles du web, du mobile et des contrats sur leurs propres squelettes (#53, #62) et sur le premier contrat (#32).
 
 ## Conséquences
 
@@ -237,7 +239,7 @@ monorepo (#27) applique cet ADR : chaque commande du tableau ci-dessus doit y to
   - **génération manuelle côté mobile**, faute de point d'accroche avant le build dans Flutter. Un oubli donne un
     client en retard sur le contrat en local, pas en CI.
   - **Docker requis pour générer les clients** web et mobile, en plus de Node et de Flutter.
-  - **builds Docker moins simples** : chaque zone qui lit le contrat public doit recevoir `api/` par
+  - **builds Docker moins simples** : chaque zone qui lit le contrat public doit recevoir `contracts/` par
     `additional_contexts`. Un oubli donne une erreur « fichier introuvable » au build.
   - **deux emplacements de contrats** : le contrat interne, rangé dans le serveur, peut être modifié plus légèrement
     que le public. La règle de PR dédiée s'applique aux deux, et `redocly.yaml` les déclare tous les deux.
