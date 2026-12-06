@@ -49,22 +49,39 @@
 | Point de départ au premier polling | pas de rafale | manque ce qui arrive juste après l'activation ; inapplicable à un workflow qui rejoint une surveillance existante |
 | **Date d'activation comme seuil** | pas de rafale, rien de manqué après l'activation | chaque Action doit fournir une date fiable |
 
+### Éléments arrivés pendant une pause
+
+L'ADR 0008 met en pause les workflows d'une Subscription dont le jeton est refusé, jusqu'à la reconnexion, et renvoie
+ici le sort des éléments arrivés pendant la pause. Un workflow en pause reste actif : sa date d'activation ne change
+pas.
+
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| Toujours traiter à la reprise | rien n'est perdu : la pause est un accident, pas un choix de l'utilisateur | une rafale de REActions à la reconnexion, même pour un workflow d'alertes devenues inutiles |
+| Toujours ignorer, comme une désactivation | pas de rafale ; même règle que la désactivation | l'utilisateur perd les éléments de la pause sans l'avoir demandé |
+| **Au choix de l'utilisateur, par workflow** | chaque workflow suit son usage : rattraper un archivage, ignorer des alertes périmées | un réglage de plus dans le modèle de workflow, le contrat et le builder |
+
 ## Décision
 
 > Le planificateur transmet le travail au worker par une file **River**, stockée dans PostgreSQL. Il interroge chaque
 > **surveillance** (abonnement, Action, paramètres) **une seule fois**, quel que soit le nombre de workflows qui la
 > partagent. Chaque élément détecté n'est **enregistré qu'une fois par surveillance**, même s'il revient à chaque
 > polling, puis un run est créé pour chaque workflow de la surveillance. Un élément ne déclenche un workflow que s'il
-> est **postérieur à l'activation** de ce workflow.
+> est **postérieur à l'activation** de ce workflow. Les éléments arrivés **pendant une pause** sont traités à la
+> reprise ou ignorés, **au choix de l'utilisateur pour chaque workflow** ; par défaut, ils sont traités.
 
 Mise en œuvre :
 - tables `watch` (`UNIQUE (subscription_id, action, params_hash)`, avec le curseur de polling), `watch_workflow`
-  (workflows actifs et leur date d'activation), `occurrence` (`UNIQUE (watch_id, occurrence_id)`) et `run`
+  (workflows actifs et leur seuil), `occurrence` (`UNIQUE (watch_id, occurrence_id)`) et `run`
   (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent celle de l'ADR 0002 ;
 - en **une transaction**, le planificateur enregistre les nouvelles occurrences, crée les runs et leurs tâches River,
   et avance le curseur. S'il s'arrête au milieu, rien n'est écrit et les contraintes absorbent le polling suivant ;
 - les tâches ne portent qu'un `run_id`, jamais de jeton ni de donnée personnelle. La capacité du worker vient d'une
   variable d'environnement ;
+- chaque workflow a un seuil dans `watch_workflow`, qui vaut sa date d'activation. Un élément antérieur au seuil ne
+  crée pas de run pour ce workflow. À la reconnexion d'une Subscription, le curseur de la surveillance reprend là où
+  il s'était arrêté : un workflow réglé sur « ignorer » voit son seuil avancé à la date de reconnexion, un workflow
+  réglé sur « traiter » garde le sien. Le réglage est un champ du workflow, modifiable dans le builder ;
 - les occurrences sont purgées au-delà d'une fenêtre configurable (30 jours). Un élément plus ancien que cette
   fenêtre est ignoré, pour qu'une occurrence purgée ne revienne pas comme nouvelle ;
 - chaque Action fournit un identifiant et une date d'occurrence :
@@ -94,6 +111,8 @@ Options écartées, pour ce projet :
   surveillent la même chose, et un passage aux webhooks demanderait d'ajouter la distribution.
 - **Tout traiter** ou **point de départ au premier polling** : une rafale de REActions dans le premier cas, des
   éléments manqués dans le second.
+- **Une seule règle pour la pause**, traiter ou ignorer : aucune ne convient à tous les workflows. Le réglage par
+  workflow coûte peu, puisqu'il ne fait que déplacer le seuil déjà prévu pour l'activation.
 
 ### Preuve
 
@@ -126,7 +145,9 @@ Le PoC règle ce délai à 15 s.
 Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste à montrer :
 - deux workflows sur la même surveillance, activés à des dates différentes : un élément situé entre les deux ne
   déclenche que le premier ;
-- un élément renvoyé par plusieurs pollings ne crée qu'une occurrence, et un run par workflow.
+- un élément renvoyé par plusieurs pollings ne crée qu'une occurrence, et un run par workflow ;
+- après une pause, un élément arrivé pendant la pause déclenche un workflow réglé sur « traiter », pas un workflow
+  réglé sur « ignorer ».
 
 ## Conséquences
 
@@ -146,6 +167,9 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
     REActions (#48, #136) évite de répéter l'effet.
   - **ce qui arrive pendant une désactivation est ignoré**, comme tout élément plus vieux que la fenêtre de
     rétention. Nous le disons dans l'interface et dans la doc.
+  - **le réglage de la pause touche plusieurs zones** : un champ dans le modèle de workflow (ADR 0007), le contrat
+    OpenAPI, le builder et ses traductions. Avec « traiter », par défaut, une longue pause produit une rafale de runs
+    à la reconnexion, bornée par la fenêtre de rétention.
 - **Neutres :**
   - les rôles PostgreSQL de l'ADR 0005 doivent inclure les tables de River ;
   - l'intervalle de polling par Action est configurable ;
