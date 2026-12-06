@@ -129,6 +129,10 @@ Aucun nombre maximal de réactions n'apparaît dans le modèle.
 - Un paramètre texte accepte du texte mêlé de key paths de tout type. Un paramètre d'un autre type accepte une valeur
   de ce type, ou un key path seul du même type : `"number": "{{ trigger.number }}"` est valide,
   `"number": "{{ trigger.title }}"` ne l'est pas.
+- Les paramètres du trigger sont enregistrés sous une forme canonique : les paramètres facultatifs absents, vides
+  (`""`, `[]`) ou `null` sont retirés, et le serveur n'ajoute aucune valeur par défaut. Un paramètre facultatif vide
+  vaut donc absent. Deux workflows qui surveillent la même chose retrouvent ainsi la même surveillance par simple
+  égalité (ADR 0010).
 - La conversion d'une valeur non textuelle en texte et le cas d'une valeur manquante relèvent de l'ADR #21. Le format
   de ces déclarations dans `about.json` relève de l'ADR #24.
 
@@ -176,6 +180,9 @@ chemin de l'endroit fautif :
 - Modifier un workflow est refusé (`409`) tant qu'il est actif ou qu'un de ses runs n'est pas terminé. Sans la seconde
   condition, un run lancé juste avant la désactivation, ou en attente d'un nouvel essai, relirait entre deux nœuds une
   définition modifiée.
+- Une seule exception : le réglage qui décide du sort des éléments arrivés pendant une pause (ADR 0010) se modifie à
+  tout moment, par un endpoint dédié, même si le workflow est actif ou en pause, ou si un run est en cours. Le worker
+  ne lit jamais ce réglage : seul le planificateur le lit, et le changer ne modifie pas la définition qu'un run relit.
 
 Raisons qui ont tranché :
 - **Intégrité** : la base refuse seule les formes que le sujet interdit (PoC ci-dessous), comme l'ADR 0002
@@ -217,8 +224,9 @@ Options écartées, pour ce projet :
   - aucun nombre maximal de réactions dans le modèle.
 - **Négatives :**
   - **modifier un workflow impose de l'arrêter** : désactiver, attendre la fin des runs en cours (nouveaux essais
-    compris), modifier, réactiver. Les occurrences arrivées entre-temps suivent l'ADR des hooks (#22). Le builder doit
-    expliquer ce refus.
+    compris), modifier, réactiver. Les éléments arrivés entre-temps sont ignorés, puisque le seuil d'un workflow est
+    sa date d'activation (ADR 0010). Seul le réglage de la pause échappe à cette règle. Le builder doit expliquer ce
+    refus.
   - **historique sans version** : un run passé se relit avec la définition actuelle. Chaque étape de run enregistre
     donc elle-même le type du nœud et son résultat. Rejouer un run en dead letter (ENG-RETRY) après une modification
     utilise la nouvelle définition : l'ADR #25 doit le traiter.
