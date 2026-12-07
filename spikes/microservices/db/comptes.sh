@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v p="$APP_PASSWORD" <<'SQL'
+CREATE TABLE users (id BIGSERIAL PRIMARY KEY, disabled BOOLEAN NOT NULL DEFAULT false);
+CREATE ROLE comptes LOGIN PASSWORD :'p';
+GRANT SELECT, INSERT, UPDATE, DELETE ON users TO comptes;
+GRANT USAGE ON SEQUENCE users_id_seq TO comptes;
+SQL

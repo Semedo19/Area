@@ -1,0 +1,56 @@
+name: area-poc-separate
+services:
+  db-comptes:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_DB: area
+      POSTGRES_PASSWORD: ${ADMIN_PASSWORD}
+      APP_PASSWORD: ${APP_PASSWORD}
+    volumes:
+      - ./db/comptes.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "admin", "-d", "area"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+  db-workflows:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_DB: area
+      POSTGRES_PASSWORD: ${ADMIN_PASSWORD}
+      APP_PASSWORD: ${APP_PASSWORD}
+    volumes:
+      - ./db/workflows.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "admin", "-d", "area"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+  comptes:
+    build:
+      context: .
+      args:
+        SERVICE: comptes
+    environment:
+      DATABASE_URL: postgres://comptes:${APP_PASSWORD}@db-comptes:5432/area?sslmode=disable&connect_timeout=1
+      WORKFLOWS_URL: http://workflows:8080
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      db-comptes:
+        condition: service_healthy
+  workflows:
+    build:
+      context: .
+      args:
+        SERVICE: workflows
+    environment:
+      DATABASE_URL: postgres://workflows:${APP_PASSWORD}@db-workflows:5432/area?sslmode=disable&connect_timeout=1
+      COMPTES_URL: http://comptes:8080
+    ports:
+      - "127.0.0.1:18082:8080"
+    depends_on:
+      db-workflows:
+        condition: service_healthy

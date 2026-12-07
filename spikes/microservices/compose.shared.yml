@@ -1,0 +1,40 @@
+name: area-poc-shared
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_DB: area
+      POSTGRES_PASSWORD: ${ADMIN_PASSWORD}
+      APP_PASSWORD: ${APP_PASSWORD}
+    volumes:
+      - ./db/shared.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "admin", "-d", "area"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+  comptes:
+    build:
+      context: .
+      args:
+        SERVICE: comptes
+    environment:
+      DATABASE_URL: postgres://comptes:${APP_PASSWORD}@db:5432/area?sslmode=disable&connect_timeout=1
+    ports:
+      - "127.0.0.1:18081:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+  workflows:
+    build:
+      context: .
+      args:
+        SERVICE: workflows
+    environment:
+      DATABASE_URL: postgres://workflows:${APP_PASSWORD}@db:5432/area?sslmode=disable&connect_timeout=1
+    ports:
+      - "127.0.0.1:18082:8080"
+    depends_on:
+      db:
+        condition: service_healthy
