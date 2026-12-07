@@ -146,9 +146,11 @@ GitHub n'en fait pas partie : son OAuth ne délivre pas de jeton d'identité OID
   refusé, puis un seul nouvel essai.
 - Un jeton sans expiration (GitHub OAuth App) suit le même chemin, sans jamais être renouvelé.
 - Refus définitif (`invalid_grant`) : la Subscription passe « à reconnecter », ce qui se voit sur le web et le mobile.
-  Le planificateur ignore alors ses workflows, sans changer leur état. Un run en cours échoue sur ce nœud, selon la
-  sémantique d'échec de #25. Après la reconnexion, la Subscription redevient active et les workflows reprennent. Les
-  occurrences arrivées pendant la pause suivent l'ADR des hooks (#22).
+  Ses workflows sont en pause, sans changer leur état : aucun nouveau run n'est exécuté. Si c'est la Subscription du
+  trigger, sa surveillance n'est plus interrogée ; si c'est celle d'une réaction, le planificateur crée les runs
+  « en attente », sans les exécuter (ADR 0010). Un run en cours échoue sur ce nœud, selon la sémantique d'échec de
+  #25. Après la reconnexion, la Subscription redevient active et les workflows reprennent. Les éléments arrivés
+  pendant la pause sont traités ou ignorés, au choix de l'utilisateur pour chaque workflow (ADR 0010).
 - Désabonnement ou suppression du compte : les connecteurs révoquent l'accès auprès du fournisseur quand il le permet
   (Google, GitHub), puis détruisent les jetons. Spotify ne documente pas de révocation par API : les jetons sont
   seulement détruits, et l'utilisateur peut retirer l'accès depuis la page « Apps » de son compte Spotify (SEC-GDPR,
@@ -215,7 +217,7 @@ Options écartées, pour ce projet :
   - remise de la session OIDC au client mobile : #80 et #99 ;
   - web et API sur la même origine, ou CORS : à fixer avec le Docker Compose ;
   - un workflow en pause reste actif : la règle « modification refusée tant que le workflow est actif » de l'ADR 0007
-    s'applique toujours ;
+    s'applique toujours, sauf au réglage de la pause, qui se modifie pendant la pause (ADR 0010) ;
   - cet ADR suppose le découpage de l'ADR 0005. Si les jetons changeaient de service, la règle de renouvellement
     resterait la même.
 

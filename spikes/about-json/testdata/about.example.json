@@ -1,0 +1,481 @@
+{
+  "schema_version": "1.0",
+  "languages": [
+    "fr",
+    "en"
+  ],
+  "services": [
+    {
+      "id": "github",
+      "name": {
+        "en": "GitHub",
+        "fr": "GitHub"
+      },
+      "description": {
+        "en": "Issues and pull requests of your repositories",
+        "fr": "Issues et pull requests de vos dépôts"
+      },
+      "subscription": "oauth2",
+      "actions": [
+        {
+          "id": "github.issue_opened",
+          "name": {
+            "en": "New issue",
+            "fr": "Nouvelle issue"
+          },
+          "description": {
+            "en": "An issue is opened in the repository",
+            "fr": "Une issue est ouverte dans le dépôt"
+          },
+          "deprecated": false,
+          "params": [
+            {
+              "id": "repo",
+              "type": "string",
+              "required": true,
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "description": {
+                "en": "As owner/repository",
+                "fr": "Sous la forme propriétaire/dépôt"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "id": "title",
+              "type": "string",
+              "optional": false,
+              "name": {
+                "en": "Title",
+                "fr": "Titre"
+              }
+            },
+            {
+              "id": "body",
+              "type": "string",
+              "optional": true,
+              "name": {
+                "en": "Body",
+                "fr": "Description"
+              }
+            },
+            {
+              "id": "labels",
+              "type": "string_list",
+              "optional": false,
+              "name": {
+                "en": "Labels",
+                "fr": "Labels"
+              }
+            },
+            {
+              "id": "number",
+              "type": "number",
+              "optional": false,
+              "name": {
+                "en": "Number",
+                "fr": "Numéro"
+              }
+            },
+            {
+              "id": "url",
+              "type": "string",
+              "optional": false,
+              "name": {
+                "en": "Link",
+                "fr": "Lien"
+              }
+            }
+          ]
+        }
+      ],
+      "reactions": [
+        {
+          "id": "github.comment_issue",
+          "name": {
+            "en": "Comment on an issue",
+            "fr": "Commenter une issue"
+          },
+          "description": {
+            "en": "Adds a comment to an issue or a pull request",
+            "fr": "Ajoute un commentaire à une issue ou une pull request"
+          },
+          "deprecated": false,
+          "params": [
+            {
+              "id": "repo",
+              "type": "string",
+              "required": true,
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "description": {
+                "en": "As owner/repository",
+                "fr": "Sous la forme propriétaire/dépôt"
+              }
+            },
+            {
+              "id": "number",
+              "type": "number",
+              "required": true,
+              "name": {
+                "en": "Number",
+                "fr": "Numéro"
+              },
+              "description": {
+                "en": "Issue number",
+                "fr": "Numéro de l'issue"
+              }
+            },
+            {
+              "id": "text",
+              "type": "string",
+              "required": true,
+              "name": {
+                "en": "Text",
+                "fr": "Texte"
+              },
+              "description": {
+                "en": "Comment content",
+                "fr": "Contenu du commentaire"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "id": "comment_url",
+              "type": "string",
+              "optional": false,
+              "name": {
+                "en": "Comment link",
+                "fr": "Lien du commentaire"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "discord",
+      "name": {
+        "en": "Discord",
+        "fr": "Discord"
+      },
+      "description": {
+        "en": "Messages in your server's channels",
+        "fr": "Messages dans les salons de votre serveur"
+      },
+      "subscription": "none",
+      "actions": [],
+      "reactions": [
+        {
+          "id": "discord.send_message",
+          "name": {
+            "en": "Send a message",
+            "fr": "Envoyer un message"
+          },
+          "description": {
+            "en": "Posts a message in a channel",
+            "fr": "Publie un message dans un salon"
+          },
+          "deprecated": false,
+          "params": [
+            {
+              "id": "channel",
+              "type": "string",
+              "required": true,
+              "name": {
+                "en": "Channel",
+                "fr": "Salon"
+              },
+              "description": {
+                "en": "Channel ID",
+                "fr": "Identifiant du salon"
+              }
+            },
+            {
+              "id": "text",
+              "type": "string",
+              "required": true,
+              "name": {
+                "en": "Text",
+                "fr": "Texte"
+              },
+              "description": {
+                "en": "Message content",
+                "fr": "Contenu du message"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "id": "message_url",
+              "type": "string",
+              "optional": false,
+              "name": {
+                "en": "Message link",
+                "fr": "Lien du message"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "condition_operators": {
+    "boolean": [
+      {
+        "id": "is_true",
+        "operand": false,
+        "name": {
+          "en": "is true",
+          "fr": "est vrai"
+        },
+        "description": {
+          "en": "True if the value is true. False if it is missing, as is “is false”.",
+          "fr": "Vrai si la valeur est vraie. Faux si elle manque, tout comme « est faux »."
+        }
+      },
+      {
+        "id": "is_false",
+        "operand": false,
+        "name": {
+          "en": "is false",
+          "fr": "est faux"
+        },
+        "description": {
+          "en": "True if the value is false. False if it is missing, as is “is true”.",
+          "fr": "Vrai si la valeur est fausse. Faux si elle manque, tout comme « est vrai »."
+        }
+      }
+    ],
+    "datetime": [
+      {
+        "id": "equals",
+        "operand": true,
+        "name": {
+          "en": "equals",
+          "fr": "est égal à"
+        },
+        "description": {
+          "en": "True if the value equals the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est égale à celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "not_equals",
+        "operand": true,
+        "name": {
+          "en": "does not equal",
+          "fr": "est différent de"
+        },
+        "description": {
+          "en": "True if the value differs from the right-hand one or is missing.",
+          "fr": "Vrai si la valeur diffère de celle de droite ou si elle manque."
+        }
+      },
+      {
+        "id": "greater_than",
+        "operand": true,
+        "name": {
+          "en": "is greater than",
+          "fr": "est supérieur à"
+        },
+        "description": {
+          "en": "True if the value is greater than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est supérieure à celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "less_than",
+        "operand": true,
+        "name": {
+          "en": "is less than",
+          "fr": "est inférieur à"
+        },
+        "description": {
+          "en": "True if the value is less than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est inférieure à celle de droite, faux si elle manque."
+        }
+      }
+    ],
+    "number": [
+      {
+        "id": "equals",
+        "operand": true,
+        "name": {
+          "en": "equals",
+          "fr": "est égal à"
+        },
+        "description": {
+          "en": "True if the value equals the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est égale à celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "not_equals",
+        "operand": true,
+        "name": {
+          "en": "does not equal",
+          "fr": "est différent de"
+        },
+        "description": {
+          "en": "True if the value differs from the right-hand one or is missing.",
+          "fr": "Vrai si la valeur diffère de celle de droite ou si elle manque."
+        }
+      },
+      {
+        "id": "greater_than",
+        "operand": true,
+        "name": {
+          "en": "is greater than",
+          "fr": "est supérieur à"
+        },
+        "description": {
+          "en": "True if the value is greater than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est supérieure à celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "less_than",
+        "operand": true,
+        "name": {
+          "en": "is less than",
+          "fr": "est inférieur à"
+        },
+        "description": {
+          "en": "True if the value is less than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est inférieure à celle de droite, faux si elle manque."
+        }
+      }
+    ],
+    "string": [
+      {
+        "id": "equals",
+        "operand": true,
+        "name": {
+          "en": "equals",
+          "fr": "est égal à"
+        },
+        "description": {
+          "en": "True if the value equals the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est égale à celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "not_equals",
+        "operand": true,
+        "name": {
+          "en": "does not equal",
+          "fr": "est différent de"
+        },
+        "description": {
+          "en": "True if the value differs from the right-hand one or is missing.",
+          "fr": "Vrai si la valeur diffère de celle de droite ou si elle manque."
+        }
+      },
+      {
+        "id": "contains",
+        "operand": true,
+        "name": {
+          "en": "contains",
+          "fr": "contient"
+        },
+        "description": {
+          "en": "True if the value contains the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur contient celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "not_contains",
+        "operand": true,
+        "name": {
+          "en": "does not contain",
+          "fr": "ne contient pas"
+        },
+        "description": {
+          "en": "True if the value does not contain the right-hand one or is missing.",
+          "fr": "Vrai si la valeur ne contient pas celle de droite ou si elle manque."
+        }
+      },
+      {
+        "id": "is_empty",
+        "operand": false,
+        "name": {
+          "en": "is empty",
+          "fr": "est vide"
+        },
+        "description": {
+          "en": "True if the value is empty or missing.",
+          "fr": "Vrai si la valeur est vide ou si elle manque."
+        }
+      },
+      {
+        "id": "is_not_empty",
+        "operand": false,
+        "name": {
+          "en": "is not empty",
+          "fr": "n'est pas vide"
+        },
+        "description": {
+          "en": "True if the value is not empty, false if it is missing.",
+          "fr": "Vrai si la valeur n'est pas vide, faux si elle manque."
+        }
+      }
+    ],
+    "string_list": [
+      {
+        "id": "contains",
+        "operand": true,
+        "name": {
+          "en": "contains",
+          "fr": "contient"
+        },
+        "description": {
+          "en": "True if the value contains the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur contient celle de droite, faux si elle manque."
+        }
+      },
+      {
+        "id": "not_contains",
+        "operand": true,
+        "name": {
+          "en": "does not contain",
+          "fr": "ne contient pas"
+        },
+        "description": {
+          "en": "True if the value does not contain the right-hand one or is missing.",
+          "fr": "Vrai si la valeur ne contient pas celle de droite ou si elle manque."
+        }
+      },
+      {
+        "id": "is_empty",
+        "operand": false,
+        "name": {
+          "en": "is empty",
+          "fr": "est vide"
+        },
+        "description": {
+          "en": "True if the value is empty or missing.",
+          "fr": "Vrai si la valeur est vide ou si elle manque."
+        }
+      },
+      {
+        "id": "is_not_empty",
+        "operand": false,
+        "name": {
+          "en": "is not empty",
+          "fr": "n'est pas vide"
+        },
+        "description": {
+          "en": "True if the value is not empty, false if it is missing.",
+          "fr": "Vrai si la valeur n'est pas vide, faux si elle manque."
+        }
+      }
+    ]
+  }
+}
