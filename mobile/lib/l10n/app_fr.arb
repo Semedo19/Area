@@ -1,0 +1,14 @@
+{
+  "@@locale": "fr",
+  "appTitle": "AREA",
+  "homeServerAddress": "Serveur : {address}",
+  "homeNoServer": "Aucun serveur configuré pour l'instant.",
+  "settingsTitle": "Réglages",
+  "settingsServerLabel": "Adresse du serveur",
+  "settingsServerHint": "https://area.example.com",
+  "settingsSave": "Enregistrer",
+  "settingsSaved": "Adresse du serveur enregistrée.",
+  "settingsSaveFailed": "L'adresse n'a pas pu être enregistrée. Réessayez.",
+  "errorAddressEmpty": "Saisissez l'adresse du serveur.",
+  "errorAddressInvalid": "Saisissez une adresse complète, commençant par http:// ou https://, sans identifiant ni mot de passe."
+}
