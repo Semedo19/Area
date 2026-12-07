@@ -20,7 +20,7 @@ Pour l'instant, le compose ne lance que la base de données.
 ## Base de données
 
 PostgreSQL 17 (ADR 0002), dans le service `db`. Le port n'est pas publié : les services y accèdent par le réseau
-interne du compose.
+interne du compose. Pour le développement, voir « Joindre la base depuis la machine » plus bas.
 
 Les données vivent dans le volume nommé `pgdata` : `docker compose down` les garde, `docker compose down -v` les
 efface définitivement.
@@ -33,11 +33,13 @@ Au premier démarrage seulement, quand le volume est vide, `deploy/postgres/init
 | Compte | Usage | Droits |
 | ------ | ----- | ------ |
 | `area_admin` (`POSTGRES_USER`) | script d'init, maintenance | superutilisateur |
-| `area_migrator` | migrations | se connecter, créer des tables |
+| `area_migrator` | migrations | se connecter, créer des tables, des schémas et des extensions *trusted* |
 | `area_api`, `area_scheduler`, `area_worker`, `area_connectors` | un par service | se connecter, rien d'autre |
 
-Aucun service ne peut créer de table, même temporaire. Chaque migration donne aux services les droits sur ses tables
-(`GRANT`), et seulement ceux dont ils ont besoin.
+Aucun service ne peut créer de table, même temporaire, ni se connecter aux bases `postgres` et `template1` que crée
+l'image. Chaque migration donne aux services les droits sur ses tables (`GRANT`), et seulement ceux dont ils ont
+besoin. Une extension PostgreSQL (`citext`…) est créée par la migration qui en a besoin, pas par le script d'init :
+ainsi une base existante la reçoit sans être effacée (ADR 0014).
 
 Vérifier qu'un service ne peut pas créer de table (doit échouer avec `permission denied for schema public`) :
 
@@ -53,10 +55,26 @@ Modifier `.env` après le premier démarrage ne change rien en base. Changer d'a
 reporter dans `.env` :
 
 ```sh
-docker compose exec db psql -U area_admin -d area -c "ALTER ROLE area_api PASSWORD 'nouveau-mot-de-passe'"
+docker compose exec db psql -U area_admin -d area -c '\password area_api'
 ```
 
-La commande reste dans l'historique du terminal : l'effacer ensuite sur une machine partagée.
+psql demande le nouveau mot de passe deux fois et n'envoie à la base que son empreinte SCRAM : le mot de passe en clair
+n'apparaît ni dans l'historique du terminal, ni dans les logs de la base. Si la commande échoue, seule l'empreinte est
+journalisée. Ne pas utiliser `ALTER ROLE … PASSWORD '…'` : en cas d'erreur, PostgreSQL journalise la requête
+entière, mot de passe compris.
+
+### Joindre la base depuis la machine
+
+Pour lancer un service hors de Docker pendant le développement (`go run ./cmd/api`), `compose.dev.yaml` publie la
+base sur `127.0.0.1:5432`, la boucle locale seulement : aucune autre machine du réseau ne peut s'y connecter.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait
+```
+
+Le service se connecte alors à `localhost:5432` avec son propre compte. `docker compose up` sans `-f` ne charge pas
+ce fichier : le produit lancé pour l'évaluation ne publie pas la base. Si un PostgreSQL installé sur la machine occupe
+déjà le port 5432, l'arrêter le temps du développement.
 
 ### Repartir de zéro
 
