@@ -4,4 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# Sous Git Bash (Windows), sans cette variable, /src serait converti en chemin Windows avant d'arriver à Docker.
+export MSYS_NO_PATHCONV=1
+
 docker run --rm -v "$PWD":/src:ro -w /src golang:1.27-alpine sh -c 'go vet ./... && go test -count=1 -v ./...'
