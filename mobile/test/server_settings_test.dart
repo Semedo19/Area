@@ -1,6 +1,7 @@
 import 'package:area_mobile/settings/server_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_preferences.dart';
 
 void main() {
   group('validateServerAddress', () {
@@ -26,6 +27,8 @@ void main() {
         'https://area.example.com?debug=1',
         'https://area.example.com#top',
         'http//area.example.com',
+        'https://user:secret@area.example.com',
+        'https://user@area.example.com',
       ]) {
         expect(
           validateServerAddress(input),
@@ -44,7 +47,7 @@ void main() {
   });
 
   group('ServerSettings', () {
-    setUp(() => SharedPreferences.setMockInitialValues({}));
+    setUp(useInMemoryPreferences);
 
     test('has no address before the first save', () async {
       final settings = await ServerSettings.load();
@@ -77,6 +80,20 @@ void main() {
         throwsArgumentError,
       );
       expect(settings.address, 'https://area.example.com');
+    });
+
+    test('a failed write is reported and keeps the previous address', () async {
+      useFailingPreferences({'server_address': 'https://old.test'});
+      final settings = await ServerSettings.load();
+      var notified = 0;
+      settings.addListener(() => notified++);
+
+      await expectLater(
+        settings.setAddress('https://new.test'),
+        throwsStateError,
+      );
+      expect(settings.address, 'https://old.test');
+      expect(notified, 0);
     });
   });
 }

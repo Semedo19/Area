@@ -15,10 +15,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Changing it later makes a different app on devices: keep it.
         applicationId = "eu.area.mobile"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -31,8 +29,13 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // Release builds are signed with the debug key of the machine that
+            // builds them (~/.android/debug.keystore). Accepted for the demo,
+            // with one limit: APKs built on two machines (CI, compose, a
+            // laptop) have different signatures, so Android refuses to update
+            // one with the other (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Uninstall
+            // first, which loses the saved server address. A shared keystore
+            // given through the environment is left to #64 (SYS-SECRETS).
             signingConfig = signingConfigs.getByName("debug")
         }
     }

@@ -2,10 +2,11 @@ import 'package:area_mobile/app.dart';
 import 'package:area_mobile/settings/server_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fake_preferences.dart';
 
 Future<ServerSettings> _settings([Map<String, Object> values = const {}]) {
-  SharedPreferences.setMockInitialValues(values);
+  useInMemoryPreferences(values);
   return ServerSettings.load();
 }
 
@@ -56,10 +57,34 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Enter a full address starting with http:// or https://.'),
+      find.text(
+        'Enter a full address starting with http:// or https://, '
+        'without user name or password.',
+      ),
       findsOneWidget,
     );
     expect(settings.address, 'https://old.test');
+  });
+
+  testWidgets('a failed write shows an error, not a confirmation', (
+    tester,
+  ) async {
+    useFailingPreferences();
+    final settings = await ServerSettings.load();
+    await tester.pumpWidget(AreaApp(settings: settings));
+    await tester.pumpAndSettle();
+    await _openSettings(tester);
+
+    await tester.enterText(find.byType(TextFormField), 'https://area.test');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('The address could not be saved. Try again.'),
+      findsOneWidget,
+    );
+    expect(find.text('Server address saved.'), findsNothing);
+    expect(settings.address, isNull);
   });
 
   testWidgets('the interface follows a French device', (tester) async {
@@ -79,15 +104,22 @@ void main() {
   });
 
   testWidgets('both screens meet the accessibility guidelines', (tester) async {
+    // Disposed even when a guideline fails, so the failure message stays
+    // clear. Not addTearDown: the framework checks for active handles first.
     final handle = tester.ensureSemantics();
-    await tester.pumpWidget(
-      AreaApp(settings: await _settings({'server_address': 'https://a.test'})),
-    );
-    await tester.pumpAndSettle();
-    await _meetsAccessibilityGuidelines(tester);
+    try {
+      await tester.pumpWidget(
+        AreaApp(
+          settings: await _settings({'server_address': 'https://a.test'}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _meetsAccessibilityGuidelines(tester);
 
-    await _openSettings(tester);
-    await _meetsAccessibilityGuidelines(tester);
-    handle.dispose();
+      await _openSettings(tester);
+      await _meetsAccessibilityGuidelines(tester);
+    } finally {
+      handle.dispose();
+    }
   });
 }

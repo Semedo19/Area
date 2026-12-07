@@ -38,13 +38,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!_formKey.currentState!.validate()) {
       return;
     }
-    await widget.settings.setAddress(_address.text);
+    var saved = true;
+    try {
+      await widget.settings.setAddress(_address.text);
+    } catch (_) {
+      saved = false;
+    }
     if (!mounted) {
       return;
     }
-    _address.text = widget.settings.address ?? '';
+    final l10n = AppLocalizations.of(context);
+    if (saved) {
+      _address.text = widget.settings.address ?? '';
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AppLocalizations.of(context).settingsSaved)),
+      SnackBar(
+        content: Text(saved ? l10n.settingsSaved : l10n.settingsSaveFailed),
+      ),
     );
   }
 

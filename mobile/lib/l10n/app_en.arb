@@ -1,26 +1,52 @@
 {
   "@@locale": "en",
   "appTitle": "AREA",
-  "@appTitle": {"description": "Application name, shown in the app bar and the task switcher."},
+  "@appTitle": {
+    "description": "Application name, shown in the app bar and the task switcher."
+  },
   "homeServerAddress": "Server: {address}",
   "@homeServerAddress": {
     "description": "Current server address on the home screen.",
-    "placeholders": {"address": {"type": "String"}}
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
   },
   "homeNoServer": "No server configured yet.",
-  "@homeNoServer": {"description": "Home screen text when no server address is saved."},
+  "@homeNoServer": {
+    "description": "Home screen text when no server address is saved."
+  },
   "settingsTitle": "Settings",
-  "@settingsTitle": {"description": "Title of the settings screen and tooltip of its button."},
+  "@settingsTitle": {
+    "description": "Title of the settings screen and tooltip of its button."
+  },
   "settingsServerLabel": "Server address",
-  "@settingsServerLabel": {"description": "Label of the server address field."},
+  "@settingsServerLabel": {
+    "description": "Label of the server address field."
+  },
   "settingsServerHint": "https://area.example.com",
-  "@settingsServerHint": {"description": "Example shown in the empty server address field."},
+  "@settingsServerHint": {
+    "description": "Example shown in the empty server address field."
+  },
   "settingsSave": "Save",
-  "@settingsSave": {"description": "Button that saves the server address."},
+  "@settingsSave": {
+    "description": "Button that saves the server address."
+  },
   "settingsSaved": "Server address saved.",
-  "@settingsSaved": {"description": "Confirmation shown after saving."},
+  "@settingsSaved": {
+    "description": "Confirmation shown after saving."
+  },
+  "settingsSaveFailed": "The address could not be saved. Try again.",
+  "@settingsSaveFailed": {
+    "description": "Shown when the device fails to store the server address."
+  },
   "errorAddressEmpty": "Enter the server address.",
-  "@errorAddressEmpty": {"description": "Validation error: empty server address."},
-  "errorAddressInvalid": "Enter a full address starting with http:// or https://.",
-  "@errorAddressInvalid": {"description": "Validation error: malformed server address."}
+  "@errorAddressEmpty": {
+    "description": "Validation error: empty server address."
+  },
+  "errorAddressInvalid": "Enter a full address starting with http:// or https://, without user name or password.",
+  "@errorAddressInvalid": {
+    "description": "Validation error: malformed server address."
+  }
 }

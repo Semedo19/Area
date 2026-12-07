@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Cleartext HTTP is allowed in debug and profile builds only, to reach a
+         local server (ADR 0004). Release builds keep Android's default, which
+         refuses it: nothing is set in src/main. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>
