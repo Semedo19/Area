@@ -1,0 +1,53 @@
+# PostgreSQL (avec la file River), le faux connecteur, le worker, et l'outil du scénario.
+name: poc-node-failure
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://postgres:${DB_PASSWORD:?voir .env.example}@db:5432/postgres
+  CONNECTOR_URL: http://connector:8080
+  CONNECTOR_TIMEOUT: ${CONNECTOR_TIMEOUT:-2s}
+  RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:-4}
+  RETRY_BASE_DELAY: ${RETRY_BASE_DELAY:-1s}
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?voir .env.example}
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      retries: 30
+
+  connector:
+    build: .
+    image: poc-node-failure-app
+    command: ["connector"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:
+    image: poc-node-failure-app
+    pull_policy: never
+    command: ["worker"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+      connector:
+        condition: service_started
+
+  # Lancé à la demande par test.sh : docker compose run --rm cli cli <commande>
+  cli:
+    image: poc-node-failure-app
+    pull_policy: never
+    command: ["cli"]
+    profiles: ["tools"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
