@@ -10,9 +10,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"area/server/internal/api"
 	"area/server/internal/config"
+	"area/server/internal/httpserver"
 	"area/server/internal/logging"
 )
 
@@ -35,13 +37,24 @@ func TestNewRouterLogsEveryRequestAsJSON(t *testing.T) {
 	}
 }
 
+// runTimeout bounds api.Run in tests: a Run that starts by mistake fails the
+// test instead of blocking it until the go test timeout.
+const runTimeout = 5 * time.Second
+
 func TestRunFailsWhenThePortIsTaken(t *testing.T) {
 	var out bytes.Buffer
-	busy := httptest.NewServer(http.NotFoundHandler())
-	defer busy.Close()
-	port := busy.Listener.Addr().(*net.TCPAddr).Port
+	// Hold the port the way Run opens it, on every interface: Windows lets a
+	// listener on every interface share a port held on 127.0.0.1 only.
+	busy, err := httpserver.Listen(t.Context(), 0)
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = busy.Close() }()
+	port := busy.Addr().(*net.TCPAddr).Port
+	ctx, cancel := context.WithTimeout(t.Context(), runTimeout)
+	defer cancel()
 
-	err := api.Run(t.Context(), config.Config{Port: port}, logging.New(&out, slog.LevelInfo))
+	err = api.Run(ctx, config.Config{Port: port}, logging.New(&out, slog.LevelInfo))
 
 	if err == nil || !strings.Contains(err.Error(), "listen") {
 		t.Fatalf("Run() = %v, want a listen error", err)
