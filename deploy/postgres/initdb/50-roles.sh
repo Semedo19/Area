@@ -31,4 +31,5 @@ GRANT CONNECT ON DATABASE :"dbname"
 GRANT USAGE ON SCHEMA public
   TO area_api, area_scheduler, area_worker, area_connectors;
 GRANT USAGE, CREATE ON SCHEMA public TO area_migrator;
+GRANT CREATE ON DATABASE :"dbname" TO area_migrator;
 SQL
