@@ -85,3 +85,37 @@ données :
 docker compose down -v
 docker compose up -d --wait
 ```
+
+## Serveur
+
+Go, un module dans `server/` (ADR 0001, ADR 0011). Pour l'instant, seul le service API démarre, et il répond 404 à
+toutes les routes : les endpoints du contrat arrivent avec #36.
+
+```sh
+cd server
+go run ./cmd/api                     # écoute sur le port 8080
+PORT=9090 LOG_LEVEL=debug go run ./cmd/api
+go test -race ./...
+```
+
+### Configuration
+
+Chaque service lit sa configuration dans ses variables d'environnement (ADR 0015). Une variable absente ou vide prend
+sa valeur par défaut. Une valeur invalide arrête le service au démarrage, avec un message qui nomme chaque variable
+en cause.
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `PORT` | port HTTP, sur toutes les interfaces | 1 à 65535 | `8080` |
+| `LOG_LEVEL` | niveau minimal des logs | `debug`, `info`, `warn`, `error` | `info` |
+
+### Logs
+
+Une ligne JSON par événement, sur la sortie standard. Chaque requête donne une ligne `request served` avec la
+méthode, le motif de la route (`GET /workflows/{id}`), le statut et la durée, jamais le chemin réel, la query string
+ni les en-têtes. Les attributs dont le nom désigne un secret (`password`, `token`, `cookie`…) sont remplacés par
+`[REDACTED]` (ADR 0015).
+
+```sh
+go run ./cmd/api | jq 'select(.status >= 500)'
+```
