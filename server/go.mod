@@ -1,0 +1,3 @@
+module area/server
+
+go 1.27.4

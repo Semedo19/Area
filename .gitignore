@@ -29,3 +29,12 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Secrets ###
+.env
+
+### Code generated from the contracts, never committed (ADR 0011) ###
+server/internal/generated/publicapi/
+server/internal/generated/connectorsapi/
+web/src/generated/api/
+mobile/generated/area_api/

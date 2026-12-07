@@ -1,0 +1,33 @@
+# Lint and format rules for the server (ADR 0011).
+version: "2"
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose # HTTP response body left open
+    - gosec # security issues: SQL concatenation, variable URLs, weak crypto
+    - noctx # HTTP request without a context, hence without a deadline
+    - nolintlint # every //nolint names its linter and gives a reason
+    - rowserrcheck # rows.Err() not checked
+    - sqlclosecheck # sql.Rows or sql.Stmt left open
+  settings:
+    gosec:
+      excludes:
+        - G104 # unhandled errors: already reported by errcheck
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+issues:
+  # Show every finding: by default only one per line is kept, which hides
+  # bodyclose and noctx behind gosec on the same http.Get line.
+  uniq-by-line: false
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - area/server

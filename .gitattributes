@@ -1,0 +1,21 @@
+# LF line endings for every text file, on every OS (ADR 0011).
+# Without this, core.autocrlf on Windows makes gofmt, Prettier and
+# dart format flag files nobody changed.
+* text=auto eol=lf
+
+# Windows scripts (Gradle wrapper of the Flutter project)
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.jar binary
+*.apk binary
+*.keystore binary
+*.jks binary
