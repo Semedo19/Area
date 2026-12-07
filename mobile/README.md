@@ -14,15 +14,16 @@ Depuis `mobile/` :
 
 | Action | Commande |
 | ------ | -------- |
-| Dépendances et traductions générées | `flutter pub get` |
+| Dépendances (selon `pubspec.lock`) et traductions générées | `flutter pub get --enforce-lockfile` |
 | Lancer sur un appareil ou un émulateur (build debug) | `flutter run` |
-| Format (même vérification que la CI) | `dart format --output=none --set-exit-if-changed .` |
+| Vérifier le format (comme la CI) | `dart format --output=none --set-exit-if-changed $(git ls-files '*.dart')` |
+| Formater | `dart format $(git ls-files '*.dart')` |
 | Lint | `flutter analyze` |
 | Tests | `flutter test` |
 | APK release | `flutter build apk --release` |
 
-Le code de traduction généré est déjà formaté par `gen-l10n` (`format: true` dans `l10n.yaml`) : la vérification du
-format passe sur tout le dossier.
+Le format ne porte que sur les fichiers suivis par git : le code généré (traductions, client OpenAPI), jamais commité,
+est exclu du format et du lint (ADR 0011).
 
 ## Installer l'APK
 

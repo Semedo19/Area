@@ -1,0 +1,109 @@
+name: Mobile CI
+
+# Runs only when the mobile client or this workflow changes.
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On a pull request, a new push cancels the run still in progress. On main,
+# every merge gets its own complete run.
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: mobile
+
+jobs:
+  check:
+    name: Format, lint and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter (version from mobile/pubspec.yaml)
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: mobile/pubspec.yaml
+          cache: true
+
+      # --enforce-lockfile fails if pubspec.lock is out of date instead of
+      # rewriting it, and checks each package hash (SEC-DEPS).
+      - name: Dependencies and generated translations
+        run: flutter pub get --enforce-lockfile
+
+      # Tracked files only: generated code is never committed and is excluded
+      # from format and lint (ADR 0011).
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed $(git ls-files '*.dart')
+
+      - name: Lint
+        run: flutter analyze
+
+      - name: Tests
+        run: flutter test
+
+  build:
+    name: Build APK
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            mobile/android/**/*.gradle.kts
+            mobile/android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Set up Flutter (version from mobile/pubspec.yaml)
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: stable
+          flutter-version-file: mobile/pubspec.yaml
+          cache: true
+
+      # Flutter 3.50.1 requires NDK 28.2.13676358. The runner image does not
+      # ship it, so Gradle would download it (~2 GB) on every build: keep it in
+      # a cache. Update the version here when Flutter is upgraded.
+      - name: Locate the NDK
+        run: echo "NDK_DIR=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Cache the NDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NDK_DIR }}
+          key: android-ndk-28.2.13676358-${{ runner.os }}
+
+      - name: Build release APK
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: area-mobile-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
+          if-no-files-found: error
