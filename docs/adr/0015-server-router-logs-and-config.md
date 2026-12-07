@@ -84,6 +84,8 @@ Règles :
   `session`, `jwt`, `api_key`, `apikey`, `private_key`, `credential`, `signature`, `dsn`, `database_url` ou
   `connection_string`, ou si elle vaut exactement `code` (code OAuth2) ou `key`. Ces deux-là ne sont pas cherchés à
   l'intérieur d'une clé, sinon `status_code` serait masqué ;
+- **codes d'erreur** : un code d'erreur du contrat (`ApiError.code`, `StepError.code`) se logue sous la clé
+  `error_code`, jamais sous `code`, que le filtre masque ;
 - **messages et erreurs** : une donnée variable va dans un attribut, jamais dans le texte du message
   (`logger.Info("login", "user_id", id)`, pas `"login of " + email`). Le filtre ne lit ni le message, ni le texte
   d'une erreur, ni les clés d'une map ou d'une struct loguée comme un seul attribut : un secret n'y entre jamais, et
@@ -170,8 +172,8 @@ depuis `server/`.
   - **les middlewares sont à nous** : le log par requête et la reprise après panique sont écrits, testés et maintenus
     par l'équipe. Chaque nouveau besoin transverse (identifiant de requête, CORS pour le client web, limite de débit)
     sera aussi du code à nous.
-  - **le filtre masque trop** : une clé comme `token_count` ou `tokens_expire_at` est masquée. Nous renommons la clé
-    (`expires_at`) plutôt que d'affaiblir le filtre.
+  - **le filtre masque trop** : une clé comme `token_count` ou `tokens_expire_at` est masquée, comme un code d'erreur
+    logué sous `code`. Nous renommons la clé (`expires_at`, `error_code`) plutôt que d'affaiblir le filtre.
   - **le filtre ne lit ni les messages, ni les erreurs, ni l'intérieur d'une map ou d'une struct** :
     `logger.Info("password is " + p)` passe, comme une erreur de connexion qui recopie l'URL de la base. Ces règles se
     vérifient en relecture, aucun outil ne les contrôle.
