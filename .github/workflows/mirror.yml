@@ -1,7 +1,18 @@
 name: Push mirror to epitech
 
+# main reaches the Epitech repository only while the mobile CI is green on it.
+# The mobile CI runs only when mobile/ changes, hence two triggers: a push that
+# does not touch mobile/ mirrors right away, the others wait for the mobile CI.
+# Keep paths-ignore identical to the paths of mobile.yml.
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - "mobile/**"
+      - ".github/workflows/mobile.yml"
+  workflow_run:
+    workflows: ["Mobile CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -9,7 +20,23 @@ jobs:
   mirror:
     runs-on: ubuntu-latest
     if: github.repository == 'Semedo19/Area'
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # The last mobile CI on main, not the one that triggered this run: a push
+      # that does not touch mobile/ must not ship a mobile change that failed
+      # or is still being tested.
+      - name: Require a green mobile CI on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow mobile.yml --branch main --limit 1 \
+            --json conclusion --jq '.[0].conclusion')
+          echo "Last mobile CI on main: ${conclusion:-in progress}"
+          test "$conclusion" = "success"
+
       - name: Checkout mirror
         uses: actions/checkout@v4
         with:
