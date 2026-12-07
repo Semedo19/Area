@@ -1,0 +1,7 @@
+# Development only: publishes the database on the loopback interface, so a service
+# started outside Docker (go run) can reach it. Never loaded by a plain `docker compose up`.
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --wait
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
