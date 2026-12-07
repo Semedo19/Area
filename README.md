@@ -98,6 +98,9 @@ PORT=9090 LOG_LEVEL=debug go run ./cmd/api
 go test -race ./...
 ```
 
+`-race` demande cgo, donc un compilateur C. Sous Windows sans gcc, lancer `go test ./...` ; la CI, sous Linux, garde
+`-race` (ADR 0011).
+
 ### Configuration
 
 Chaque service lit sa configuration dans ses variables d'environnement (ADR 0015). Une variable absente ou vide prend
