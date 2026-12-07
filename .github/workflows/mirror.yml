@@ -1,21 +1,84 @@
 name: Push mirror to epitech
 
+# main reaches the Epitech repository only while the mobile CI is green on it.
+# The mobile CI runs only when the mobile paths change, hence two triggers: a
+# push that does not touch them mirrors right away, the others are mirrored
+# once their mobile CI succeeds (workflow_run).
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: ["Mobile CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+
+# One mirror at a time, in order: an older run must not push after a newer one.
+concurrency:
+  group: mirror
+  cancel-in-progress: false
 
 jobs:
   mirror:
     runs-on: ubuntu-latest
-    if: github.repository == 'Semedo19/Area'
+    # On workflow_run, only a successful mobile CI started by a push: the
+    # branches filter also matches a fork pull request from a branch named main.
+    if: >-
+      github.repository == 'Semedo19/Area' &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # Before the checks: what is pushed is what was fetched here, so a merge
+      # that lands during the checks waits for the next run.
       - name: Checkout mirror
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      # Keep the pattern identical to the paths of mobile.yml. Such a push
+      # starts the mobile CI, whose success runs this workflow again.
+      - name: Leave mobile changes to the mobile CI
+        id: paths
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          changed=$(git diff --name-only "$BEFORE" "$AFTER")
+          if grep -qE '^(mobile/|\.github/workflows/mobile\.yml$)' <<<"$changed"; then
+            echo "Mobile paths changed: mirrored once the mobile CI succeeds"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The last mobile CI on main, not the one that triggered this run: a push
+      # that does not touch mobile/ must not ship a mobile change that failed.
+      - name: Require a green mobile CI on main
+        id: ci
+        if: steps.paths.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" \
+            --workflow mobile.yml --branch main --event push --limit 1 \
+            --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          read -r status conclusion <<<"$run"
+          echo "Last mobile CI on main: $status $conclusion"
+          case "$status" in
+            completed)
+              test "$conclusion" = "success" ;;
+            queued|in_progress|waiting|requested|pending)
+              echo "Mobile CI still running: mirrored once it succeeds"
+              echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            *)
+              exit 1 ;;
+          esac
+
       - name: Push to epitech
+        if: steps.paths.outputs.skip != 'true' && steps.ci.outputs.skip != 'true'
         env:
           SSH_KEY: ${{ secrets.GIT_SSH_PRIVATE_KEY }}
           TARGET_REPO_URL: git@github.com:EpitechPGE3-2026/G-YEP-500-PAR-5-1-area-10.git
