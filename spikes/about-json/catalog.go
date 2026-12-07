@@ -34,6 +34,8 @@ type Node struct {
 	Outputs     []Output `json:"outputs"`
 }
 
+// Param est un paramètre de nœud. Il n'a pas de valeur par défaut : un paramètre facultatif absent ou vide vaut
+// absent (ADR 0007).
 type Param struct {
 	ID          string `json:"id"`
 	Type        string `json:"type"`
@@ -50,9 +52,11 @@ type Output struct {
 	Name     Text   `json:"name"`
 }
 
-// Operator est un opérateur du nœud condition. Operand dit s'il attend une valeur à droite.
+// Operator est un opérateur du nœud condition. Operand dit s'il attend une valeur à droite. Description dit aussi
+// son résultat sur une valeur manquante (ADR 0009), que le builder affiche sans le coder en dur.
 type Operator struct {
-	ID      string `json:"id"`
-	Operand bool   `json:"operand"`
-	Name    Text   `json:"name"`
+	ID          string `json:"id"`
+	Operand     bool   `json:"operand"`
+	Name        Text   `json:"name"`
+	Description Text   `json:"description"`
 }

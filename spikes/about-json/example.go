@@ -9,25 +9,62 @@ func Example() Document {
 		Languages:     []string{"fr", "en"},
 		Services:      []Service{github(), discord()},
 		ConditionOperators: map[string][]Operator{
-			"string": {op("equals", true, "est égal à", "equals"), op("not_equals", true, "est différent de", "does not equal"),
-				op("contains", true, "contient", "contains"), op("not_contains", true, "ne contient pas", "does not contain"),
-				op("is_empty", false, "est vide", "is empty"), op("is_not_empty", false, "n'est pas vide", "is not empty")},
-			"string_list": {op("contains", true, "contient", "contains"), op("not_contains", true, "ne contient pas", "does not contain"),
-				op("is_empty", false, "est vide", "is empty"), op("is_not_empty", false, "n'est pas vide", "is not empty")},
-			"number":   ordered(),
-			"datetime": ordered(),
-			"boolean":  {op("is_true", false, "est vrai", "is true"), op("is_false", false, "est faux", "is false")},
+			"string":      ops("equals", "not_equals", "contains", "not_contains", "is_empty", "is_not_empty"),
+			"string_list": ops("contains", "not_contains", "is_empty", "is_not_empty"),
+			"number":      ops("equals", "not_equals", "greater_than", "less_than"),
+			"datetime":    ops("equals", "not_equals", "greater_than", "less_than"),
+			"boolean":     ops("is_true", "is_false"),
 		},
 	}
 }
 
-func op(id string, operand bool, fr, en string) Operator {
-	return Operator{ID: id, Operand: operand, Name: tr(fr, en)}
+// operators donne, pour chaque opérateur, son opérande, son nom et sa description en français puis en anglais. La
+// description reprend le résultat sur une valeur manquante de l'ADR 0009.
+var operators = map[string]struct {
+	operand                      bool
+	nameFR, nameEN               string
+	descriptionFR, descriptionEN string
+}{
+	"equals": {true, "est égal à", "equals",
+		"Vrai si la valeur est égale à celle de droite, faux si elle manque.",
+		"True if the value equals the right-hand one, false if it is missing."},
+	"not_equals": {true, "est différent de", "does not equal",
+		"Vrai si la valeur diffère de celle de droite ou si elle manque.",
+		"True if the value differs from the right-hand one or is missing."},
+	"contains": {true, "contient", "contains",
+		"Vrai si la valeur contient celle de droite, faux si elle manque.",
+		"True if the value contains the right-hand one, false if it is missing."},
+	"not_contains": {true, "ne contient pas", "does not contain",
+		"Vrai si la valeur ne contient pas celle de droite ou si elle manque.",
+		"True if the value does not contain the right-hand one or is missing."},
+	"is_empty": {false, "est vide", "is empty",
+		"Vrai si la valeur est vide ou si elle manque.",
+		"True if the value is empty or missing."},
+	"is_not_empty": {false, "n'est pas vide", "is not empty",
+		"Vrai si la valeur n'est pas vide, faux si elle manque.",
+		"True if the value is not empty, false if it is missing."},
+	"greater_than": {true, "est supérieur à", "is greater than",
+		"Vrai si la valeur est supérieure à celle de droite, faux si elle manque.",
+		"True if the value is greater than the right-hand one, false if it is missing."},
+	"less_than": {true, "est inférieur à", "is less than",
+		"Vrai si la valeur est inférieure à celle de droite, faux si elle manque.",
+		"True if the value is less than the right-hand one, false if it is missing."},
+	"is_true": {false, "est vrai", "is true",
+		"Vrai si la valeur est vraie. Faux si elle manque, tout comme « est faux ».",
+		"True if the value is true. False if it is missing, as is “is false”."},
+	"is_false": {false, "est faux", "is false",
+		"Vrai si la valeur est fausse. Faux si elle manque, tout comme « est vrai ».",
+		"True if the value is false. False if it is missing, as is “is true”."},
 }
 
-func ordered() []Operator {
-	return []Operator{op("equals", true, "est égal à", "equals"), op("not_equals", true, "est différent de", "does not equal"),
-		op("greater_than", true, "est supérieur à", "is greater than"), op("less_than", true, "est inférieur à", "is less than")}
+func ops(ids ...string) []Operator {
+	out := make([]Operator, 0, len(ids))
+	for _, id := range ids {
+		o := operators[id]
+		out = append(out, Operator{ID: id, Operand: o.operand, Name: tr(o.nameFR, o.nameEN),
+			Description: tr(o.descriptionFR, o.descriptionEN)})
+	}
+	return out
 }
 
 func github() Service {

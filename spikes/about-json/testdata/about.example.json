@@ -234,6 +234,10 @@
         "name": {
           "en": "is true",
           "fr": "est vrai"
+        },
+        "description": {
+          "en": "True if the value is true. False if it is missing, as is “is false”.",
+          "fr": "Vrai si la valeur est vraie. Faux si elle manque, tout comme « est faux »."
         }
       },
       {
@@ -242,6 +246,10 @@
         "name": {
           "en": "is false",
           "fr": "est faux"
+        },
+        "description": {
+          "en": "True if the value is false. False if it is missing, as is “is true”.",
+          "fr": "Vrai si la valeur est fausse. Faux si elle manque, tout comme « est vrai »."
         }
       }
     ],
@@ -252,6 +260,10 @@
         "name": {
           "en": "equals",
           "fr": "est égal à"
+        },
+        "description": {
+          "en": "True if the value equals the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est égale à celle de droite, faux si elle manque."
         }
       },
       {
@@ -260,6 +272,10 @@
         "name": {
           "en": "does not equal",
           "fr": "est différent de"
+        },
+        "description": {
+          "en": "True if the value differs from the right-hand one or is missing.",
+          "fr": "Vrai si la valeur diffère de celle de droite ou si elle manque."
         }
       },
       {
@@ -268,6 +284,10 @@
         "name": {
           "en": "is greater than",
           "fr": "est supérieur à"
+        },
+        "description": {
+          "en": "True if the value is greater than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est supérieure à celle de droite, faux si elle manque."
         }
       },
       {
@@ -276,6 +296,10 @@
         "name": {
           "en": "is less than",
           "fr": "est inférieur à"
+        },
+        "description": {
+          "en": "True if the value is less than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est inférieure à celle de droite, faux si elle manque."
         }
       }
     ],
@@ -286,6 +310,10 @@
         "name": {
           "en": "equals",
           "fr": "est égal à"
+        },
+        "description": {
+          "en": "True if the value equals the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est égale à celle de droite, faux si elle manque."
         }
       },
       {
@@ -294,6 +322,10 @@
         "name": {
           "en": "does not equal",
           "fr": "est différent de"
+        },
+        "description": {
+          "en": "True if the value differs from the right-hand one or is missing.",
+          "fr": "Vrai si la valeur diffère de celle de droite ou si elle manque."
         }
       },
       {
@@ -302,6 +334,10 @@
         "name": {
           "en": "is greater than",
           "fr": "est supérieur à"
+        },
+        "description": {
+          "en": "True if the value is greater than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est supérieure à celle de droite, faux si elle manque."
         }
       },
       {
@@ -310,6 +346,10 @@
         "name": {
           "en": "is less than",
           "fr": "est inférieur à"
+        },
+        "description": {
+          "en": "True if the value is less than the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est inférieure à celle de droite, faux si elle manque."
         }
       }
     ],
@@ -320,6 +360,10 @@
         "name": {
           "en": "equals",
           "fr": "est égal à"
+        },
+        "description": {
+          "en": "True if the value equals the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur est égale à celle de droite, faux si elle manque."
         }
       },
       {
@@ -328,6 +372,10 @@
         "name": {
           "en": "does not equal",
           "fr": "est différent de"
+        },
+        "description": {
+          "en": "True if the value differs from the right-hand one or is missing.",
+          "fr": "Vrai si la valeur diffère de celle de droite ou si elle manque."
         }
       },
       {
@@ -336,6 +384,10 @@
         "name": {
           "en": "contains",
           "fr": "contient"
+        },
+        "description": {
+          "en": "True if the value contains the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur contient celle de droite, faux si elle manque."
         }
       },
       {
@@ -344,6 +396,10 @@
         "name": {
           "en": "does not contain",
           "fr": "ne contient pas"
+        },
+        "description": {
+          "en": "True if the value does not contain the right-hand one or is missing.",
+          "fr": "Vrai si la valeur ne contient pas celle de droite ou si elle manque."
         }
       },
       {
@@ -352,6 +408,10 @@
         "name": {
           "en": "is empty",
           "fr": "est vide"
+        },
+        "description": {
+          "en": "True if the value is empty or missing.",
+          "fr": "Vrai si la valeur est vide ou si elle manque."
         }
       },
       {
@@ -360,6 +420,10 @@
         "name": {
           "en": "is not empty",
           "fr": "n'est pas vide"
+        },
+        "description": {
+          "en": "True if the value is not empty, false if it is missing.",
+          "fr": "Vrai si la valeur n'est pas vide, faux si elle manque."
         }
       }
     ],
@@ -370,6 +434,10 @@
         "name": {
           "en": "contains",
           "fr": "contient"
+        },
+        "description": {
+          "en": "True if the value contains the right-hand one, false if it is missing.",
+          "fr": "Vrai si la valeur contient celle de droite, faux si elle manque."
         }
       },
       {
@@ -378,6 +446,10 @@
         "name": {
           "en": "does not contain",
           "fr": "ne contient pas"
+        },
+        "description": {
+          "en": "True if the value does not contain the right-hand one or is missing.",
+          "fr": "Vrai si la valeur ne contient pas celle de droite ou si elle manque."
         }
       },
       {
@@ -386,6 +458,10 @@
         "name": {
           "en": "is empty",
           "fr": "est vide"
+        },
+        "description": {
+          "en": "True if the value is empty or missing.",
+          "fr": "Vrai si la valeur est vide ou si elle manque."
         }
       },
       {
@@ -394,6 +470,10 @@
         "name": {
           "en": "is not empty",
           "fr": "n'est pas vide"
+        },
+        "description": {
+          "en": "True if the value is not empty, false if it is missing.",
+          "fr": "Vrai si la valeur n'est pas vide, faux si elle manque."
         }
       }
     ]

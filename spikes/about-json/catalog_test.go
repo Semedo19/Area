@@ -5,12 +5,18 @@ import (
 	"encoding/json"
 	"flag"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 )
 
-var update = flag.Bool("update", false, "réécrit testdata/about.example.json")
+var update = flag.Bool("update", false, "réécrit testdata/about.example.json, sauf en cas de rupture")
 
 const golden = "testdata/about.example.json"
+
+// baselineEnv nomme la variable par laquelle la CI d'une PR passe l'instantané de la branche cible. Sans elle, en
+// local, la référence est l'instantané committé.
+const baselineEnv = "ABOUT_BASELINE"
 
 func clone(d Document) Document {
 	b, _ := json.Marshal(d)
@@ -25,17 +31,21 @@ func TestExampleIsValid(t *testing.T) {
 	}
 }
 
-// TestExampleMatchesGolden montre que le document vient du registre, octet pour octet, dans un ordre stable.
+// TestExampleMatchesGolden montre que le document vient du registre, octet pour octet, dans un ordre stable. Avec
+// -update, il réécrit l'instantané, sauf si le changement est une rupture.
 func TestExampleMatchesGolden(t *testing.T) {
-	got, err := json.MarshalIndent(Example(), "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got = append(got, '\n')
 	if *update {
-		if err := os.WriteFile(golden, got, 0o644); err != nil {
+		breaks, err := UpdateSnapshot(golden, Example())
+		if err != nil {
 			t.Fatal(err)
 		}
+		for _, c := range breaks {
+			t.Errorf("instantané non réécrit, rupture : %s, %s", c.Path, c.Reason)
+		}
+	}
+	got, err := Encode(Example())
+	if err != nil {
+		t.Fatal(err)
 	}
 	want, err := os.ReadFile(golden)
 	if err != nil || !bytes.Equal(got, want) {
@@ -43,18 +53,90 @@ func TestExampleMatchesGolden(t *testing.T) {
 	}
 }
 
-// TestNoUndeclaredBreak est le contrôle de CI : le catalogue actuel comparé à l'instantané committé.
+// TestNoUndeclaredBreak est le contrôle de CI : le registre comparé à la référence, l'instantané de la branche cible
+// sur une PR.
 func TestNoUndeclaredBreak(t *testing.T) {
-	raw, err := os.ReadFile(golden)
+	reference := golden
+	if p := os.Getenv(baselineEnv); p != "" {
+		reference = p
+	}
+	breaks, err := Undeclared(reference, Example())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var snapshot Document
-	if err := json.Unmarshal(raw, &snapshot); err != nil {
+	for _, c := range breaks {
+		t.Errorf("rupture non déclarée : %s, %s", c.Path, c.Reason)
+	}
+}
+
+func writeSnapshot(t *testing.T, path string, d Document) {
+	t.Helper()
+	data, err := Encode(d)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range Breaking(Compare(snapshot, Example())) {
-		t.Errorf("rupture non déclarée : %s, %s", c.Path, c.Reason)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// keyTypeChanged rejoue la rupture de la revue : la clé number de github.issue_opened passe de number à string.
+func keyTypeChanged() Document {
+	d := clone(Example())
+	d.Services[0].Actions[0].Outputs[3].Type = "string"
+	return d
+}
+
+// TestUpdateRefusesBreak : -update n'écrit pas une rupture, et laisse l'instantané intact.
+func TestUpdateRefusesBreak(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "about.json")
+	writeSnapshot(t, path, Example())
+	before, _ := os.ReadFile(path)
+	breaks, err := UpdateSnapshot(path, keyTypeChanged())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(breaks) == 0 {
+		t.Error("la rupture a été écrite dans l'instantané")
+	}
+	if after, _ := os.ReadFile(path); !bytes.Equal(before, after) {
+		t.Error("l'instantané a changé malgré la rupture")
+	}
+}
+
+// TestUpdateWritesCompatibleChange : -update écrit un ajout, et l'instantané correspond ensuite au registre.
+func TestUpdateWritesCompatibleChange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "about.json")
+	writeSnapshot(t, path, Example())
+	cur := clone(Example())
+	cur.Services[0].Actions[0].Outputs = append(cur.Services[0].Actions[0].Outputs, Output{ID: "author", Type: "string", Name: tr("Auteur", "Author")})
+	breaks, err := UpdateSnapshot(path, cur)
+	if err != nil || len(breaks) > 0 {
+		t.Fatalf("ajout refusé : %v %v", breaks, err)
+	}
+	want, _ := Encode(cur)
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, want) {
+		t.Error("l'instantané ne contient pas l'ajout")
+	}
+}
+
+// TestBaselineCatchesUpdatedSnapshot rejoue le scénario de la revue : la PR change le type d'une clé et met
+// l'instantané à jour. Comparée à son propre instantané, la rupture passe ; comparée à celui de main, elle est
+// arrêtée.
+func TestBaselineCatchesUpdatedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	mainSnapshot, prSnapshot := filepath.Join(dir, "main.json"), filepath.Join(dir, "pr.json")
+	writeSnapshot(t, mainSnapshot, Example())
+	writeSnapshot(t, prSnapshot, keyTypeChanged())
+	if breaks, err := Undeclared(prSnapshot, keyTypeChanged()); err != nil || len(breaks) > 0 {
+		t.Errorf("contre l'instantané de la PR, aucune rupture n'est attendue : %v %v", breaks, err)
+	}
+	breaks, err := Undeclared(mainSnapshot, keyTypeChanged())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(breaks) != 1 || breaks[0].Path != "github.issue_opened.outputs.number" {
+		t.Errorf("contre l'instantané de main, une rupture sur outputs.number est attendue : %v", breaks)
 	}
 }
 
@@ -70,6 +152,7 @@ func TestValidateRejects(t *testing.T) {
 		{"type de clé inconnu", func(d *Document) { d.Services[0].Actions[0].Outputs[0].Type = "date" }},
 		{"abonnement inconnu", func(d *Document) { d.Services[1].Subscription = "bot" }},
 		{"version mal formée", func(d *Document) { d.SchemaVersion = "v1" }},
+		{"description d'opérateur manquante", func(d *Document) { d.ConditionOperators["boolean"][0].Description = Text{} }},
 	}
 	for _, c := range cases {
 		d := clone(Example())
@@ -102,7 +185,8 @@ func TestCompare(t *testing.T) {
 		{"déprécier une Action", func(d *Document) { d.Services[0].Actions[0].Deprecated = true }, false},
 		{"modifier un texte", func(d *Document) { d.Services[0].Name["fr"] = "GitHub.com" }, false},
 		{"ajouter un opérateur", func(d *Document) {
-			d.ConditionOperators["string"] = append(d.ConditionOperators["string"], op("starts_with", true, "commence par", "starts with"))
+			d.ConditionOperators["string"] = append(d.ConditionOperators["string"], Operator{ID: "starts_with", Operand: true,
+				Name: tr("commence par", "starts with"), Description: tr("Vrai si la valeur commence par celle de droite.", "True if the value starts with the right-hand one.")})
 		}, false},
 		{"retirer une Action non dépréciée", func(d *Document) { d.Services[0].Actions = nil }, true},
 		{"ajouter un paramètre obligatoire", func(d *Document) {
@@ -146,5 +230,36 @@ func TestRemoveAfterDeprecation(t *testing.T) {
 	}
 	if b := Breaking(Compare(v1, v3)); len(b) == 0 {
 		t.Error("retrait direct, sans passer par la dépréciation : la rupture n'est pas détectée")
+	}
+}
+
+// TestDeprecatedUses : un type déprécié est refusé dans un nouveau workflow et accepté dans un workflow qui
+// l'utilisait déjà.
+func TestDeprecatedUses(t *testing.T) {
+	d := clone(Example())
+	d.Services[0].Actions[0].Deprecated = true
+	nodes := map[string]string{"trigger": "github.issue_opened", "node_1": "discord.send_message"}
+	cases := []struct {
+		name     string
+		catalog  Document
+		previous []string
+		refused  []string
+	}{
+		{"nouveau workflow", d, nil, []string{"trigger"}},
+		{"workflow qui l'utilisait déjà", d, []string{"github.issue_opened", "discord.send_message"}, nil},
+		{"workflow existant qui l'ajoute", d, []string{"github.comment_issue", "discord.send_message"}, []string{"trigger"}},
+		{"aucun type déprécié", Example(), nil, nil},
+	}
+	for _, c := range cases {
+		var refused []string
+		for _, e := range DeprecatedUses(c.catalog, nodes, c.previous) {
+			if e.Code != "deprecated_node_type" || e.Args["type"] != nodes[e.Path] {
+				t.Errorf("%s : erreur mal formée %+v", c.name, e)
+			}
+			refused = append(refused, e.Path)
+		}
+		if !slices.Equal(refused, c.refused) {
+			t.Errorf("%s : refusés %v au lieu de %v", c.name, refused, c.refused)
+		}
 	}
 }

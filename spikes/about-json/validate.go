@@ -53,6 +53,7 @@ func Validate(d Document) []error {
 		}
 		for _, o := range ops {
 			text("operator "+typ+"."+o.ID, o.Name)
+			text("operator "+typ+"."+o.ID+".description", o.Description)
 		}
 	}
 	return errs
