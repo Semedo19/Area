@@ -158,7 +158,8 @@ Forme : `{"left": "{{ trigger.labels }}", "operator": "contains", "right": "bug"
 L'API vérifie quatre familles de règles et renvoie toutes les erreurs trouvées :
 1. **structure** : les règles ci-dessus ;
 2. **catalogue** : le trigger est une Action, chaque réaction une REAction, et leurs paramètres sont complets, connus
-   et du bon type (validation propre à chaque type de nœud, interface d'ENG-EXT, #40) ;
+   et du bon type (validation propre à chaque type de nœud, interface d'ENG-EXT, #40). Un type déprécié est refusé
+   (`deprecated_node_type`), sauf si la version enregistrée du workflow l'utilisait déjà (ADR 0012) ;
 3. **références** : chaque key path désigne un nœud visible et une clé qu'il déclare, d'un type accepté à cet endroit ;
 4. **condition** : opérateur permis pour le type de `left`, et `right` lisible dans ce type.
 
@@ -175,7 +176,8 @@ chemin de l'endroit fautif :
 ### Activation et modification
 
 - Activer un workflow vérifie que l'utilisateur a relié chaque service utilisé, puis revalide le workflow contre le
-  catalogue du moment. Un refus utilise le même format d'erreur (`service_not_linked`, chemin du nœud).
+  catalogue du moment. Un refus utilise le même format d'erreur (`service_not_linked`, chemin du nœud). Un type
+  déprécié y reste accepté : un workflow désactivé pour être modifié doit pouvoir être réactivé (ADR 0012).
 - Désactiver arrête les nouveaux runs. Les runs en cours vont jusqu'au bout.
 - Modifier un workflow est refusé (`409`) tant qu'il est actif ou qu'un de ses runs n'est pas terminé. Sans la seconde
   condition, un run lancé juste avant la désactivation, ou en attente d'un nouvel essai, relirait entre deux nœuds une
