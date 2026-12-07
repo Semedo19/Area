@@ -16,10 +16,11 @@ on:
 permissions:
   contents: read
 
-# A new push on the same branch cancels the run still in progress.
+# On a pull request, a new push cancels the run still in progress. On main,
+# every merge gets its own complete run.
 concurrency:
   group: mobile-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -41,11 +42,15 @@ jobs:
           flutter-version-file: mobile/pubspec.yaml
           cache: true
 
+      # --enforce-lockfile fails if pubspec.lock is out of date instead of
+      # rewriting it, and checks each package hash (SEC-DEPS).
       - name: Dependencies and generated translations
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
+      # Tracked files only: generated code is never committed and is excluded
+      # from format and lint (ADR 0011).
       - name: Format
-        run: dart format --output=none --set-exit-if-changed .
+        run: dart format --output=none --set-exit-if-changed $(git ls-files '*.dart')
 
       - name: Lint
         run: flutter analyze
@@ -78,11 +83,21 @@ jobs:
           flutter-version-file: mobile/pubspec.yaml
           cache: true
 
-      # The NDK version is set by Flutter 3.50.1 (28.2.13676358); Gradle
-      # installs it on the runner if missing.
+      # Flutter 3.50.1 requires NDK 28.2.13676358. The runner image does not
+      # ship it, so Gradle would download it (~2 GB) on every build: keep it in
+      # a cache. Update the version here when Flutter is upgraded.
+      - name: Locate the NDK
+        run: echo "NDK_DIR=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Cache the NDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.NDK_DIR }}
+          key: android-ndk-28.2.13676358-${{ runner.os }}
+
       - name: Build release APK
         run: |
-          flutter pub get
+          flutter pub get --enforce-lockfile
           flutter build apk --release
 
       - name: Upload APK
