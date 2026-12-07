@@ -26,6 +26,10 @@ un **doublon**.
   connecteur.
 - Le PoC se connecte à PostgreSQL en superutilisateur, sans les rôles de l'ADR 0005.
 - La substitution des key paths est réduite au texte (ADR 0009).
+- Le `401` n'est pas simulé : le refus du jeton passe par `invalid_grant` ou par une Subscription déjà « à
+  reconnecter » (scénario 6).
+- Aucun scénario n'ajoute un nœud avant le nœud en échec, ne lance deux rejeux simultanés, ni ne reprend une tâche
+  sur un run déjà terminé : les protections correspondantes sont dans le code, sans scénario qui les joue.
 
 ## Réglages
 
@@ -99,7 +103,10 @@ rejoue pas, et bloque la modification du workflow (`409` de l'ADR 0007). Il faut
 réussi, avec le code `worker_lost`, et se rejoue ensuite normalement. L'ADR confie ce rattrapage à une tâche
 périodique River exécutée par le worker : le PoC n'en prouve que la règle, pas le déclenchement périodique.
 
-Deux autres points pour le vrai serveur :
+Autres points pour le vrai serveur :
 - le résultat de chaque nœud doit être écrit **dès sa réussite** : c'est ce qui permet de reprendre sans refaire ;
+- le worker ne doit prendre un run que s'il est `queued`, `retrying` ou `running` (`UPDATE … WHERE status IN …`
+  dans `cmd/worker`), et le rejeu doit verrouiller le run (`FOR UPDATE` dans `cmd/cli`) : sans ces deux protections,
+  une tâche reprise après un arrêt ou un double rejeu rappellerait le service ;
 - un run ignoré après une pause peut rester à moitié fait (scénario 6, C) : l'historique doit montrer quels nœuds
   ont eu lieu.

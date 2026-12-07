@@ -20,7 +20,8 @@
   - 0005 : un appel aux connecteurs a un délai maximal, et après un délai dépassé, une REAction a pu aboutir ;
   - 0007 : rejouer un run après une modification du workflow ; modifier un workflow impose d'attendre la fin des
     runs en cours, nouveaux essais compris ;
-  - 0008 : après un refus définitif du jeton (`invalid_grant`), un run en cours « échoue sur ce nœud » ;
+  - 0008 : après un `401`, un renouvellement et un seul nouvel essai ; après un refus définitif du jeton
+    (`invalid_grant`), un run en cours « échoue sur ce nœud » ;
   - 0009 : `missing_value` et une réponse non conforme sont des échecs définitifs, jamais réessayés ;
   - 0010 : statuts « en attente » et « ignoré », dead letter portée par le run, politique de retry.
 - ENG-RETRY demande des nouveaux essais bornés, à délais croissants, annoncés avant la panne, sans broker et sans
@@ -65,7 +66,7 @@
 
 | Option | Pour | Contre |
 | ------ | ---- | ------ |
-| **Définition actuelle, reprise au nœud en échec** | permet de corriger un paramètre puis de rejouer | un run mêle deux versions du workflow |
+| **Définition actuelle, reprise au premier nœud non réussi** | permet de corriger un paramètre puis de rejouer | un run mêle deux versions du workflow |
 | Refusé si le workflow a changé | jamais de mélange de versions | seules les pannes extérieures se rejouent |
 | Tout rejouer avec la nouvelle définition | pas de mélange de versions | refait les réactions déjà réussies |
 
@@ -84,7 +85,7 @@ Un worker tué pendant le dernier essai laisse le run `running` : River abandonn
 
 | Question | Retenu | Écarté, et pourquoi |
 | -------- | ------ | ------------------- |
-| Point de reprise d'un nouvel essai | **au nœud en échec** : une réaction réussie n'est jamais refaite, au prix d'une écriture dès chaque réussite | tout le run : chaque essai referait les réactions déjà réussies |
+| Point de reprise d'un nouvel essai, d'une reprise ou d'un rejeu | **au premier nœud non réussi** du chemin actuel : une réaction réussie n'est jamais refaite, au prix d'une écriture dès chaque réussite | tout le run : chaque essai referait les réactions déjà réussies ; exactement au nœud en échec : un nœud ajouté avant lui pendant une correction ne serait jamais exécuté, ce qui contredit la définition actuelle |
 | Budget d'essais | **par run**, le compteur de River : aucun code à écrire | par nœud : plus juste, mais un compteur à nous en contournant celui de River. Le nombre d'essais de chaque étape est enregistré : on pourra changer sans changer le modèle |
 | Run en attente repris après une modification | **reprise soumise aux règles du rejeu** : la modification reste libre pendant l'attente | run `held` compté « en cours » : un jeton jamais reconnecté bloquerait la modification pendant toute la fenêtre de rétention |
 | Rejeu d'un workflow désactivé ou en pause | **refusé** : « désactivé » veut dire « ne fais plus rien », et en pause le rejeu échouerait | autorisé : un run tournerait sur un workflow arrêté, et bloquerait sa modification (`409`, ADR 0007) |
@@ -92,17 +93,23 @@ Un worker tué pendant le dernier essai laisse le run `running` : River abandonn
 ## Décision
 
 > Le connecteur classe chaque erreur en **temporaire** ou **définitive**. Une erreur temporaire est réessayée par
-> River, avec un **budget d'essais par run**, et l'essai suivant **reprend au nœud en échec**. Une erreur définitive,
-> ou un budget épuisé, **arrête le run** : il passe en dead letter. Un **jeton refusé** met le run **en attente** de
-> la reconnexion, puis reprend selon les **mêmes règles que le rejeu**. L'utilisateur **rejoue** un run de la dead
-> letter avec la **définition actuelle** du workflow, à partir du nœud en échec, si le workflow est actif et sans
-> pause. Un run perdu par le worker est rattrapé par une **tâche périodique**, qui le passe en dead letter.
+> River, avec un **budget d'essais par run**, et l'essai suivant **reprend au premier nœud non réussi**. Une erreur
+> définitive, ou un budget épuisé, **arrête le run** : il passe en dead letter. Un **jeton refusé** met le run **en
+> attente** de la reconnexion, puis reprend selon les **mêmes règles que le rejeu**. L'utilisateur **rejoue** un run
+> de la dead letter avec la **définition actuelle** du workflow, à partir du premier nœud non réussi, si le workflow
+> est actif et sans pause. Un run perdu par le worker est rattrapé par une **tâche périodique**, qui le passe en dead
+> letter.
 
 ### Classement des erreurs
 
 Le connecteur renvoie au worker un code d'erreur, un message lisible sans jeton ni secret, et l'indication
-`retryable`. Le format est décrit dans le contrat interne (`server/contracts/connectors.yaml`). Table par défaut,
-commune à tous les connecteurs, que chacun peut surcharger pour son service :
+`retryable`. Le format est décrit dans le contrat interne (`server/contracts/connectors.yaml`).
+
+Les codes forment une **liste fermée**, définie dans le contrat v0 (#32) et reprise par le contrat interne : un
+connecteur choisit le code et `retryable`, mais n'en crée pas. Les clients traduisent le code, comme les codes `422`
+de l'ADR 0007. Le message n'est pas traduit : les clients l'affichent comme détail, sous le code traduit.
+
+Table par défaut, commune à tous les connecteurs, que chacun peut surcharger pour son service :
 
 | Erreur | Classement |
 | ------ | ---------- |
@@ -113,14 +120,23 @@ commune à tous les connecteurs, que chacun peut surcharger pour son service :
 | Connecteurs injoignables, vu par le worker (ADR 0005) | temporaire |
 | `missing_value`, réponse non conforme (ADR 0009) | définitif |
 | Autres `4xx` : `400`, `403`, `404`, `422` | définitif |
-| `401` | traité dans le connecteur (ADR 0008) : un renouvellement et un essai ; un nouveau `401` est définitif |
-| Jeton refusé (`invalid_grant`), ou Subscription déjà « à reconnecter » | à part : run en attente, sans appel au fournisseur dans le second cas |
+| `401` sur un jeton renouvelable | traité dans le connecteur (ADR 0008) : un renouvellement et un seul nouvel essai |
+| Jeton refusé : `invalid_grant`, `401` qui revient après le renouvellement, `401` sur un jeton qu'on ne peut pas renouveler (GitHub OAuth App), ou Subscription déjà « à reconnecter » | à part : Subscription « à reconnecter », run en attente ; sans appel au fournisseur dans le dernier cas |
+
+Un jeton GitHub OAuth App n'expire pas et n'a pas de refresh token : une fois révoqué, il ne renvoie que des `401`,
+jamais `invalid_grant`. Classer ce `401` définitif enverrait en dead letter chaque run de chaque workflow GitHub, l'un
+après l'autre, sans que la Subscription passe jamais « à reconnecter ».
 
 ### Exécution et nouvel essai
 
 - Le worker écrit le résultat de chaque nœud **dès qu'il réussit**, dans sa propre transaction. À chaque prise de la
-  tâche, il reprend au premier nœud du chemin qui n'a pas réussi ; les clés publiées des nœuds précédents sont
-  relues en base.
+  tâche, il parcourt le chemin de la définition actuelle et reprend au **premier nœud qui n'a pas réussi** ; les clés
+  publiées des nœuds précédents sont relues en base. Cette règle vaut aussi pour la reprise d'un run en attente et
+  pour le rejeu : un nœud ajouté avant le nœud en échec pendant une correction est donc exécuté.
+- Le worker ne prend un run que s'il est `queued`, `retrying` ou `running`, par une seule écriture conditionnelle
+  (`UPDATE … WHERE status IN …`) ; sinon, la tâche se termine sans rien exécuter. `running` en fait partie pour
+  reprendre après un worker tué en plein run. Sans cette protection, un worker tué juste après avoir écrit `failed`
+  laisserait à River une tâche à reprendre, et le service serait rappelé.
 - Erreur temporaire : l'étape passe en échec avec son code, son message et son nombre d'essais, le run passe
   `retrying`, et le worker rend l'erreur à River, qui reprendra la tâche plus tard.
 - Erreur définitive, ou erreur temporaire au dernier essai : l'étape passe en échec, les nœuds suivants du chemin
@@ -134,12 +150,15 @@ commune à tous les connecteurs, que chacun peut surcharger pour son service :
 - Le nœud passe en échec avec le code du refus, sans nouvel essai, et le run passe `held` avec ses étapes réussies :
   c'est ce que l'ADR 0008 appelle « échouer sur ce nœud ». Seules les Subscriptions des réactions sont concernées.
 - À la reconnexion, ce run suit la règle des autres runs en attente (ADR 0010) : avec « traiter », il reçoit une
-  tâche et reprend au nœud en échec ; avec « ignorer », ou s'il dépasse la fenêtre de rétention, il passe `ignored`.
-- Un run `held` ne bloque pas la modification du workflow. Sa reprise suit donc les règles du rejeu :
+  tâche et reprend au premier nœud non réussi ; avec « ignorer », ou s'il dépasse la fenêtre de rétention, il passe
+  `ignored`.
+- Un run `held` ne bloque pas la modification du workflow (cet ADR modifie l'ADR 0007 sur ce point). Sa reprise suit
+  donc les règles du rejeu :
   - si le workflow est désactivé au moment de la reconnexion, le planificateur passe le run `ignored`, quel que soit
     le réglage de la pause : ce qui arrive pendant une désactivation est ignoré (ADR 0010). Cette règle vaut pour tous
-    les runs en attente, ceux créés pendant la pause compris. Un workflow désactivé, modifié puis réactivé pendant
-    l'attente est actif à la reconnexion : son run reprend, avec la règle suivante ;
+    les runs en attente, ceux créés pendant la pause compris : elle complète l'ADR 0010, qui ne dit rien d'un
+    workflow désactivé au moment de la reconnexion. Un workflow désactivé, modifié puis réactivé pendant l'attente
+    est actif à la reconnexion : son run reprend, avec la règle suivante ;
   - à la prise de la tâche, si le nœud en échec a été supprimé, ou n'est plus dans la branche que le run avait prise,
     le worker passe le run `failed` (`node_removed`) sans rien exécuter. Il reste en dead letter pour qu'on voie ce
     qui a eu lieu, mais ne se rejoue pas (voir « Rejeu »).
@@ -150,16 +169,21 @@ Une tâche périodique River, exécutée par le worker, cherche les runs en cour
 la tâche River est terminée, abandonnée ou annulée, ou n'existe plus. Les runs `queued` en font partie : un worker tué
 avant d'avoir écrit `running` laisserait sinon un run bloqué. Chacun passe `failed` sur le premier nœud du chemin qui
 n'a pas réussi, avec le code `worker_lost`, les nœuds suivants `skipped`, et se rejoue ensuite comme tout run de la
-dead letter. Sa période est une
-valeur de configuration (#135).
+dead letter. Sa période est une valeur de configuration (#135).
 
 ### Rejeu
 
 - Rejouer un run `failed` crée une nouvelle tâche River pour le même `run_id`, quel que soit son âge (ADR 0010). Le
   run repasse `queued`, et retourne en dead letter s'il échoue encore.
-- Le rejeu reprend au nœud en échec, retrouvé par son identifiant stable (ADR 0007), avec la **définition actuelle** :
-  ses paramètres actuels, puis les nœuds qui le suivent aujourd'hui. Si la modification a retiré une clé qu'un nœud
-  suivant utilise, ce nœud échoue avec `missing_value` (ADR 0009).
+- L'API verrouille le run (`SELECT … FOR UPDATE`), vérifie qu'il est `failed`, le passe `queued` et insère la tâche
+  River dans la même transaction. Deux rejeux simultanés, depuis le web et le mobile ou sur un double clic, ne créent
+  donc qu'une tâche : le second trouve un run qui n'est plus `failed`, et il est refusé.
+- Le rejeu reprend au premier nœud non réussi du chemin, avec la **définition actuelle** : paramètres actuels, nœuds
+  ajoutés avant le nœud en échec compris, puis les nœuds qui le suivent aujourd'hui. Le nœud en échec est retrouvé
+  par son identifiant stable (ADR 0007).
+- Si un nœud déjà exécuté (le trigger, ou une réaction réussie) a été modifié, une clé que sa définition actuelle
+  déclare peut manquer dans les résultats enregistrés avec l'ancienne. Un nœud qui la référence la traite comme une
+  valeur manquante, selon l'ADR 0009.
 - Le rejeu est **refusé** si le workflow est désactivé ou en pause, ou si le nœud en échec a été supprimé ou n'est
   plus dans la branche que le run avait prise.
 - Parcours de correction : le run part en dead letter, l'utilisateur désactive le workflow, corrige, réactive, puis
@@ -184,23 +208,35 @@ valeur de configuration (#135).
 | `skipped` | pas exécutée, parce qu'un nœud précédent a échoué |
 
 La branche non prise n'a pas d'étape : elle se déduit de l'étape de la condition. Un run `queued`, `running` ou
-`retrying` est un run « en cours » au sens de l'ADR 0007 : il bloque la modification du workflow.
+`retrying` est un run « en cours » au sens de l'ADR 0007 : il bloque la modification du workflow. Un run `held` ne
+l'est pas.
 
-### Droits des rôles
+### ADR modifiés ou complétés
 
-Cet ADR **modifie la table des droits de l'ADR 0010** sur une ligne : l'API écrit le statut d'un run `failed` quand
-l'utilisateur le rejoue (`failed` vers `queued`), en plus de l'insertion de la tâche River qu'elle avait déjà. Les
-autres écritures tiennent dans les droits existants : le worker écrit les runs et lit les tâches River, et le
-planificateur écrit le statut des runs en attente.
+- **ADR 0007, modifié** : il refuse la modification d'un workflow tant qu'un run n'est pas terminé. Un run `held`
+  n'est pas terminé, mais ne bloque pas la modification ; sa reprise suit les règles du rejeu (« Jeton refusé en plein
+  run »).
+- **ADR 0008, complété** : il ne traite que `invalid_grant` comme un refus définitif. Un `401` qui revient après le
+  renouvellement, ou qui touche un jeton qu'on ne peut pas renouveler, a la même suite : Subscription « à
+  reconnecter », run en attente (« Classement des erreurs »).
+- **ADR 0010, complété** : un run en attente dont le workflow est désactivé au moment de la reconnexion passe
+  `ignored`, quel que soit le réglage de la pause (« Jeton refusé en plein run »).
+- **ADR 0010, table des droits modifiée** sur une ligne : l'API écrit le statut d'un run `failed` quand l'utilisateur
+  le rejoue (`failed` vers `queued`), en plus de l'insertion de la tâche River qu'elle avait déjà. Les autres
+  écritures tiennent dans les droits existants : le worker écrit les runs et lit les tâches River, et le
+  planificateur écrit le statut des runs en attente.
+
+Chacun de ces ADR reçoit un renvoi vers celui-ci après le merge.
 
 ### Raisons qui ont tranché
 
-- **Une réaction réussie n'est jamais refaite** par un nouvel essai ni par un rejeu : les seuls doublons possibles
+- **Une réaction réussie n'est jamais refaite** par un nouvel essai ni par un rejeu, grâce à la reprise au premier
+  nœud non réussi et aux deux protections (prise conditionnelle du run, verrou du rejeu) : les seuls doublons possibles
   viennent d'un appel dont on ne connaît pas l'issue (délai dépassé, worker tué).
 - **Aucun mécanisme nouveau** : les essais et les délais sont ceux de River, le run en attente et la dead letter ceux
   de l'ADR 0010.
-- **Corriger puis rejouer** : la reprise au nœud en échec avec la définition actuelle rend possible le scénario
-  qu'ENG-RETRY démontre, et une correction ordinaire de paramètre.
+- **Corriger puis rejouer** : la reprise au premier nœud non réussi avec la définition actuelle rend possible le
+  scénario qu'ENG-RETRY démontre, et une correction ordinaire de paramètre.
 
 ## Preuve
 
@@ -221,8 +257,11 @@ essais par run et 1 s doublée à chaque essai. Sur 11 scénarios, les principau
   `running`**. C'est ce trou qui justifie la tâche de rattrapage. Le PoC le rattrape à la main (`cli sweep`) : il en
   prouve la règle, pas le déclenchement périodique.
 
-Non couvert : la condition, le refus du rejeu pendant une pause (écrit, pas joué), la tâche périodique de rattrapage,
-la fenêtre de rétention des runs en attente, les rôles PostgreSQL de l'ADR 0005, et les codes réels de chaque service.
+Non couvert : la condition, le refus du rejeu pendant une pause (écrit, pas joué), les deux protections contre une
+exécution en double (dans le code, mais aucun scénario ne joue deux rejeux simultanés ni une tâche reprise sur un run
+déjà terminé), le `401` d'un jeton qu'on ne peut pas renouveler, un nœud ajouté avant le nœud en échec, la tâche
+périodique de rattrapage, la fenêtre de rétention des runs en attente, les rôles PostgreSQL de l'ADR 0005, et les
+codes réels de chaque service.
 
 ## Conséquences
 
@@ -248,14 +287,17 @@ la fenêtre de rétention des runs en attente, les rôles PostgreSQL de l'ADR 00
     prématurée. À décrire dans `HOWTOCONTRIBUTE.md` (#109).
   - **une écriture en base par nœud réussi et par essai en échec**, et **un écrivain de plus pour les runs** : l'API,
     pour le rejeu.
-  - **ENG-RETRY s'appuie sur la file d'ENG-ASYNC**, alors que le sujet demande qu'ENG-RETRY n'exige jamais ENG-ASYNC.
-    River ne repose que sur PostgreSQL, sans broker, et ENG-ASYNC est un Must : les deux features sont livrées
-    ensemble. Si ENG-ASYNC était abandonné, les nouveaux essais seraient à réécrire.
+  - **les nouveaux essais dépendent de River**. River est la file du produit de base : le découpage de l'ADR 0005
+    sépare le planificateur du worker, et l'ADR 0010 fait passer le travail de l'un à l'autre par elle. ENG-ASYNC et
+    ENG-RETRY s'appuient tous deux sur cette file, sans broker, et ENG-RETRY n'exige donc pas ENG-ASYNC. Le coût :
+    les essais suivent ce que River sait faire (budget par tâche, donc par run), et changer de file obligerait à les
+    réécrire.
 - **Neutres :**
   - nombre d'essais, délais, respect d'un délai imposé par le service (`Retry-After`) et période du rattrapage :
     #135, en configuration ;
   - protection contre les doublons : #136 ; inspection et rejeu dans les clients : #137 ;
-  - statuts du run et de l'étape (`held` et `ignored` compris) et codes `worker_lost` et `node_removed` : contrat v0
-    (#32) ; format de l'erreur des connecteurs : `server/contracts/connectors.yaml` ;
+  - statuts du run et de l'étape (`held` et `ignored` compris), et liste fermée des codes d'erreur, `worker_lost` et
+    `node_removed` compris : contrat v0 (#32) ; format de l'erreur des connecteurs :
+    `server/contracts/connectors.yaml` ;
   - description de la sémantique d'échec dans `docs/architecture/` : #60 ; durée de conservation des runs, dead
     letter comprise : ADR SEC-GDPR.
