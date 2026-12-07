@@ -203,3 +203,29 @@ func TestWrapLetsErrAbortHandlerThrough(t *testing.T) {
 	serve(t, handler, http.MethodGet, "/abort")
 	t.Fatal("the panic did not reach the server")
 }
+
+func TestWrapAbortsWhenThePanicFollowsTheResponseStart(t *testing.T) {
+	var out bytes.Buffer
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /partial", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("partial body"))
+		panic("boom after write")
+	})
+	handler := httpserver.Wrap(mux, logging.New(&out, slog.LevelDebug))
+	recorder := httptest.NewRecorder()
+
+	defer func() {
+		if recovered := recover(); recovered != http.ErrAbortHandler {
+			t.Fatalf("recovered %v, want http.ErrAbortHandler", recovered)
+		}
+		if strings.Contains(recorder.Body.String(), http.StatusText(http.StatusInternalServerError)) {
+			t.Fatalf("a 500 message was appended to a started response: %q", recorder.Body.String())
+		}
+		panicLine := lineWithMessage(t, &out, "panic while serving a request")
+		if panicLine["panic"] != "boom after write" || panicLine["route"] != "GET /partial" {
+			t.Fatalf("unexpected panic line: %v", panicLine)
+		}
+	}()
+	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/partial", nil))
+	t.Fatal("the connection was not aborted")
+}

@@ -53,8 +53,13 @@ func routeOf(r *http.Request) string {
 	return r.Pattern
 }
 
-// recoverPanics turns a panic in a handler into a 500 response and an error
-// log, instead of a closed connection and a stack trace outside the JSON logs.
+// recoverPanics turns a panic in a handler into an error log and, when the
+// response has not started yet, a 500 response. Without it, the client gets a
+// closed connection and the stack trace goes outside the JSON logs.
+//
+// When the handler already wrote the status or part of the body, a 500 can no
+// longer be sent: the connection is aborted instead, so the client sees an
+// incomplete response rather than a complete 200.
 func recoverPanics(logger *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -73,10 +78,21 @@ func recoverPanics(logger *slog.Logger, next http.Handler) http.Handler {
 				slog.String("panic", fmt.Sprint(recovered)),
 				slog.String("stack", string(debug.Stack())),
 			)
+			if responseStarted(w) {
+				panic(http.ErrAbortHandler)
+			}
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// responseStarted reports whether the handler already wrote the status or
+// part of the body. Wrap puts logRequests, hence a *statusRecorder, in front
+// of recoverPanics; any other writer is taken as untouched.
+func responseStarted(w http.ResponseWriter) bool {
+	recorder, ok := w.(*statusRecorder)
+	return ok && recorder.wroteHeader
 }
 
 // statusRecorder remembers the status code written by the handler.
