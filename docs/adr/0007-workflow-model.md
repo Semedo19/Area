@@ -27,8 +27,8 @@
 - Workflows visés (`planning/services-actions-reactions.md`, §3) :
   - le MVP : issue GitHub, condition sur les labels, puis Discord et commentaire ;
   - la démo finale : mail, issue, Discord, événement, réponse, soit quatre réactions.
-- Hors de cet ADR : valeur manquante à l'exécution (#21), schéma de `about.json` (#24), échec d'un nœud (#25),
-  détection des Actions (#22).
+- Hors de cet ADR : valeur manquante à l'exécution (ADR 0009), schéma de `about.json` (ADR 0012), échec d'un nœud
+  (ADR 0013), détection des Actions (ADR 0010).
 
 ## Options envisagées
 
@@ -133,8 +133,8 @@ Aucun nombre maximal de réactions n'apparaît dans le modèle.
   (`""`, `[]`) ou `null` sont retirés, et le serveur n'ajoute aucune valeur par défaut. Un paramètre facultatif vide
   vaut donc absent. Deux workflows qui surveillent la même chose retrouvent ainsi la même surveillance par simple
   égalité (ADR 0010).
-- La conversion d'une valeur non textuelle en texte et le cas d'une valeur manquante relèvent de l'ADR #21. Le format
-  de ces déclarations dans `about.json` relève de l'ADR #24.
+- La conversion d'une valeur non textuelle en texte et le cas d'une valeur manquante relèvent de l'ADR 0009. Le format
+  de ces déclarations dans `about.json` relève de l'ADR 0012.
 
 ### Condition
 
@@ -179,9 +179,13 @@ chemin de l'endroit fautif :
   catalogue du moment. Un refus utilise le même format d'erreur (`service_not_linked`, chemin du nœud). Un type
   déprécié y reste accepté : un workflow désactivé pour être modifié doit pouvoir être réactivé (ADR 0012).
 - Désactiver arrête les nouveaux runs. Les runs en cours vont jusqu'au bout.
-- Modifier un workflow est refusé (`409`) tant qu'il est actif ou qu'un de ses runs n'est pas terminé. Sans la seconde
-  condition, un run lancé juste avant la désactivation, ou en attente d'un nouvel essai, relirait entre deux nœuds une
-  définition modifiée.
+- Modifier un workflow est refusé (`409`) tant qu'il est actif ou qu'un de ses runs est en cours : `queued`, `running`
+  ou `retrying` (ADR 0013). Sans la seconde condition, un run lancé juste avant la désactivation, ou en attente d'un
+  nouvel essai, relirait entre deux nœuds une définition modifiée.
+- Un run en attente d'une reconnexion (`held`) ne bloque pas la modification : sinon, un jeton jamais reconnecté
+  bloquerait le workflow pendant toute la fenêtre de rétention. Sa reprise suit les règles du rejeu (ADR 0013) : il
+  est ignoré si le workflow est désactivé à la reconnexion, et part en dead letter si le nœud en échec a été supprimé
+  ou n'est plus dans la branche que le run avait prise.
 - Une seule exception : le réglage qui décide du sort des éléments arrivés pendant une pause (ADR 0010) se modifie à
   tout moment, par un endpoint dédié, même si le workflow est actif ou en pause, ou si un run est en cours. Le worker
   ne lit jamais ce réglage : seul le planificateur le lit, et le changer ne modifie pas la définition qu'un run relit.
@@ -231,7 +235,8 @@ Options écartées, pour ce projet :
     refus.
   - **historique sans version** : un run passé se relit avec la définition actuelle. Chaque étape de run enregistre
     donc elle-même le type du nœud et son résultat. Rejouer un run en dead letter (ENG-RETRY) après une modification
-    utilise la nouvelle définition : l'ADR #25 doit le traiter.
+    utilise la nouvelle définition, à partir du premier nœud non réussi : un run peut ainsi mêler deux versions du
+    workflow, et son historique doit le montrer (ADR 0013).
   - **trois règles hors de la base** : condition en dernier, pas de branche sans condition, positions continues. Elles
     reposent sur le code du serveur et ses tests.
   - **deux représentations** : un arbre dans l'API, des lignes en base. La conversion s'écrit et se teste dans les deux
@@ -241,8 +246,8 @@ Options écartées, pour ce projet :
     peut pas valider et refuse l'enregistrement (`503`).
   - **un type par clé à déclarer** pour chaque nouvelle Action ou REAction, à décrire dans `HOWTOCONTRIBUTE.md` (#109).
 - **Neutres :**
-  - conversion en texte et valeur manquante : ADR #21 ;
-  - format des déclarations et version de `about.json` : ADR #24 ;
-  - état d'un run après l'échec d'un nœud : ADR #25 ;
+  - conversion en texte et valeur manquante : ADR 0009 ;
+  - format des déclarations et version de `about.json` : ADR 0012 ;
+  - état d'un run après l'échec d'un nœud, nouvel essai et rejeu : ADR 0013 ;
   - réponses `422` et `409` à ajouter au contrat OpenAPI, dans une PR dédiée (ADR 0006) ;
   - la migration reprend le schéma du PoC ; les types d'identifiants et les colonnes hors du modèle restent à fixer.

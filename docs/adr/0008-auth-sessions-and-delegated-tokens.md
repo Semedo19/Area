@@ -144,13 +144,16 @@ GitHub n'en fait pas partie : son OAuth ne délivre pas de jeton d'identité OID
      son tour.
 - Après une réponse `401` du service : un renouvellement, seulement si le jeton en base est encore celui qui a été
   refusé, puis un seul nouvel essai.
-- Un jeton sans expiration (GitHub OAuth App) suit le même chemin, sans jamais être renouvelé.
-- Refus définitif (`invalid_grant`) : la Subscription passe « à reconnecter », ce qui se voit sur le web et le mobile.
+- Un jeton sans expiration (GitHub OAuth App) n'est jamais renouvelé : une fois révoqué, il ne renvoie que des `401`,
+  jamais `invalid_grant`.
+- Refus définitif : `invalid_grant`, `401` qui revient après le renouvellement, ou `401` sur un jeton qu'on ne peut
+  pas renouveler (ADR 0013). La Subscription passe « à reconnecter », ce qui se voit sur le web et le mobile.
   Ses workflows sont en pause, sans changer leur état : aucun nouveau run n'est exécuté. Si c'est la Subscription du
   trigger, sa surveillance n'est plus interrogée ; si c'est celle d'une réaction, le planificateur crée les runs
-  « en attente », sans les exécuter (ADR 0010). Un run en cours échoue sur ce nœud, selon la sémantique d'échec de
-  #25. Après la reconnexion, la Subscription redevient active et les workflows reprennent. Les éléments arrivés
-  pendant la pause sont traités ou ignorés, au choix de l'utilisateur pour chaque workflow (ADR 0010).
+  « en attente », sans les exécuter (ADR 0010). Un run en cours passe lui aussi « en attente » sur ce nœud, sans
+  nouvel essai, et suit à la reconnexion le sort des autres runs en attente (ADR 0013). Après la reconnexion, la
+  Subscription redevient active et les workflows reprennent. Les éléments arrivés pendant la pause sont traités ou
+  ignorés, au choix de l'utilisateur pour chaque workflow (ADR 0010).
 - Désabonnement ou suppression du compte : les connecteurs révoquent l'accès auprès du fournisseur quand il le permet
   (Google, GitHub), puis détruisent les jetons. Spotify ne documente pas de révocation par API : les jetons sont
   seulement détruits, et l'utilisateur peut retirer l'accès depuis la page « Apps » de son compte Spotify (SEC-GDPR,
