@@ -290,6 +290,242 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalError"
+  /workflows:
+    get:
+      operationId: listWorkflows
+      tags: [workflows]
+      summary: Lister ses workflows
+      responses:
+        "200":
+          description: Les workflows de l'utilisateur, du plus récent au plus ancien.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createWorkflow
+      tags: [workflows]
+      summary: Créer un workflow
+      description: |
+        Valide puis enregistre un workflow, désactivé, avec `pause_policy` à `process`
+        (ADR 0010). Les règles de structure, de catalogue,
+        de références et de condition sont vérifiées, et toutes les erreurs renvoyées
+        (ADR 0007).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowInput"
+      responses:
+        "201":
+          description: Workflow créé.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /workflows/{workflow_id}:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowId"
+    get:
+      operationId: getWorkflow
+      tags: [workflows]
+      summary: Lire un workflow
+      responses:
+        "200":
+          description: Le workflow.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateWorkflow
+      tags: [workflows]
+      summary: Modifier un workflow
+      description: |
+        Remplace toute la définition. Refusé tant que le workflow est actif
+        (`workflow_active`) ou qu'un de ses runs est `queued`, `running` ou `retrying`
+        (`workflow_has_running_runs`). Un run `held` ne bloque pas (ADR 0007, ADR 0013).
+        Un nouveau nœud est numéroté à partir de `next_node_seq`, jamais en dessous.
+
+        `version` doit être celle du workflow lu par le client : si un autre onglet ou un autre
+        client l'a modifié depuis, la requête est refusée (`409`, `workflow_modified`). Le
+        client relit alors le workflow. Sans ce contrôle, deux éditions s'écraseraient, et deux
+        nœuds différents pourraient recevoir le même `node_N`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowUpdate"
+      responses:
+        "200":
+          description: Workflow modifié.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteWorkflow
+      tags: [workflows]
+      summary: Supprimer un workflow
+      description: |
+        Supprime le workflow et son historique de runs. Refusé dans les mêmes cas qu'une
+        modification (`workflow_active`, `workflow_has_running_runs`).
+      responses:
+        "204":
+          description: Workflow supprimé.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /workflows/{workflow_id}/activate:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowId"
+    post:
+      operationId: activateWorkflow
+      tags: [workflows]
+      summary: Activer un workflow
+      description: |
+        Vérifie que chaque service utilisé est relié (`service_not_linked`), puis revalide le
+        workflow contre le catalogue du moment. Un type déprécié reste accepté (ADR 0012).
+        Seuls les éléments postérieurs à l'activation déclenchent le workflow (ADR 0010).
+        Une Subscription `needs_reconnect` compte comme reliée : le workflow est activé, et
+        reste en pause (`paused`) jusqu'à la reconnexion (ADR 0008).
+        Sans effet sur un workflow déjà actif.
+      responses:
+        "200":
+          description: Workflow actif.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /workflows/{workflow_id}/deactivate:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowId"
+    post:
+      operationId: deactivateWorkflow
+      tags: [workflows]
+      summary: Désactiver un workflow
+      description: |
+        Arrête les nouveaux runs. Les runs en cours vont jusqu'au bout. Sans effet sur un
+        workflow déjà désactivé.
+      responses:
+        "200":
+          description: Workflow désactivé.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /workflows/{workflow_id}/pause-policy:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowId"
+    put:
+      operationId: setWorkflowPausePolicy
+      tags: [workflows]
+      summary: Régler le sort des éléments arrivés pendant une pause
+      description: |
+        Se modifie à tout moment, même si le workflow est actif, en pause, ou a un run en
+        cours (ADR 0007, ADR 0010).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PausePolicyInput"
+      responses:
+        "200":
+          description: Réglage enregistré.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     cookie:
@@ -301,6 +537,14 @@ components:
       type: http
       scheme: bearer
       description: Session du client mobile, obtenue par `POST /auth/token`.
+  parameters:
+    WorkflowId:
+      name: workflow_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   responses:
     BadRequest:
       description: |
@@ -320,6 +564,12 @@ components:
             $ref: "#/components/schemas/ApiError"
     Forbidden:
       description: En-tête `Origin` absent ou hors de la liste autorisée, pour une session par cookie (`origin_not_allowed`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    NotFound:
+      description: Ressource introuvable, ou qui appartient à un autre utilisateur (`not_found`).
       content:
         application/json:
           schema:
@@ -344,6 +594,15 @@ components:
             $ref: "#/components/schemas/ApiError"
     InternalError:
       description: Erreur inattendue du serveur (`internal_error`). Le message ne contient aucun détail interne.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    ConnectorsUnavailable:
+      description: |
+        Le service des connecteurs est injoignable (`connectors_unavailable`) : le catalogue
+        ne peut pas être lu (ADR 0007), ou un accès ne peut pas être relié ou retiré
+        (ADR 0005). Réessayer plus tard.
       content:
         application/json:
           schema:
@@ -562,3 +821,212 @@ components:
         created_at:
           type: string
           format: date-time
+    PausePolicy:
+      type: string
+      description: |
+        Sort des éléments arrivés pendant une pause du workflow (ADR 0010) :
+        `process`, ils sont traités à la reprise ; `ignore`, ils sont ignorés.
+      enum: [process, ignore]
+    PausePolicyInput:
+      type: object
+      additionalProperties: false
+      required: [pause_policy]
+      properties:
+        pause_policy:
+          $ref: "#/components/schemas/PausePolicy"
+    WorkflowInput:
+      type: object
+      additionalProperties: false
+      description: |
+        Définition d'un workflow, sous forme d'arbre (ADR 0007) : le trigger, la chaîne
+        principale de réactions, puis au plus une condition, dernier nœud de la chaîne,
+        suivie de ses deux branches. Une branche peut être vide, pas les deux. Le workflow
+        compte au moins une réaction. Aucun nombre maximal de réactions.
+      required: [name, trigger, reactions]
+      properties:
+        name:
+          type: string
+          description: 1 à 100 caractères (`name_empty`, `name_too_long`).
+        trigger:
+          $ref: "#/components/schemas/TriggerNode"
+        reactions:
+          type: array
+          description: Chaîne principale, dans l'ordre d'exécution.
+          items:
+            $ref: "#/components/schemas/ReactionNode"
+        condition:
+          $ref: "#/components/schemas/ConditionNode"
+    WorkflowUpdate:
+      type: object
+      additionalProperties: false
+      description: |
+        Nouvelle définition d'un workflow, avec la `version` lue. Même forme que
+        `WorkflowInput`. Définition d'un workflow, sous forme d'arbre (ADR 0007) : le trigger, la chaîne
+        principale de réactions, puis au plus une condition, dernier nœud de la chaîne,
+        suivie de ses deux branches. Une branche peut être vide, pas les deux. Le workflow
+        compte au moins une réaction. Aucun nombre maximal de réactions.
+      required: [version, name, trigger, reactions]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+          description: Version du workflow lu par le client, renvoyée telle quelle.
+        name:
+          type: string
+          description: 1 à 100 caractères (`name_empty`, `name_too_long`).
+        trigger:
+          $ref: "#/components/schemas/TriggerNode"
+        reactions:
+          type: array
+          description: Chaîne principale, dans l'ordre d'exécution.
+          items:
+            $ref: "#/components/schemas/ReactionNode"
+        condition:
+          $ref: "#/components/schemas/ConditionNode"
+    Workflow:
+      type: object
+      additionalProperties: false
+      description: |
+        Un workflow enregistré. `pause_policy` vaut `process` à la création (ADR 0010), et se
+        change par `PUT /workflows/{workflow_id}/pause-policy`. `version` augmente de 1 à
+        chaque modification de la définition (`PUT /workflows/{workflow_id}`).
+      required:
+        - id
+        - version
+        - name
+        - active
+        - paused
+        - pause_policy
+        - next_node_seq
+        - trigger
+        - reactions
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        name:
+          type: string
+        active:
+          type: boolean
+        paused:
+          type: boolean
+          description: |
+            Vrai si une Subscription utilisée par le workflow est à reconnecter. Un workflow
+            en pause reste actif, mais n'exécute aucun run (ADR 0008).
+        pause_policy:
+          $ref: "#/components/schemas/PausePolicy"
+        next_node_seq:
+          type: integer
+          minimum: 1
+          description: Numéro à donner au prochain nœud créé (`node_<next_node_seq>`). Ne redescend jamais.
+        trigger:
+          $ref: "#/components/schemas/TriggerNode"
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReactionNode"
+        condition:
+          $ref: "#/components/schemas/ConditionNode"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    NodeId:
+      type: string
+      description: |
+        Identifiant stable d'un nœud autre que le trigger, jamais renuméroté ni réutilisé :
+        `node_` suivi d'un entier à partir de 1. Pas de `pattern` ici, parce qu'il répondrait
+        `400` au lieu de la liste des erreurs du workflow : un identifiant mal formé est
+        refusé en `422` (`invalid_node_id`).
+      example: node_2
+    NodeType:
+      type: string
+      description: |
+        Identifiant d'une Action ou d'une REAction du catalogue (`GET /about.json`), de la
+        forme `service.nom`. Pas de `pattern` ici : un type mal formé n'est pas au catalogue,
+        et répond `422` (`unknown_node_type`) avec le reste des erreurs du workflow.
+      example: github.issue_opened
+    NodeParams:
+      type: object
+      x-open: true
+      description: |
+        Paramètres du nœud, déclarés par son type dans le catalogue : chaque valeur est un
+        texte, un nombre, un booléen ou une liste de textes. Un texte peut contenir des key
+        paths (`{{ trigger.title }}`) ; un paramètre d'un autre type accepte une valeur de ce
+        type, ou un key path seul du même type. Les paramètres facultatifs vides sont retirés
+        à l'enregistrement (ADR 0007).
+      additionalProperties: true
+      example:
+        repo: equipe/area
+    TriggerNode:
+      type: object
+      additionalProperties: false
+      description: Le trigger, identifié par `trigger` dans les key paths.
+      required: [type, params]
+      properties:
+        type:
+          $ref: "#/components/schemas/NodeType"
+        params:
+          $ref: "#/components/schemas/NodeParams"
+    ReactionNode:
+      type: object
+      additionalProperties: false
+      required: [id, type, params]
+      properties:
+        id:
+          $ref: "#/components/schemas/NodeId"
+        type:
+          $ref: "#/components/schemas/NodeType"
+        params:
+          $ref: "#/components/schemas/NodeParams"
+    ConditionNode:
+      type: object
+      additionalProperties: false
+      description: |
+        La condition, dernier nœud de la chaîne principale, et ses deux branches. Elle ne
+        publie rien (ADR 0007).
+      required: [id, params, then_reactions, else_reactions]
+      properties:
+        id:
+          $ref: "#/components/schemas/NodeId"
+        params:
+          $ref: "#/components/schemas/ConditionParams"
+        then_reactions:
+          type: array
+          description: Branche suivie si la comparaison est vraie.
+          items:
+            $ref: "#/components/schemas/ReactionNode"
+        else_reactions:
+          type: array
+          description: Branche suivie sinon.
+          items:
+            $ref: "#/components/schemas/ReactionNode"
+    ConditionParams:
+      type: object
+      additionalProperties: false
+      description: |
+        Une comparaison, sous la forme de l'ADR 0007 : `left`, un key path seul ; `operator`,
+        un opérateur permis pour le type de `left` (`condition_operators` de
+        `GET /about.json`) ; `right`, absent pour les opérateurs qui n'en prennent pas.
+      required: [left, operator]
+      properties:
+        left:
+          type: string
+          description: Key path seul.
+          example: "{{ trigger.labels }}"
+        operator:
+          type: string
+          example: contains
+        right:
+          type: string
+          description: |
+            Valeur littérale, écrite dans le format texte de son type (ADR 0009) : nombre en
+            notation décimale avec un point, date en RFC 3339. Pour `string_list`, un élément.
+          example: bug
