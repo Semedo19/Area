@@ -757,6 +757,105 @@ paths:
           $ref: "#/components/responses/ConnectorsUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
+  /runs:
+    get:
+      operationId: listRuns
+      tags: [runs]
+      summary: Lister les runs
+      description: |
+        Les runs de l'utilisateur, du plus récent au plus ancien, page par page. Pour la page
+        suivante, renvoyer `next_cursor` dans `cursor` ; il est absent sur la dernière page.
+      parameters:
+        - name: workflow_id
+          in: query
+          description: Seulement les runs de ce workflow.
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          description: Seulement les runs dans ce statut.
+          schema:
+            $ref: "#/components/schemas/RunStatus"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: Valeur opaque, reprise telle quelle de `next_cursor`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Une page de runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /runs/{run_id}:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    get:
+      operationId: getRun
+      tags: [runs]
+      summary: Lire un run et ses étapes
+      responses:
+        "200":
+          description: Le run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Run"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /runs/{run_id}/replay:
+    parameters:
+      - $ref: "#/components/parameters/RunId"
+    post:
+      operationId: replayRun
+      tags: [runs]
+      summary: Rejouer un run en échec
+      description: |
+        Remet en file un run `failed` (la dead letter), avec la définition actuelle du
+        workflow, à partir du premier nœud non réussi (ADR 0013). Refusé si le run n'est pas
+        `failed` (`run_not_failed`), si le workflow est désactivé (`workflow_inactive`) ou en
+        pause (`workflow_paused`), ou si le nœud en échec a été supprimé ou n'est plus dans
+        la branche prise (`node_removed`).
+      responses:
+        "200":
+          description: Run remis en file, `queued`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     cookie:
@@ -771,6 +870,13 @@ components:
   parameters:
     WorkflowId:
       name: workflow_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RunId:
+      name: run_id
       in: path
       required: true
       schema:
@@ -1462,3 +1568,197 @@ components:
           type: string
           format: uri
           description: Page de consentement du fournisseur, à ouvrir dans le navigateur.
+    RunStatus:
+      type: string
+      description: |
+        Statut d'un run (ADR 0013). `queued`, `running` et `retrying` sont « en cours » et
+        bloquent la modification du workflow ; `held` ne la bloque pas.
+
+        | Statut | Sens |
+        | ------ | ---- |
+        | `queued` | en file, pas encore pris par le worker |
+        | `running` | le worker exécute les nœuds |
+        | `retrying` | erreur temporaire, nouvel essai prévu |
+        | `succeeded` | tous les nœuds du chemin pris ont réussi |
+        | `failed` | arrêté : dead letter, peut se rejouer |
+        | `held` | en attente de la reconnexion d'un service |
+        | `ignored` | écarté à la reconnexion, ou trop ancien |
+      enum: [queued, running, retrying, succeeded, failed, held, ignored]
+    StepStatus:
+      type: string
+      description: |
+        `succeeded` : résultat enregistré ; `failed` : dernier essai en échec ; `skipped` : pas
+        exécutée, parce qu'un nœud précédent a échoué (ADR 0013).
+      enum: [succeeded, failed, skipped]
+    StepErrorCode:
+      type: string
+      description: |
+        Liste fermée des codes d'échec d'un nœud (ADR 0013), reprise par le contrat interne
+        des connecteurs : un connecteur choisit un code, il n'en crée pas. Les clients
+        traduisent le code et affichent le message en détail.
+
+        | Code | Cause | Classement par défaut |
+        | ---- | ----- | --------------------- |
+        | `service_unavailable` | le service répond `5xx` | temporaire |
+        | `rate_limited` | trop de requêtes (`429`, ou la limite propre au service) | temporaire |
+        | `network_error` | connexion refusée ou coupée | temporaire |
+        | `timeout` | délai dépassé | temporaire |
+        | `connectors_unavailable` | service des connecteurs injoignable, vu par le worker | temporaire |
+        | `missing_value` | key path manquant dans un paramètre qui n'est pas du texte (ADR 0009) | définitif |
+        | `invalid_response` | réponse du service non conforme à la déclaration du nœud (ADR 0009) | définitif |
+        | `bad_request` | le service refuse la requête (`400`, `422`) | définitif |
+        | `forbidden` | le service refuse l'accès (`403`) | définitif |
+        | `not_found` | la ressource visée n'existe pas (`404`) | définitif |
+        | `token_rejected` | jeton refusé pour de bon : run `held`, service à reconnecter (ADR 0008) | à part |
+        | `node_removed` | nœud en échec supprimé ou hors de la branche, à la reprise | définitif |
+        | `worker_lost` | run perdu par le worker, rattrapé par la tâche périodique | définitif |
+        | `invalid_params` | paramètres refusés juste avant l'appel, après la substitution (déclaration ou validation propre au nœud) | définitif |
+        | `unknown_node_type` | type de nœud absent du catalogue des connecteurs à l'exécution | définitif |
+      enum:
+        - service_unavailable
+        - rate_limited
+        - network_error
+        - timeout
+        - connectors_unavailable
+        - missing_value
+        - invalid_response
+        - bad_request
+        - forbidden
+        - not_found
+        - token_rejected
+        - node_removed
+        - worker_lost
+        - invalid_params
+        - unknown_node_type
+    StepError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/StepErrorCode"
+        message:
+          type: string
+          description: Détail lisible, sans jeton ni secret. Non traduit.
+    PublishedValues:
+      type: object
+      x-open: true
+      description: |
+        Clés publiées par un nœud, telles que déclarées dans le catalogue : texte, nombre,
+        booléen, date (texte RFC 3339) ou liste de textes. Une clé facultative manquante est
+        absente.
+      additionalProperties: true
+    RunSummary:
+      type: object
+      additionalProperties: false
+      required: [id, workflow_id, workflow_name, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow_id:
+          type: string
+          format: uuid
+        workflow_name:
+          type: string
+        status:
+          $ref: "#/components/schemas/RunStatus"
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          description: Absent tant que le run n'est pas `succeeded`, `failed` ou `ignored`.
+    RunPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunSummary"
+        next_cursor:
+          type: string
+          description: Absent sur la dernière page.
+    Run:
+      type: object
+      additionalProperties: false
+      description: |
+        Un run et ses étapes, dans l'ordre d'exécution. Il se relit avec la définition actuelle
+        du workflow : chaque étape garde donc le type de son nœud (ADR 0007). La branche non
+        prise n'a pas d'étape ; elle se déduit de l'étape de la condition.
+      required: [id, workflow_id, workflow_name, status, created_at, trigger_type, trigger_outputs, steps]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow_id:
+          type: string
+          format: uuid
+        workflow_name:
+          type: string
+        status:
+          $ref: "#/components/schemas/RunStatus"
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        trigger_type:
+          $ref: "#/components/schemas/NodeType"
+        trigger_outputs:
+          $ref: "#/components/schemas/PublishedValues"
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunStep"
+    RunStep:
+      type: object
+      additionalProperties: false
+      description: |
+        Une étape de run. `node_type` est présent pour une réaction, absent pour la condition ;
+        `branch` et `left_missing` ne concernent que la condition.
+      required: [node_id, kind, status, attempts]
+      properties:
+        node_id:
+          $ref: "#/components/schemas/NodeId"
+        kind:
+          type: string
+          enum: [reaction, condition]
+        node_type:
+          $ref: "#/components/schemas/NodeType"
+        status:
+          $ref: "#/components/schemas/StepStatus"
+        attempts:
+          type: integer
+          minimum: 0
+          description: Nombre d'essais. 0 pour une étape `skipped`.
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        outputs:
+          $ref: "#/components/schemas/PublishedValues"
+        missing_values:
+          type: array
+          description: |
+            Key paths manquants, remplacés par un texte vide dans un paramètre texte
+            (ADR 0009), écrits sans accolades comme les `args` d'une erreur de validation.
+            Absent si aucun ne manquait.
+          items:
+            type: string
+          example: [trigger.body]
+        branch:
+          type: string
+          description: Condition seulement, branche prise.
+          enum: [then, else]
+        left_missing:
+          type: boolean
+          description: Condition seulement, vrai si la valeur de `left` manquait (ADR 0009).
+        error:
+          $ref: "#/components/schemas/StepError"
