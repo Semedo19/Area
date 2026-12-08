@@ -8,12 +8,11 @@ import (
 	"time"
 )
 
-// Execute runs a REAction with the JSON-decoded params, after key path
-// substitution: each value already has its declared JSON type, so a lone key
-// path in a number parameter has become that number. A non-text parameter
-// whose key path is missing never reaches Execute: the substitution fails
-// the node with missing_value (ADR 0009). Here a null optional parameter is
-// simply absent.
+// Execute runs a REAction with the JSON-decoded params, after Substitute:
+// each value already has its declared JSON type, so a lone key path in a
+// number parameter has become that number. A non-text parameter whose key
+// path is missing never reaches Execute: Substitute fails the node with
+// missing_value (ADR 0009). Here a null optional parameter is simply absent.
 //
 // Execute checks the params against the declaration and the node's own
 // rules, calls the node, then checks the published keys against the
