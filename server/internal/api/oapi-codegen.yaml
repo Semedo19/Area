@@ -1,0 +1,8 @@
+# oapi-codegen configuration of the public API (ADR 0006, ADR 0011), run by
+# go generate (generate.go). The output is never committed.
+package: publicapi
+output: ../generated/publicapi/publicapi.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true

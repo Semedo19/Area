@@ -1,0 +1,8 @@
+{
+  "name": "area-apidocs",
+  "private": true,
+  "description": "Swagger UI files embedded in the API service (ADR 0018). Never installed: gen_assets.go reads the lockfile.",
+  "dependencies": {
+    "swagger-ui-dist": "5.36.0"
+  }
+}

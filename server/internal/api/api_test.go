@@ -26,7 +26,7 @@ func TestNewRouterLogsEveryRequestAsJSON(t *testing.T) {
 	router.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/no-route-yet", nil))
 
 	if recorder.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404 while no route is registered", recorder.Code)
+		t.Fatalf("status = %d, want 404 for a path outside the API", recorder.Code)
 	}
 	var line map[string]any
 	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &line); err != nil {
