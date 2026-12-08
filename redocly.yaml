@@ -1,0 +1,51 @@
+# Lint des contrats (ADR 0011), la même commande qu'en CI :
+#   npx -y @redocly/cli@2.44.0 lint --lint-config=error
+# --lint-config=error fait échouer le lint sur une faute dans ce fichier (règle
+# mal nommée, where mal écrit), qui sinon désactive une règle en silence.
+# Le contrat interne server/contracts/connectors.yaml s'ajoutera à apis dans la
+# PR qui le crée.
+# recommended-strict : chaque règle du jeu recommended est une erreur, pas un
+# avertissement. Un endpoint sans réponse d'erreur fait donc échouer la CI ;
+# une exception se justifie dans .redocly.lint-ignore.yaml.
+extends:
+  - recommended-strict
+
+apis:
+  public:
+    root: contracts/openapi.yaml
+
+rules:
+  # ADR 0006 : un objet refuse les champs non déclarés. Chaque objet déclare
+  # donc additionalProperties, et le met à false.
+  rule/object-declares-additional-properties:
+    subject:
+      type: Schema
+    where:
+      - subject:
+          type: Schema
+          property: type
+        assertions:
+          const: object
+    assertions:
+      required:
+        - additionalProperties
+    message: Un objet déclare additionalProperties (false, ou x-open pour une donnée libre).
+    severity: error
+
+  # Seules les données réellement libres y échappent, marquées x-open: true :
+  # paramètres d'un nœud, textes par langue et condition_operators d'about.json
+  # (ADR 0012), arguments d'une erreur de validation, clés publiées d'un run.
+  rule/closed-objects:
+    subject:
+      type: Schema
+      property: additionalProperties
+    where:
+      - subject:
+          type: Schema
+          property: x-open
+        assertions:
+          defined: false
+    assertions:
+      const: false
+    message: additionalProperties vaut false, sauf sur un objet marqué x-open.
+    severity: error
