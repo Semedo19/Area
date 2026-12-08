@@ -3,13 +3,17 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "generate:api": "rm -rf src/generated/api && mkdir -p src/generated && docker run --rm -u \"$(id -u):$(id -g)\" -v \"$PWD/../contracts:/contracts:ro\" -v \"$PWD/src/generated:/out\" openapitools/openapi-generator-cli:v7.28.0 generate -i /contracts/openapi.yaml -g typescript-angular -o /out/api --additional-properties=ngVersion=22.3.0",
+    "prestart": "npm run generate:api",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "prebuild": "npm run generate:api",
+    "pretest": "npm run generate:api"
   },
   "private": true,
   "packageManager": "npm@10.9.8",

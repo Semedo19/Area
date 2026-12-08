@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { provideRouter, TitleStrategy } from '@angular/router';
 import { provideTransloco } from '@jsverse/transloco';
+import { provideApi } from '@api';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth.interceptor';
 import { LANGUAGES, LanguageService } from './core/language';
@@ -20,6 +21,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes),
     { provide: TitleStrategy, useClass: TranslatedTitleStrategy },
     provideHttpClient(withInterceptors([authInterceptor])),
+    provideApi('/api'),
     provideTransloco({
       config: {
         availableLangs: [...LANGUAGES],
