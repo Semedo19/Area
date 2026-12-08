@@ -1,8 +1,8 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { authInterceptor } from './auth.interceptor';
+import { authInterceptor, SKIP_LOGIN_REDIRECT } from './auth.interceptor';
 
 describe('authInterceptor', () => {
   let http: HttpClient;
@@ -46,5 +46,21 @@ describe('authInterceptor', () => {
     backend.expectOne('/workflows').flush(null, { status: 500, statusText: 'Server Error' });
     expect(router.navigate).not.toHaveBeenCalled();
     expect(failed).toBe(true);
+  });
+
+  it('does not redirect when the request asks to skip it', () => {
+    let failed = false;
+    const context = new HttpContext().set(SKIP_LOGIN_REDIRECT, true);
+    http.get('/api/me', { context }).subscribe({ error: () => (failed = true) });
+    backend.expectOne('/api/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(failed).toBe(true);
+  });
+
+  it('does not redirect when already on the login page', () => {
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/login?returnUrl=%2Fworkflows');
+    http.post('/api/auth/session', {}).subscribe({ error: () => undefined });
+    backend.expectOne('/api/auth/session').flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 });
