@@ -3,3 +3,6 @@ contracts/openapi.yaml:
   operation-4xx-response:
     # Public et sans paramètre (ADR 0012) : aucune erreur client possible.
     - '#/paths/~1about.json/get/responses'
+  operation-2xx-response:
+    # Retour du navigateur après le consentement OAuth2 : toujours une redirection (302).
+    - '#/paths/~1subscriptions~1{service}~1callback/get/responses'

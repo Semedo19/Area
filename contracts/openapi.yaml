@@ -552,6 +552,211 @@ paths:
           $ref: "#/components/responses/ConnectorsUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
+  /subscriptions:
+    get:
+      operationId: listSubscriptions
+      tags: [subscriptions]
+      summary: Lister les services reliés
+      description: |
+        Une Subscription par service relié (ADR 0008). Aucun jeton n'en sort : ils restent
+        chiffrés dans le service des connecteurs.
+      responses:
+        "200":
+          description: Les Subscriptions de l'utilisateur.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Subscription"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /subscriptions/{service}:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    delete:
+      operationId: deleteSubscription
+      tags: [subscriptions]
+      summary: Retirer l'accès à un service
+      description: |
+        Révoque l'accès auprès du fournisseur quand il le permet, puis détruit les jetons
+        (ADR 0008). Refusé tant qu'un workflow actif utilise ce service
+        (`subscription_in_use`).
+      responses:
+        "204":
+          description: Accès retiré.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /subscriptions/{service}/authorize:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    post:
+      operationId: authorizeSubscription
+      tags: [subscriptions]
+      summary: Relier un service, ou le reconnecter
+      description: |
+        Prépare le flux OAuth2 (`state`, PKCE quand le service l'accepte) et renvoie l'adresse
+        du consentement, que le client ouvre dans le navigateur. Le `state` est lié à
+        l'utilisateur de la session et au service, à usage unique et de courte durée. Le
+        fournisseur revient ensuite sur `GET /subscriptions/{service}/callback`, puis le client
+        termine par `POST /subscriptions/{service}/complete`. Sert aussi à reconnecter une
+        Subscription `needs_reconnect`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizeInput"
+      responses:
+        "200":
+          description: Adresse du consentement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizeRedirect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Service inconnu, ou qui ne se relie pas par OAuth2 (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /subscriptions/{service}/callback:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    get:
+      operationId: subscriptionCallback
+      tags: [subscriptions]
+      summary: Retour du fournisseur OAuth2
+      description: |
+        Adresse à déclarer chez chaque fournisseur : `<adresse publique>/api/subscriptions/{service}/callback`.
+
+        Appelé par le navigateur, au retour du consentement. Ce retour ne relie **rien** : il
+        n'a pas de session (le cookie `SameSite=Strict` n'est pas envoyé au retour d'un autre
+        site, et le mobile n'en a pas), et `state` seul ne prouve pas que le navigateur est
+        celui de l'utilisateur qui a lancé le flux. Il redirige vers le client choisi à
+        `authorize`, qui termine avec sa propre session par
+        `POST /subscriptions/{service}/complete`. Un lien de consentement envoyé à quelqu'un
+        d'autre ne relie donc jamais son compte tiers au compte de l'expéditeur (ADR 0016).
+
+        Le résultat passe dans le **fragment** de l'adresse, jamais dans la query : un
+        navigateur n'envoie le fragment ni au serveur qui sert le client, ni dans l'en-tête
+        `Referer`. Le client le lit, puis l'efface de l'adresse (`history.replaceState`). Un
+        client sans session au retour abandonne, et invite l'utilisateur à se connecter puis
+        à relier le service à nouveau.
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: code
+          in: query
+          description: Absent si l'utilisateur a refusé.
+          schema:
+            type: string
+        - name: error
+          in: query
+          description: |
+            Code d'erreur OAuth2 du fournisseur. L'API ne relaie au client que les codes
+            standard (`access_denied`, `invalid_request`, `unauthorized_client`,
+            `unsupported_response_type`, `invalid_scope`, `server_error`,
+            `temporarily_unavailable`) et remplace tout autre valeur par `server_error`. Le
+            client l'affiche comme une donnée, jamais comme du HTML.
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Retour vers le client, que l'accès ait été accordé ou non.
+          headers:
+            Location:
+              description: |
+                Adresse de retour du client, fixée par la configuration du serveur :
+                `<adresse du web>/subscriptions/callback` pour `web`,
+                `eu.area.mobile://subscriptions/callback` pour `mobile`. Elle est suivie du
+                fragment `#service=…&state=…&code=…`, ou de `#service=…&error=…` si l'accès est
+                refusé.
+              schema:
+                type: string
+        "400":
+          description: |
+            `state` inconnu ou expiré (`invalid_oauth_state`) : le client à qui revenir n'est
+            pas connu, la réponse ne redirige donc pas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /subscriptions/{service}/complete:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    post:
+      operationId: completeSubscription
+      tags: [subscriptions]
+      summary: Terminer la liaison d'un service
+      description: |
+        Appelé par le client, avec sa session, après la redirection du callback. Le serveur
+        vérifie que `state` a été ouvert par **cet** utilisateur pour ce service, et qu'il
+        n'a pas servi, puis transmet le code aux connecteurs, qui l'échangent et chiffrent les
+        jetons (ADR 0008). Aucun jeton n'est renvoyé.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteSubscriptionInput"
+      responses:
+        "200":
+          description: Service relié, ou reconnecté.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          description: |
+            `state` invalide pour cet utilisateur (`invalid_oauth_state`), code refusé par le
+            fournisseur (`oauth_exchange_failed`) ou requête mal formée (`invalid_request`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     cookie:
@@ -571,6 +776,14 @@ components:
       schema:
         type: string
         format: uuid
+    ServiceId:
+      name: service
+      in: path
+      required: true
+      description: Identifiant d'un service du catalogue (`github`).
+      schema:
+        type: string
+        pattern: ^[a-z][a-z0-9_]*$
   responses:
     BadRequest:
       description: |
@@ -1197,3 +1410,55 @@ components:
           $ref: "#/components/schemas/LocalizedText"
         description:
           $ref: "#/components/schemas/LocalizedText"
+    Subscription:
+      type: object
+      additionalProperties: false
+      description: |
+        Seules les colonnes que le rôle de l'API peut lire (ADR 0014) : jamais les jetons.
+      required: [service, state]
+      properties:
+        service:
+          type: string
+          description: Identifiant du service dans le catalogue.
+          example: github
+        state:
+          $ref: "#/components/schemas/SubscriptionState"
+    SubscriptionState:
+      type: string
+      description: |
+        `active` : jetons utilisables. `needs_reconnect` : le fournisseur a refusé le jeton
+        pour de bon ; les workflows qui utilisent ce service sont en pause jusqu'à la
+        reconnexion (ADR 0008).
+      enum: [active, needs_reconnect]
+    AuthorizeInput:
+      type: object
+      additionalProperties: false
+      required: [client]
+      properties:
+        client:
+          type: string
+          description: |
+            Client vers lequel revenir après le consentement. Le serveur associe à chacun une
+            adresse fixe de sa configuration : aucune adresse de retour n'est fournie par le
+            client.
+          enum: [web, mobile]
+    CompleteSubscriptionInput:
+      type: object
+      additionalProperties: false
+      required: [state, code]
+      properties:
+        state:
+          type: string
+          description: Repris tel quel du fragment de la redirection du callback.
+        code:
+          type: string
+          description: Code d'autorisation, repris tel quel du fragment de la redirection du callback.
+    AuthorizeRedirect:
+      type: object
+      additionalProperties: false
+      required: [authorization_url]
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+          description: Page de consentement du fournisseur, à ouvrir dans le navigateur.
