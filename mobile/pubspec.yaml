@@ -10,6 +10,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Client of the public API, generated from contracts/openapi.yaml by
+  # tool/generate.sh and never committed (ADR 0011): run it before pub get.
+  area_api:
+    path: generated/area_api
+  http: ^1.6.0
   flutter_localizations:
     sdk: flutter
   intl: any

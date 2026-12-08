@@ -52,11 +52,31 @@ RUN flutter --disable-analytics > /dev/null \
  && flutter config --no-cli-animations > /dev/null \
  && flutter precache --android > /dev/null
 
+# --- API client -------------------------------------------------------------
+# The Dart client of the public API, generated from the contract like
+# tool/generate.sh does (ADR 0011). The script reads its image from the FROM
+# line below: keep it on one line, ending with "AS api-client". compose.yaml
+# passes contracts/ as the additional build context "contracts".
+FROM openapitools/openapi-generator-cli:v7.28.0@sha256:249e571fca62e542534772bbc20a9f9f76bccedd3632c865a9c12a0450cbfb30 AS api-client
+COPY --from=contracts openapi.yaml /contracts/openapi.yaml
+# No network for the third-party generator; its warnings and errors stay in
+# the build log, and pipefail keeps its exit code.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN --network=none java -jar /opt/openapi-generator/modules/openapi-generator-cli/target/openapi-generator-cli.jar generate \
+      --input-spec /contracts/openapi.yaml \
+      --generator-name dart \
+      --output /area_api \
+      --additional-properties pubName=area_api \
+      --global-property apiTests=false,modelTests=false,apiDocs=false,modelDocs=false \
+      | { grep -E 'WARN|ERROR' || true; }
+
 # --- Build ------------------------------------------------------------------
 FROM toolchain AS build
 WORKDIR /src
 
-# Dependencies first, so that a code change does not download them again.
+# Dependencies first, so that a code change does not download them again. The
+# generated client is a path dependency (pubspec.yaml), so it comes first too.
+COPY --from=api-client /area_api generated/area_api
 COPY pubspec.yaml pubspec.lock ./
 RUN flutter pub get --enforce-lockfile
 

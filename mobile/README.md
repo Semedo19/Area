@@ -6,7 +6,8 @@ Client Android en Flutter (ADR 0004). Il liste, active et désactive les workflo
 ## Prérequis
 
 - Flutter **3.50.1** (version figée, voir `pubspec.yaml`) et un JDK 21 ;
-- SDK Android : plateforme 36 et NDK 28.2.13676358.
+- SDK Android : plateforme 36 et NDK 28.2.13676358 ;
+- Docker, pour générer le client de l'API ; le script tourne sous Linux, macOS ou WSL, et sous Git Bash (non testé).
 
 ## Commandes
 
@@ -14,6 +15,7 @@ Depuis `mobile/` :
 
 | Action | Commande |
 | ------ | -------- |
+| Générer le client de l'API depuis le contrat (avant le premier `pub get`, puis après chaque changement de `contracts/openapi.yaml`) | `tool/generate.sh` |
 | Dépendances (selon `pubspec.lock`) et traductions générées | `flutter pub get --enforce-lockfile` |
 | Lancer sur un appareil ou un émulateur (build debug) | `flutter run` |
 | Vérifier le format (comme la CI) | `dart format --output=none --set-exit-if-changed $(git ls-files '*.dart')` |
@@ -24,6 +26,32 @@ Depuis `mobile/` :
 
 Le format ne porte que sur les fichiers suivis par git : le code généré (traductions, client OpenAPI), jamais commité,
 est exclu du format et du lint (ADR 0011).
+
+## Client de l'API
+
+Le client HTTP de l'API est **généré** depuis `contracts/openapi.yaml` par `openapi-generator` 7.28.0 (ADR 0006), lancé
+par Docker : `tool/generate.sh` écrit le paquet `generated/area_api/`, dont l'application dépend par un chemin local.
+Il n'est jamais commité ni modifié à la main (ADR 0011). Sans lui, `flutter pub get` échoue : lancer d'abord
+`tool/generate.sh`. Le Dockerfile et la CI le génèrent eux-mêmes.
+
+Dans le code, `buildApiClient` (`lib/api/api_client.dart`) crée le client à partir de l'adresse enregistrée : toutes
+les routes sont servies sous `/api`, la session du mobile passe en `Authorization: Bearer` (ADR 0008), et la connexion
+attend au plus `connectTimeout`. Chaque appel passe par `callApi` (`lib/api/api_failure.dart`), qui renvoie le
+résultat ou lève une `ApiFailure`, la seule erreur qu'un écran attrape :
+
+```dart
+final about = await callApi(CatalogueApi(buildApiClient(settings.address!)).getAbout);
+```
+
+| `ApiFailure` | Cas |
+| ------------ | --- |
+| `ServerUnreachable` | pas de réponse, ou pas de réponse avant `responseTimeout` (le client généré présente une coupure réseau comme un `400`) |
+| `ServerError` | un `ApiError`, dont l'écran traduit le code |
+| `RequestRejected` | un `422`, avec toutes les règles enfreintes et leur chemin |
+| `UnexpectedAnswer` | une réponse hors contrat, ou que ce build ne sait pas lire : page qui n'est pas du JSON, valeur d'énumération inconnue |
+
+Les codes d'erreur restent du texte, et une valeur inconnue dans une réponse réussie devient `UnexpectedAnswer` : un
+serveur plus récent ne fait pas planter l'application, qui affiche un message générique.
 
 ## APK produit par le compose
 

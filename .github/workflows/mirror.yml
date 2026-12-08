@@ -49,7 +49,7 @@ jobs:
           AFTER: ${{ github.sha }}
         run: |
           changed=$(git diff --name-only "$BEFORE" "$AFTER")
-          if grep -qE '^(mobile/|\.github/workflows/mobile\.yml$)' <<<"$changed"; then
+          if grep -qE '^(mobile/|contracts/openapi\.yaml$|\.github/workflows/mobile\.yml$)' <<<"$changed"; then
             echo "Mobile paths changed: mirrored once the mobile CI succeeds"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
