@@ -1,0 +1,564 @@
+openapi: 3.0.3
+info:
+  title: AREA API
+  version: 0.1.0
+  description: |
+    Contrat public entre le serveur AREA et ses clients web et mobile (ADR 0006).
+    Il est écrit en premier : le serveur Go et les deux clients en sont générés.
+
+    ## Conventions
+
+    - Les identifiants sont des UUID (ADR 0014), sauf ceux du catalogue
+      (`github.issue_opened`) et des nœuds (`trigger`, `node_N`).
+    - Les dates sont en RFC 3339, en UTC.
+    - Un champ facultatif absent n'est pas envoyé : aucune réponse ne contient `null`.
+    - Les réponses ne contiennent que les champs déclarés : les objets sont fermés, sauf les
+      données libres marquées `x-open` (ADR 0006, ADR 0012).
+    - Toutes les routes sont servies sous `/api` (`servers`), par l'API elle-même, sans
+      réécriture : le serveur du client web transmet `/api/*` à l'API sur la même origine, ce
+      qui évite le CORS et garde le cookie `SameSite=Strict` utilisable. Le mobile appelle les
+      mêmes chemins, à partir de l'adresse du serveur réglée sur l'appareil.
+    - La version du contrat est `info.version`. Les routes n'ont pas de préfixe de version.
+    - Le serveur ne renvoie jamais un code d'erreur absent des listes fermées de ce contrat
+      (`ApiErrorCode`, `ValidationErrorCode`, `StepErrorCode`) : chaque code a sa traduction
+      dans les clients.
+
+    ## Session (ADR 0008)
+
+    Une même session opaque est portée de deux façons, acceptées par les mêmes endpoints :
+    - **web** : cookie `HttpOnly`, `Secure`, `SameSite=Strict`, posé par `POST /auth/session`.
+      Toute requête qui modifie des données doit aussi porter un en-tête `Origin` de la liste
+      autorisée par le serveur, sinon `403` (`origin_not_allowed`) ;
+    - **mobile** : en-tête `Authorization: Bearer <jeton>`, jeton obtenu par `POST /auth/token`.
+
+    Une session expire après 14 jours sans activité, et au plus 30 jours après la connexion.
+
+    Contrôle de l'`Origin` : il est exigé pour toute requête qui modifie des données (`POST`,
+    `PUT`, `DELETE`) et porte le cookie, ainsi que pour `POST /auth/session`. Les autres
+    requêtes ne le vérifient pas : le client mobile n'envoie pas d'`Origin`. Une requête qui
+    porte à la fois le cookie et l'en-tête `Authorization` est refusée (`400`,
+    `invalid_request`) : une requête n'agit jamais avec deux sessions.
+
+    ## Erreurs
+
+    - `400` (`invalid_request`) : la requête ne respecte pas ce contrat. JSON illisible, champ
+      obligatoire absent, champ inconnu, valeur d'un mauvais type, hors de son énumération,
+      de son `format` (`uuid`…), de son `pattern` ou de ses bornes (`limit` de `/runs`), dans
+      le corps comme dans les paramètres du chemin ou de la query. Possible sur tout endpoint
+      qui prend une entrée ou une session.
+    - `422` : la requête respecte le contrat, mais une règle la refuse (format d'un e-mail,
+      longueur, structure d'un workflow…). Toutes les erreurs sont renvoyées à la fois, chacune
+      avec un code stable et le chemin de l'endroit fautif (`ValidationErrors`, ADR 0007).
+    - `500` (`internal_error`) : erreur inattendue du serveur, possible sur chaque endpoint.
+    - autres erreurs : un code stable et un message (`ApiError`). Les clients traduisent le
+      code ; le message n'est qu'un détail technique, jamais traduit.
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+servers:
+  - url: /api
+tags:
+  - name: auth
+    description: Compte local et session
+  - name: workflows
+    description: Workflows, leur activation et le réglage de la pause
+  - name: catalogue
+    description: Services, Actions et REActions disponibles
+  - name: subscriptions
+    description: Services reliés par l'utilisateur
+  - name: runs
+    description: Exécutions des workflows
+security:
+  - cookie: []
+  - bearer: []
+paths:
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Créer un compte local
+      description: |
+        Crée un compte non confirmé et envoie le lien de confirmation par e-mail (#79). Le
+        serveur écrit ce lien à partir de l'adresse du client web, prise dans sa configuration :
+        `<adresse du web>/confirm#token=<jeton>`. Le jeton passe dans le fragment, que ni les
+        logs du serveur web ni l'en-tête `Referer` ne reçoivent. La page `/confirm` du web le
+        lit, l'efface de l'adresse, puis appelle `POST /auth/confirm`.
+        L'e-mail compte au plus 254 caractères (`invalid_email`), le mot de passe de 8 à 128
+        caractères Unicode (`password_too_short`, `password_too_long`).
+
+        `409 email_already_registered` révèle qu'un e-mail a déjà un compte. Risque accepté :
+        la connexion OIDC renvoie déjà ce code (ADR 0008), le cacher ici seul ne fermerait pas
+        la fuite.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "201":
+          description: Compte créé, en attente de confirmation.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/confirm:
+    post:
+      operationId: confirmAccount
+      tags: [auth]
+      summary: Confirmer un compte
+      description: Consomme le jeton à usage unique du lien de confirmation.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountConfirmation"
+      responses:
+        "204":
+          description: Compte confirmé.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/confirm/resend:
+    post:
+      operationId: resendConfirmation
+      tags: [auth]
+      summary: Renvoyer le lien de confirmation
+      description: |
+        Envoie un nouveau lien si l'e-mail désigne un compte non confirmé ; l'ancien lien ne
+        vaut plus. Répond toujours `204`, que le compte existe, soit déjà confirmé ou non :
+        la réponse ne révèle rien.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmationResend"
+      responses:
+        "204":
+          description: Demande prise en compte.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/session:
+    post:
+      operationId: createSession
+      tags: [auth]
+      summary: Se connecter (web)
+      description: |
+        Ouvre une session et la pose dans le cookie `area_session`. Le corps de la réponse est
+        vide : le JavaScript du client web ne voit jamais la session (ADR 0008). Comme toute
+        requête du web qui modifie des données, elle porte un en-tête `Origin` autorisé : un
+        autre site ne peut pas connecter le navigateur à un compte de son choix.
+
+        `account_not_confirmed` et `account_disabled` ne sont renvoyés qu'après un mot de passe
+        correct ; sinon, `invalid_credentials`. Un mot de passe hors des longueurs permises est
+        refusé comme incorrect, sans être haché.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "204":
+          description: Session ouverte.
+          headers:
+            Set-Cookie:
+              description: |
+                `area_session=<jeton>; Path=/api; HttpOnly; Secure; SameSite=Strict`. `Path=/api` :
+                le navigateur n'envoie le cookie qu'à l'API, jamais au serveur web avec les
+                fichiers statiques.
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: E-mail ou mot de passe incorrect (`invalid_credentials`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: |
+            Compte non confirmé (`account_not_confirmed`) ou désactivé (`account_disabled`), ou
+            en-tête `Origin` refusé (`origin_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteSession
+      tags: [auth]
+      summary: Se déconnecter
+      description: Supprime la session courante, portée par le cookie ou par l'en-tête. Le cookie est effacé.
+      responses:
+        "204":
+          description: Session supprimée.
+          headers:
+            Set-Cookie:
+              description: "`area_session=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Strict`, si la session était portée par le cookie."
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/token:
+    post:
+      operationId: createToken
+      tags: [auth]
+      summary: Se connecter (mobile)
+      description: |
+        Ouvre une session et renvoie son jeton, à envoyer ensuite dans l'en-tête
+        `Authorization: Bearer`. Le client mobile le range dans le stockage chiffré d'Android
+        (ADR 0008).
+
+        `account_not_confirmed` et `account_disabled` ne sont renvoyés qu'après un mot de passe
+        correct ; sinon, `invalid_credentials`. Un mot de passe hors des longueurs permises est
+        refusé comme incorrect, sans être haché.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Session ouverte.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionToken"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: E-mail ou mot de passe incorrect (`invalid_credentials`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Compte non confirmé (`account_not_confirmed`) ou désactivé (`account_disabled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Lire l'utilisateur connecté
+      responses:
+        "200":
+          description: L'utilisateur de la session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  securitySchemes:
+    cookie:
+      type: apiKey
+      in: cookie
+      name: area_session
+      description: Session du client web, posée par `POST /auth/session`.
+    bearer:
+      type: http
+      scheme: bearer
+      description: Session du client mobile, obtenue par `POST /auth/token`.
+  responses:
+    BadRequest:
+      description: |
+        Requête qui ne respecte pas le contrat (`invalid_request`, voir `info`), ou refusée pour
+        une autre raison donnée par le code. Toujours un `ApiError` en JSON, y compris pour un
+        paramètre de chemin illisible : le gestionnaire d'erreurs du code généré doit le
+        produire (#36).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Unauthorized:
+      description: Session absente, expirée ou supprimée (`unauthenticated`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: En-tête `Origin` absent ou hors de la liste autorisée, pour une session par cookie (`origin_not_allowed`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Conflict:
+      description: L'état actuel de la ressource interdit l'opération. Le code dit pourquoi.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    ValidationFailed:
+      description: Données refusées. Toutes les erreurs trouvées sont renvoyées.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ValidationErrors"
+    TooManyRequests:
+      description: Trop de tentatives (`too_many_requests`). Réessayer plus tard.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    InternalError:
+      description: Erreur inattendue du serveur (`internal_error`). Le message ne contient aucun détail interne.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/ApiErrorCode"
+        message:
+          type: string
+          description: Détail technique en anglais, sans secret. Non traduit.
+    ApiErrorCode:
+      type: string
+      description: |
+        Liste fermée des codes d'erreur hors validation. Ajouter un code change le contrat.
+
+        | Code | Statut | Sens |
+        | ---- | ------ | ---- |
+        | `invalid_request` | 400 | JSON illisible, champ manquant ou d'un mauvais type |
+        | `invalid_confirmation_token` | 400 | lien de confirmation inconnu, expiré ou déjà utilisé |
+        | `invalid_oauth_state` | 400 | `state` OAuth2 inconnu, expiré, déjà utilisé, ou ouvert par un autre utilisateur |
+        | `oauth_exchange_failed` | 400 | le fournisseur refuse le code d'autorisation |
+        | `unauthenticated` | 401 | session absente, expirée ou supprimée |
+        | `invalid_credentials` | 401 | e-mail ou mot de passe incorrect |
+        | `origin_not_allowed` | 403 | en-tête `Origin` refusé, session par cookie |
+        | `account_not_confirmed` | 403 | compte pas encore confirmé |
+        | `account_disabled` | 403 | compte désactivé par un administrateur |
+        | `not_found` | 404 | ressource introuvable, ou à un autre utilisateur |
+        | `email_already_registered` | 409 | e-mail déjà utilisé par un compte |
+        | `workflow_active` | 409 | workflow actif : le désactiver d'abord |
+        | `workflow_has_running_runs` | 409 | un run `queued`, `running` ou `retrying` n'est pas fini |
+        | `workflow_modified` | 409 | le workflow a changé depuis sa lecture : le relire |
+        | `subscription_in_use` | 409 | un workflow actif utilise ce service |
+        | `run_not_failed` | 409 | seul un run `failed` se rejoue |
+        | `workflow_inactive` | 409 | rejeu refusé : workflow désactivé |
+        | `workflow_paused` | 409 | rejeu refusé : workflow en pause |
+        | `node_removed` | 409 | rejeu refusé : nœud en échec supprimé ou hors de la branche prise |
+        | `too_many_requests` | 429 | trop de tentatives, réessayer plus tard |
+        | `internal_error` | 500 | erreur inattendue du serveur |
+        | `connectors_unavailable` | 503 | service des connecteurs injoignable |
+      enum:
+        - invalid_request
+        - invalid_confirmation_token
+        - invalid_oauth_state
+        - oauth_exchange_failed
+        - unauthenticated
+        - invalid_credentials
+        - origin_not_allowed
+        - account_not_confirmed
+        - account_disabled
+        - not_found
+        - email_already_registered
+        - workflow_active
+        - workflow_has_running_runs
+        - workflow_modified
+        - subscription_in_use
+        - run_not_failed
+        - workflow_inactive
+        - workflow_paused
+        - node_removed
+        - too_many_requests
+        - internal_error
+        - connectors_unavailable
+    ValidationErrors:
+      type: object
+      additionalProperties: false
+      required: [errors]
+      properties:
+        errors:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ValidationError"
+      example:
+        errors:
+          - code: unknown_key
+            path: node_2.params.text
+            args:
+              ref: trigger.titel
+          - code: operator_type_mismatch
+            path: node_1.params.operator
+            args:
+              type: string_list
+    ValidationError:
+      type: object
+      additionalProperties: false
+      required: [code, path]
+      properties:
+        code:
+          $ref: "#/components/schemas/ValidationErrorCode"
+        path:
+          type: string
+          description: |
+            Endroit fautif, en notation pointée depuis la racine du corps envoyé.
+            Dans un workflow, un nœud est désigné par son identifiant (`trigger`, `node_2`),
+            pas par sa position : `node_2.params.text`, `node_1.params.operator`, `name`.
+        args:
+          type: object
+          x-open: true
+          description: Valeurs utiles au message traduit, propres à chaque code (`ref`, `type`, `service`…).
+          additionalProperties:
+            type: string
+    ValidationErrorCode:
+      type: string
+      description: |
+        Liste fermée des codes de validation (`422`). Ajouter un code change le contrat. Le
+        paramètre ou le nœud en cause se lit dans `path` (`node_2.params.repo`).
+
+        | Code | Sens | `args` |
+        | ---- | ---- | ------ |
+        | `invalid_email` | adresse e-mail mal formée, ou de plus de 254 caractères | |
+        | `password_too_short` | moins de 8 caractères | `min` |
+        | `password_too_long` | plus de 128 caractères | `max` |
+        | `name_empty` | nom de workflow vide | |
+        | `name_too_long` | nom de workflow de plus de 100 caractères | `max` |
+        | `no_reaction` | le workflow ne compte aucune réaction | |
+        | `both_branches_empty` | les deux branches de la condition sont vides | |
+        | `invalid_node_id` | identifiant de nœud qui n'est pas `node_N`, N à partir de 1 | |
+        | `duplicate_node_id` | deux nœuds portent le même identifiant | `node` |
+        | `node_id_reused` | nouveau nœud numéroté sous `next_node_seq` | `next_node_seq` |
+        | `unknown_node_type` | type absent du catalogue, ou pas du bon genre : le trigger doit être une Action, une réaction une REAction | |
+        | `deprecated_node_type` | type déprécié, absent de la version enregistrée (ADR 0012) | `type` |
+        | `missing_param` | paramètre obligatoire absent ou vide | |
+        | `unknown_param` | paramètre que le type ne déclare pas | |
+        | `param_type_mismatch` | valeur littérale du mauvais type | `type`, le type attendu |
+        | `invalid_param_value` | valeur refusée par la validation propre au type de nœud (ENG-EXT) | `reason`, détail en anglais, affiché sous le code traduit, jamais traduit |
+        | `invalid_key_path` | `left` de la condition n'est pas un key path seul. Ailleurs, un `{{ … }}` mal écrit reste du texte (ADR 0007) | `ref` |
+        | `unknown_node` | key path vers un nœud absent ou hors du chemin visible | `ref` |
+        | `unknown_key` | key path vers une clé que le nœud ne publie pas | `ref` |
+        | `key_type_mismatch` | key path d'un type refusé à cet endroit | `ref`, `type`, le type attendu |
+        | `operator_type_mismatch` | opérateur non permis pour le type de `left` | `type` |
+        | `missing_operand` | `right` absent alors que l'opérateur en attend un | |
+        | `unexpected_operand` | `right` présent alors que l'opérateur n'en prend pas | |
+        | `invalid_operand` | `right` illisible dans le type de `left` | `type` |
+        | `service_not_linked` | service utilisé non relié, à l'activation | `service` |
+      enum:
+        - invalid_email
+        - password_too_short
+        - password_too_long
+        - name_empty
+        - name_too_long
+        - no_reaction
+        - both_branches_empty
+        - invalid_node_id
+        - duplicate_node_id
+        - node_id_reused
+        - unknown_node_type
+        - deprecated_node_type
+        - missing_param
+        - unknown_param
+        - param_type_mismatch
+        - invalid_param_value
+        - invalid_key_path
+        - unknown_node
+        - unknown_key
+        - key_type_mismatch
+        - operator_type_mismatch
+        - missing_operand
+        - unexpected_operand
+        - invalid_operand
+        - service_not_linked
+    Credentials:
+      type: object
+      additionalProperties: false
+      description: |
+        Format et longueurs vérifiés par le serveur, en `422` à l'inscription, et non par le
+        schéma, qui répondrait `400`.
+      required: [email, password]
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          format: password
+          description: |
+            8 à 128 caractères Unicode (points de code). Le hachage choisi par #37 accepte toute
+            cette longueur sans la tronquer (bcrypt s'arrête à 72 octets).
+    ConfirmationResend:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+    AccountConfirmation:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: Jeton à usage unique reçu dans le lien de confirmation.
+    SessionToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: Jeton opaque de la session. Le serveur n'en garde que l'empreinte.
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        created_at:
+          type: string
+          format: date-time
