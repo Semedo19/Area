@@ -15,7 +15,7 @@
   },
   "home": {
     "title": "Automatisez vos services",
-    "intro": "Reliez une Action d'un service à des REActions d'autres services."
+    "intro": "Reliez une Action d'un service à une ou plusieurs REActions."
   },
   "login": {
     "title": "Connexion"
@@ -23,5 +23,10 @@
   "notFound": {
     "title": "Page introuvable",
     "back": "Retour à l'accueil"
+  },
+  "title": {
+    "home": "Accueil",
+    "login": "Connexion",
+    "notFound": "Page introuvable"
   }
 }

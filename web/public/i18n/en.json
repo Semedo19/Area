@@ -15,7 +15,7 @@
   },
   "home": {
     "title": "Automate your services",
-    "intro": "Connect an Action from one service to REActions from other services."
+    "intro": "Connect an Action from a service to one or more REActions."
   },
   "login": {
     "title": "Log in"
@@ -23,5 +23,10 @@
   "notFound": {
     "title": "Page not found",
     "back": "Back to home"
+  },
+  "title": {
+    "home": "Home",
+    "login": "Log in",
+    "notFound": "Page not found"
   }
 }
