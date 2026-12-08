@@ -94,6 +94,8 @@ func commentIssueSpec() node.Spec {
 			{ID: "comment_url", Type: node.TypeString, Name: tr("Comment link", "Lien du commentaire")},
 			{ID: "created_at", Type: node.TypeDatetime, Optional: true, Name: tr("Created at", "Créé le")},
 			{ID: "pinned", Type: node.TypeBoolean, Optional: true, Name: tr("Pinned", "Épinglé")},
+			{ID: "comment_id", Type: node.TypeNumber, Optional: true, Name: tr("Comment id", "Id du commentaire")},
+			{ID: "mentions", Type: node.TypeStringList, Optional: true, Name: tr("Mentions", "Mentions")},
 		},
 	}
 }

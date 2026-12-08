@@ -2,6 +2,7 @@ package node_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -139,40 +140,113 @@ func TestExecuteChecksOutputs(t *testing.T) {
 	tests := []struct {
 		name   string
 		out    node.Values
-		detail string // empty when the outputs conform
+		want   node.Values // nil when Execute must fail
+		detail string      // what the error must mention
 	}{
-		{"required only", node.Values{"comment_url": "u"}, ""},
-		{"with optionals", node.Values{"comment_url": "u", "created_at": date, "pinned": true}, ""},
-		{"optional set to nil", node.Values{"comment_url": "u", "pinned": nil}, ""},
-		{"empty string is present", node.Values{"comment_url": ""}, ""},
-		{"nil outputs", nil, "outputs.comment_url: missing"},
-		{"missing required", node.Values{"pinned": true}, "outputs.comment_url: missing"},
-		{"undeclared key", node.Values{"comment_url": "u", "token": "secret"}, "outputs.token: not declared"},
-		{"wrong type", node.Values{"comment_url": 12}, "outputs.comment_url: want string, got int"},
-		{"list for a string", node.Values{"comment_url": []string{"u"}}, "outputs.comment_url: want string, got []string"},
-		{"text for a boolean", node.Values{"comment_url": "u", "pinned": "yes"}, "outputs.pinned: want boolean, got string"},
-		{"boolean for a string", node.Values{"comment_url": true}, "outputs.comment_url: want string, got bool"},
-		{"zero datetime", node.Values{"comment_url": "u", "created_at": time.Time{}}, "outputs.created_at: want datetime"},
-		{"datetime as text", node.Values{"comment_url": "u", "created_at": "2026-12-07"},
+		{"required only", node.Values{"comment_url": "u"}, node.Values{"comment_url": "u"}, ""},
+		{"with optionals", node.Values{"comment_url": "u", "created_at": date, "pinned": true},
+			node.Values{"comment_url": "u", "created_at": date, "pinned": true}, ""},
+		{"optional set to nil is left out", node.Values{"comment_url": "u", "pinned": nil},
+			node.Values{"comment_url": "u"}, ""},
+		{"empty string is present", node.Values{"comment_url": ""}, node.Values{"comment_url": ""}, ""},
+		{"integers become float64", node.Values{"comment_url": "u", "comment_id": 42},
+			node.Values{"comment_url": "u", "comment_id": float64(42)}, ""},
+		{"int64 becomes float64", node.Values{"comment_url": "u", "comment_id": int64(7)},
+			node.Values{"comment_url": "u", "comment_id": float64(7)}, ""},
+		{"uint becomes float64", node.Values{"comment_url": "u", "comment_id": uint(7)},
+			node.Values{"comment_url": "u", "comment_id": float64(7)}, ""},
+		{"int32 becomes float64", node.Values{"comment_url": "u", "comment_id": int32(7)},
+			node.Values{"comment_url": "u", "comment_id": float64(7)}, ""},
+		{"uint32 becomes float64", node.Values{"comment_url": "u", "comment_id": uint32(7)},
+			node.Values{"comment_url": "u", "comment_id": float64(7)}, ""},
+		{"uint64 becomes float64", node.Values{"comment_url": "u", "comment_id": uint64(7)},
+			node.Values{"comment_url": "u", "comment_id": float64(7)}, ""},
+		{"float32 becomes float64", node.Values{"comment_url": "u", "comment_id": float32(1.5)},
+			node.Values{"comment_url": "u", "comment_id": float64(1.5)}, ""},
+		{"nil list becomes empty", node.Values{"comment_url": "u", "mentions": []string(nil)},
+			node.Values{"comment_url": "u", "mentions": []string{}}, ""},
+		{"list of any becomes []string", node.Values{"comment_url": "u", "mentions": []any{"bob"}},
+			node.Values{"comment_url": "u", "mentions": []string{"bob"}}, ""},
+		{"nil outputs", nil, nil, "outputs.comment_url: missing"},
+		{"missing required", node.Values{"pinned": true}, nil, "outputs.comment_url: missing"},
+		{"undeclared key", node.Values{"comment_url": "u", "token": "secret"}, nil, "outputs.token: not declared"},
+		{"wrong type", node.Values{"comment_url": 12}, nil, "outputs.comment_url: want string, got int"},
+		{"list for a string", node.Values{"comment_url": []string{"u"}}, nil,
+			"outputs.comment_url: want string, got []string"},
+		{"text for a boolean", node.Values{"comment_url": "u", "pinned": "yes"}, nil,
+			"outputs.pinned: want boolean, got string"},
+		{"boolean for a string", node.Values{"comment_url": true}, nil, "outputs.comment_url: want string, got bool"},
+		{"text for a number", node.Values{"comment_url": "u", "comment_id": "42"}, nil,
+			"outputs.comment_id: want number, got string"},
+		{"NaN", node.Values{"comment_url": "u", "comment_id": math.NaN()}, nil,
+			"outputs.comment_id: want number, got a non-finite number"},
+		{"list holding a number", node.Values{"comment_url": "u", "mentions": []any{"bob", 3}}, nil,
+			"outputs.mentions: want string_list, got a list holding a int"},
+		{"zero datetime", node.Values{"comment_url": "u", "created_at": time.Time{}}, nil,
+			"outputs.created_at: want datetime, got the zero time"},
+		{"datetime as text", node.Values{"comment_url": "u", "created_at": "2026-12-07"}, nil,
 			"outputs.created_at: want datetime, got string"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			out, err := execute(t, reactionReturning(tt.out, nil), validComment())
-			if tt.detail == "" {
-				if err != nil {
-					t.Fatalf("Execute: %v", err)
-				}
-				if !reflect.DeepEqual(out, tt.out) {
-					t.Errorf("outputs = %#v, want %#v", out, tt.out)
+			if tt.want == nil {
+				wantNodeError(t, err, node.CodeInvalidResponse, false, tt.detail)
+				if out != nil {
+					t.Errorf("outputs = %#v, want nil on error", out)
 				}
 				return
 			}
-			wantNodeError(t, err, node.CodeInvalidResponse, false, tt.detail)
-			if out != nil {
-				t.Errorf("outputs = %#v, want nil on error", out)
+			if err != nil {
+				t.Fatalf("Execute: %v", err)
+			}
+			if !reflect.DeepEqual(out, tt.want) {
+				t.Errorf("outputs = %#v, want %#v", out, tt.want)
 			}
 		})
+	}
+}
+
+// An empty list must reach the next nodes as [], not as null, which means
+// "missing" (ADR 0009).
+func TestExecutePublishesEmptyListsAsArrays(t *testing.T) {
+	out, err := execute(t, reactionReturning(node.Values{"comment_url": "u", "mentions": []string(nil)}, nil), validComment())
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if !strings.Contains(string(encoded), `"mentions":[]`) {
+		t.Errorf("outputs encode as %s, want mentions as []", encoded)
+	}
+}
+
+func TestExecuteLeavesNodeOutputsUntouched(t *testing.T) {
+	published := node.Values{"comment_url": "u", "comment_id": 42, "pinned": nil}
+
+	if _, err := execute(t, reactionReturning(published, nil), validComment()); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+
+	want := node.Values{"comment_url": "u", "comment_id": 42, "pinned": nil}
+	if !reflect.DeepEqual(published, want) {
+		t.Errorf("node's map became %#v, want it unchanged", published)
+	}
+}
+
+func TestExecuteCopiesPublishedLists(t *testing.T) {
+	mentions := []string{"bob"}
+	out, err := execute(t, reactionReturning(node.Values{"comment_url": "u", "mentions": mentions}, nil), validComment())
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+
+	mentions[0] = "changed by the node later"
+
+	if got := out["mentions"].([]string)[0]; got != "bob" {
+		t.Errorf("published mentions = %q, want bob: the node can still change them", got)
 	}
 }
 
@@ -183,7 +257,7 @@ func TestExecuteDoesNotLeakOutputValues(t *testing.T) {
 	}
 }
 
-func pollWith(t *testing.T, poll func(context.Context, node.PollInput) ([]node.Occurrence, error)) ([]node.Occurrence, error) {
+func pollWith(t *testing.T, poll func(context.Context, node.PollInput) ([]node.Occurrence, error)) (node.PollResult, error) {
 	t.Helper()
 	reg := mustRegistry(t, githubService(fakeAction{spec: issueOpenedSpec(), poll: poll}, fakeReaction{spec: commentIssueSpec()}))
 	since := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
@@ -199,46 +273,58 @@ func issue(id string, at time.Time) node.Occurrence {
 func TestPoll(t *testing.T) {
 	at := time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC)
 	var got node.PollInput
-	found, err := pollWith(t, func(_ context.Context, in node.PollInput) ([]node.Occurrence, error) {
+	result, err := pollWith(t, func(_ context.Context, in node.PollInput) ([]node.Occurrence, error) {
 		got = in
-		return []node.Occurrence{issue("101", at)}, nil
+		// An issue without labels, built the usual Go way, with an int number.
+		return []node.Occurrence{{ID: "101", At: at, Outputs: node.Values{
+			"title": "Crash", "labels": []string(nil), "number": 12,
+		}}}, nil
 	})
 
 	if err != nil {
 		t.Fatalf("Poll: %v", err)
 	}
-	if len(found) != 1 || found[0].ID != "101" {
-		t.Errorf("occurrences = %+v", found)
+	want := node.PollResult{
+		Occurrences: []node.Occurrence{{ID: "101", At: at, Outputs: node.Values{
+			"title": "Crash", "labels": []string{}, "number": float64(12),
+		}}},
+		Rejected: []node.Rejection{},
+	}
+	if !reflect.DeepEqual(result, want) {
+		t.Errorf("Poll() =\n%#v\nwant\n%#v", result, want)
 	}
 	if !got.Since.Equal(time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)) || got.Params["repo"] != "team/area" {
 		t.Errorf("node input = %+v", got)
 	}
 }
 
-func TestPollChecksOccurrences(t *testing.T) {
+func TestPollLeavesOutMalformedOccurrences(t *testing.T) {
 	at := time.Date(2026, 12, 7, 9, 30, 0, 0, time.UTC)
-	tests := []struct {
-		name   string
-		found  []node.Occurrence
-		detail string
-	}{
-		{"empty id", []node.Occurrence{issue("", at)}, "occurrences[0].id: empty"},
-		{"zero date", []node.Occurrence{issue("101", at), issue("102", time.Time{})}, "occurrences[1].at: zero"},
-		{"bad output", []node.Occurrence{{ID: "101", At: at, Outputs: node.Values{"title": "Crash"}}},
-			"occurrences[0].outputs.labels: missing"},
-		{"infinite number", []node.Occurrence{{ID: "101", At: at, Outputs: node.Values{
-			"title": "Crash", "labels": []string{}, "number": math.Inf(1)}}}, "occurrences[0].outputs.number: want number"},
+	found := []node.Occurrence{
+		issue("", at),
+		issue("101", at),
+		issue("102", time.Time{}),
+		{ID: "103", At: at, Outputs: node.Values{"title": "Crash", "body": 3}},
+		issue("104", at),
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			found, err := pollWith(t, func(context.Context, node.PollInput) ([]node.Occurrence, error) {
-				return tt.found, nil
-			})
-			wantNodeError(t, err, node.CodeInvalidResponse, false, tt.detail)
-			if found != nil {
-				t.Errorf("occurrences = %+v, want nil on error", found)
-			}
-		})
+
+	result, err := pollWith(t, func(context.Context, node.PollInput) ([]node.Occurrence, error) {
+		return found, nil
+	})
+
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if len(result.Occurrences) != 2 || result.Occurrences[0].ID != "101" || result.Occurrences[1].ID != "104" {
+		t.Errorf("occurrences = %+v, want 101 and 104", result.Occurrences)
+	}
+	want := []node.Rejection{
+		{Index: 0, ID: "", Reason: "id: empty"},
+		{Index: 2, ID: "102", Reason: "at: zero"},
+		{Index: 3, ID: "103", Reason: "outputs.body: want string, got int; outputs.labels: missing; outputs.number: missing"},
+	}
+	if !reflect.DeepEqual(result.Rejected, want) {
+		t.Errorf("rejected =\n%+v\nwant\n%+v", result.Rejected, want)
 	}
 }
 
@@ -250,11 +336,11 @@ func TestPollRejectsUnknownType(t *testing.T) {
 
 func TestPollReturnsNodeErrorsUnchanged(t *testing.T) {
 	rateLimited := node.Temporary("rate_limited", "GitHub answered 429")
-	found, err := pollWith(t, func(context.Context, node.PollInput) ([]node.Occurrence, error) {
+	result, err := pollWith(t, func(context.Context, node.PollInput) ([]node.Occurrence, error) {
 		return nil, rateLimited
 	})
-	if !errors.Is(err, rateLimited) || found != nil {
-		t.Errorf("Poll = %v, %v, want nil and the node's error", found, err)
+	if !errors.Is(err, rateLimited) || result.Occurrences != nil || result.Rejected != nil {
+		t.Errorf("Poll = %+v, %v, want an empty result and the node's error", result, err)
 	}
 }
 

@@ -107,43 +107,17 @@ func holdsKeyPath(typ Type, value any) bool {
 }
 
 // decodeValue converts a value decoded by encoding/json into the Go type of
-// typ.
+// typ. A datetime arrives as RFC 3339 text; every other type shares the
+// conversions of the published keys.
 func decodeValue(typ Type, value any) (any, bool) {
-	switch typ {
-	case TypeString:
-		s, ok := value.(string)
-		return s, ok
-	case TypeNumber:
-		f, ok := value.(float64) // JSON never decodes to NaN nor an infinity
-		return f, ok
-	case TypeBoolean:
-		b, ok := value.(bool)
-		return b, ok
-	case TypeDatetime:
+	if typ == TypeDatetime {
 		s, ok := value.(string)
 		if !ok {
 			return nil, false
 		}
 		t, err := time.Parse(time.RFC3339, s)
 		return t, err == nil && !t.IsZero()
-	case TypeStringList:
-		return decodeStringList(value)
 	}
-	return nil, false
-}
-
-func decodeStringList(value any) (any, bool) {
-	items, ok := value.([]any)
-	if !ok {
-		return nil, false
-	}
-	out := make([]string, 0, len(items))
-	for _, item := range items {
-		s, ok := item.(string)
-		if !ok {
-			return nil, false
-		}
-		out = append(out, s)
-	}
-	return out, true
+	v, got := canonical(typ, value)
+	return v, got == ""
 }

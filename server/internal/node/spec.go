@@ -14,7 +14,7 @@ const (
 	TypeNumber     Type = "number"      // float64, finite
 	TypeBoolean    Type = "boolean"     // bool
 	TypeDatetime   Type = "datetime"    // time.Time, non-zero; RFC 3339 text in JSON
-	TypeStringList Type = "string_list" // []string
+	TypeStringList Type = "string_list" // []string, never nil: [] in JSON, not null
 )
 
 var types = []Type{TypeString, TypeNumber, TypeBoolean, TypeDatetime, TypeStringList}
