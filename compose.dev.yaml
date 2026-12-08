@@ -1,6 +1,8 @@
 # Development only: publishes the database on the loopback interface, so a service
 # started outside Docker (go run) can reach it. Never loaded by a plain `docker compose up`.
-#   docker compose -f compose.yaml -f compose.dev.yaml up -d --wait
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
+# Naming db skips the other services: the compose builds every image before it
+# starts a container, so a failed APK build would also keep the database down.
 services:
   db:
     ports:
