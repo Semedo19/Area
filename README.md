@@ -15,7 +15,15 @@ docker compose up -d --wait
 `--wait` rend la main quand chaque service est prêt (healthcheck au vert). S'il manque une variable dans `.env`,
 `docker compose` refuse de démarrer et la nomme.
 
-Pour l'instant, le compose ne lance que la base de données.
+Pour l'instant, le compose lance la base de données et construit l'APK Android du client mobile.
+
+| Service | Résultat |
+| ------- | -------- |
+| `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
+| `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
+
+La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
+suivantes réutilisent le cache de Docker.
 
 ## Base de données
 
@@ -69,7 +77,7 @@ Pour lancer un service hors de Docker pendant le développement (`go run ./cmd/a
 base sur `127.0.0.1:5432`, la boucle locale seulement : aucune autre machine du réseau ne peut s'y connecter.
 
 ```sh
-docker compose -f compose.yaml -f compose.dev.yaml up -d --wait
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
 ```
 
 Le service se connecte alors à `localhost:5432` avec son propre compte. `docker compose up` sans `-f` ne charge pas

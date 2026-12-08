@@ -21,5 +21,48 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Builds the release APK of the mobile client and writes it to
+  # ./artifacts/area.apk. The first build downloads the Android toolchain
+  # (several GB); the next ones reuse the image cache. The container then stays
+  # up idle, healthy once the APK is written, so that `up --wait` succeeds.
+  mobile:
+    build:
+      context: ./mobile
+      args:
+        # Not secret, shown in the build log and the image history. The alias
+        # names the key inside the keystore.
+        ANDROID_KEY_ALIAS: ${ANDROID_KEY_ALIAS:-}
+        # Rebuilds the APK when the key changes, or when a keystore is added or
+        # removed, instead of reusing the cache. No path: the image history
+        # would show it.
+        SIGNING_KEY_ID: ${ANDROID_KEY_ALIAS:-none}-${ANDROID_KEY_VERSION:-1}-${ANDROID_KEYSTORE_FILE:+keystore}
+      secrets:
+        - android_keystore
+        - android_keystore_password
+        - android_key_password
+    volumes:
+      - ./artifacts:/artifacts
+    # Forwards the stop signal, so that `docker compose down` is immediate.
+    init: true
+    healthcheck:
+      # Ready once the APK on the host is the one of this image, not a previous build.
+      test: ["CMD", "cmp", "-s", "/area.apk", "/artifacts/area.apk"]
+      # Every 2 s while starting, then rarely: each check reads two 49 MB files.
+      start_period: 60s
+      start_interval: 2s
+      interval: 10m
+      timeout: 5s
+    restart: "no"
+
 volumes:
   pgdata:
+
+# Optional release signing key of the APK (SYS-SECRETS), read at build time
+# only. Unset: the APK is signed with a debug key (see mobile/README.md).
+secrets:
+  android_keystore:
+    file: ${ANDROID_KEYSTORE_FILE:-/dev/null}
+  android_keystore_password:
+    environment: ANDROID_KEYSTORE_PASSWORD
+  android_key_password:
+    environment: ANDROID_KEY_PASSWORD
