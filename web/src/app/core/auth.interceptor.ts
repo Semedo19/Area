@@ -9,6 +9,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const injector = inject(Injector);
   return next(req.clone({ withCredentials: true })).pipe(
     catchError((error: unknown) => {
+      // Resolved here, not with inject() above: the translation loader goes through this
+      // interceptor while the Router is still being built (Router -> TitleStrategy -> Transloco
+      // -> HttpClient), and injecting it eagerly throws NG0200 (circular dependency).
       const router = injector.get(Router);
       const onLoginPage = router.url.split(/[?#]/)[0] === '/login';
       if (
