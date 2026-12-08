@@ -7,9 +7,11 @@ import { Language, LANGUAGES, LanguageService } from '../../core/language';
   imports: [TranslocoPipe],
   template: `
     <label for="language">{{ 'language.label' | transloco }}</label>
-    <select id="language" [value]="language.current()" (change)="select($event)">
+    <select id="language" (change)="select($event)">
       @for (lang of languages; track lang) {
-        <option [value]="lang" [attr.lang]="lang">{{ 'language.' + lang | transloco }}</option>
+        <option [value]="lang" [selected]="lang === language.current()" [attr.lang]="lang">
+          {{ 'language.' + lang | transloco }}
+        </option>
       }
     </select>
   `,
