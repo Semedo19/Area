@@ -1,0 +1,50 @@
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { authInterceptor } from './auth.interceptor';
+
+describe('authInterceptor', () => {
+  let http: HttpClient;
+  let backend: HttpTestingController;
+  let router: Router;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpClient);
+    backend = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+  });
+
+  afterEach(() => backend.verify());
+
+  it('sends the session cookie with every request', () => {
+    http.get('/workflows').subscribe();
+    const req = backend.expectOne('/workflows');
+    expect(req.request.withCredentials).toBe(true);
+    req.flush([]);
+  });
+
+  it('redirects to login on a 401 response', () => {
+    let failed = false;
+    http.get('/workflows').subscribe({ error: () => (failed = true) });
+    backend.expectOne('/workflows').flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/' } });
+    expect(failed).toBe(true);
+  });
+
+  it('lets other errors through without redirecting', () => {
+    let failed = false;
+    http.get('/workflows').subscribe({ error: () => (failed = true) });
+    backend.expectOne('/workflows').flush(null, { status: 500, statusText: 'Server Error' });
+    expect(router.navigate).not.toHaveBeenCalled();
+    expect(failed).toBe(true);
+  });
+});

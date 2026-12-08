@@ -1,0 +1,27 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "label": "Main navigation",
+    "home": "Home",
+    "login": "Log in"
+  },
+  "language": {
+    "label": "Language",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automate your services",
+    "intro": "Connect an Action from one service to REActions from other services."
+  },
+  "login": {
+    "title": "Log in"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  }
+}
