@@ -526,6 +526,32 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /about.json:
+    get:
+      operationId: getAbout
+      tags: [catalogue]
+      summary: Lire le catalogue
+      description: |
+        Document public et générique (ADR 0012) : Services, Actions, REActions, leurs
+        paramètres et leurs clés publiées, les opérateurs de la condition, et tous leurs textes
+        dans chaque langue. Les clients n'ont aucun autre catalogue.
+
+        Version du format : `schema_version`, majeure.mineure. Une mineure ajoute des champs ou
+        des valeurs : les clients ignorent les champs inconnus, et n'affichent pas un élément
+        dont une valeur leur est inconnue (type, forme d'abonnement), sans erreur. C'est pourquoi
+        ces valeurs ne sont pas des énumérations dans ce contrat.
+      security: []
+      responses:
+        "200":
+          description: Le catalogue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/About"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     cookie:
@@ -1030,3 +1056,144 @@ components:
             Valeur littérale, écrite dans le format texte de son type (ADR 0009) : nombre en
             notation décimale avec un point, date en RFC 3339. Pour `string_list`, un élément.
           example: bug
+    LocalizedText:
+      type: object
+      x-open: true
+      description: Un texte dans chaque langue de `languages`, indexé par le code de langue.
+      additionalProperties:
+        type: string
+      example:
+        en: New issue
+        fr: Nouvelle issue
+    ValueType:
+      type: string
+      description: |
+        Type d'un paramètre ou d'une clé publiée (ADR 0007). Valeurs connues en 1.0 :
+        `string`, `number`, `boolean`, `datetime` (RFC 3339), `string_list`.
+      example: string
+    About:
+      type: object
+      additionalProperties: false
+      required: [schema_version, languages, services, condition_operators]
+      properties:
+        schema_version:
+          type: string
+          pattern: ^[0-9]+\.[0-9]+$
+          example: "1.0"
+        languages:
+          type: array
+          minItems: 2
+          items:
+            type: string
+          example: [fr, en]
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutService"
+        condition_operators:
+          type: object
+          x-open: true
+          description: Pour chaque type de `left` (`ValueType`), ses opérateurs.
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/ConditionOperator"
+    AboutService:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, subscription, actions, reactions]
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          example: github
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+        subscription:
+          type: string
+          description: |
+            Comment l'utilisateur relie le service. Valeurs connues en 1.0 : `oauth2`, par
+            `POST /subscriptions/{service}/authorize` ; `none`, aucune Subscription.
+          example: oauth2
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutNodeType"
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutNodeType"
+    AboutNodeType:
+      type: object
+      additionalProperties: false
+      description: Une Action ou une REAction.
+      required: [id, name, description, deprecated, params, outputs]
+      properties:
+        id:
+          $ref: "#/components/schemas/NodeType"
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+        deprecated:
+          type: boolean
+          description: Un type déprécié n'est plus proposé, et refusé dans un nouveau workflow.
+        params:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutParam"
+        outputs:
+          type: array
+          description: Les clés publiées, lisibles par les nœuds suivants. Vide pour une REAction qui ne publie rien.
+          items:
+            $ref: "#/components/schemas/AboutOutput"
+    AboutParam:
+      type: object
+      additionalProperties: false
+      description: Un paramètre, sans valeur par défaut.
+      required: [id, type, required, name, description]
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        type:
+          $ref: "#/components/schemas/ValueType"
+        required:
+          type: boolean
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+    AboutOutput:
+      type: object
+      additionalProperties: false
+      description: Une clé publiée. Seule une clé facultative peut manquer à l'exécution (ADR 0009).
+      required: [id, type, optional, name]
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        type:
+          $ref: "#/components/schemas/ValueType"
+        optional:
+          type: boolean
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+    ConditionOperator:
+      type: object
+      additionalProperties: false
+      description: Un opérateur. Sa `description` dit aussi son résultat sur une valeur manquante (ADR 0009).
+      required: [id, operand, name, description]
+      properties:
+        id:
+          type: string
+          example: contains
+        operand:
+          type: boolean
+          description: Vrai si l'opérateur attend une valeur `right`.
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
