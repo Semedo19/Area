@@ -17,6 +17,8 @@ dependencies:
   http: ^1.6.0
   flutter_localizations:
     sdk: flutter
+  # Encrypted storage of the session token (ADR 0008), Android Keystore.
+  flutter_secure_storage: ^11.2.0
   intl: any
   material_ui: ^1.1.0
   shared_preferences: ^2.5.0

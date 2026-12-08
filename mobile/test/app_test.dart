@@ -4,11 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_preferences.dart';
+import 'fake_session.dart';
 
 Future<ServerSettings> _settings([Map<String, Object> values = const {}]) {
   useInMemoryPreferences(values);
   return ServerSettings.load();
 }
+
+/// The app on [settings], signed out.
+Future<AreaApp> _app(ServerSettings settings) async =>
+    AreaApp(settings: settings, session: await fakeSession(settings));
 
 Future<void> _openSettings(WidgetTester tester) async {
   await tester.tap(find.byIcon(Icons.settings));
@@ -23,14 +28,16 @@ Future<void> _meetsAccessibilityGuidelines(WidgetTester tester) async {
 
 void main() {
   testWidgets('home says no server is configured yet', (tester) async {
-    await tester.pumpWidget(AreaApp(settings: await _settings()));
+    await tester.pumpWidget(await _app(await _settings()));
     await tester.pumpAndSettle();
 
     expect(find.text('No server configured yet.'), findsOneWidget);
   });
 
-  testWidgets('saving a valid address updates the home screen', (tester) async {
-    await tester.pumpWidget(AreaApp(settings: await _settings()));
+  testWidgets('saving a valid address leads to the sign-in screen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(await _app(await _settings()));
     await tester.pumpAndSettle();
     await _openSettings(tester);
 
@@ -48,7 +55,7 @@ void main() {
     tester,
   ) async {
     final settings = await _settings({'server_address': 'https://old.test'});
-    await tester.pumpWidget(AreaApp(settings: settings));
+    await tester.pumpWidget(await _app(settings));
     await tester.pumpAndSettle();
     await _openSettings(tester);
 
@@ -71,7 +78,7 @@ void main() {
   ) async {
     useFailingPreferences();
     final settings = await ServerSettings.load();
-    await tester.pumpWidget(AreaApp(settings: settings));
+    await tester.pumpWidget(await _app(settings));
     await tester.pumpAndSettle();
     await _openSettings(tester);
 
@@ -91,7 +98,7 @@ void main() {
     tester.platformDispatcher.localesTestValue = const [Locale('fr')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
 
-    await tester.pumpWidget(AreaApp(settings: await _settings()));
+    await tester.pumpWidget(await _app(await _settings()));
     await tester.pumpAndSettle();
     expect(
       find.text('Aucun serveur configuré pour l\'instant.'),
@@ -103,15 +110,15 @@ void main() {
     expect(find.text('Enregistrer'), findsOneWidget);
   });
 
-  testWidgets('both screens meet the accessibility guidelines', (tester) async {
+  testWidgets('sign-in and settings meet the accessibility guidelines', (
+    tester,
+  ) async {
     // Disposed even when a guideline fails, so the failure message stays
     // clear. Not addTearDown: the framework checks for active handles first.
     final handle = tester.ensureSemantics();
     try {
       await tester.pumpWidget(
-        AreaApp(
-          settings: await _settings({'server_address': 'https://a.test'}),
-        ),
+        await _app(await _settings({'server_address': 'https://a.test'})),
       );
       await tester.pumpAndSettle();
       await _meetsAccessibilityGuidelines(tester);

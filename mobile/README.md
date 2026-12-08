@@ -101,6 +101,21 @@ Pour créer un keystore (à ne jamais commiter) :
 keytool -genkeypair -v -keystore ~/keys/area-release.jks -alias area -keyalg RSA -keysize 4096 -validity 10000
 ```
 
+## Session
+
+L'écran de connexion ouvre une session par `POST /auth/token`. Son jeton est rangé dans le stockage chiffré d'Android
+(`flutter_secure_storage`, clé dans le Keystore, ADR 0008), puis envoyé en `Authorization: Bearer`. La session se ferme :
+- par le bouton de déconnexion, qui prévient le serveur s'il répond, et oublie le jeton dans tous les cas ;
+- quand le serveur ne l'accepte plus (`401`) ;
+- quand l'adresse du serveur change, puisque le jeton appartient à l'autre serveur.
+
+`android:allowBackup="false"` : une sauvegarde Android restaurée sur un autre appareil ne pourrait pas déchiffrer le
+jeton, dont la clé ne quitte jamais le Keystore. L'adresse du serveur n'est donc pas sauvegardée non plus.
+
+L'application liste les workflows, avec leur état (actif, inactif, en pause), et les active ou les désactive. Elle ne
+les modifie jamais : ils se construisent sur le web. Une activation refusée dit pourquoi, par exemple le service à
+relier sur le web.
+
 ## Adresse du serveur
 
 Elle se règle dans l'écran Réglages et reste sur l'appareil (`shared_preferences`). Une adresse avec identifiant ou mot

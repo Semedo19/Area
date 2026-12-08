@@ -1,7 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Needed in release to reach the server; Flutter only adds it to debug and profile builds. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- allowBackup="false": the session token is encrypted with a key that never
+         leaves the Android Keystore (flutter_secure_storage, ADR 0008). Restored
+         from a backup on another device, it could not be decrypted, and the
+         read would fail instead of asking to sign in again. -->
     <application
+        android:allowBackup="false"
         android:label="AREA"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"

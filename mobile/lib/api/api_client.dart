@@ -21,17 +21,19 @@ const responseTimeout = Duration(seconds: 30);
 /// turns every failure into an `ApiFailure`.
 ///
 /// [serverAddress] is the address saved in the settings, already normalized
-/// (no trailing `/`). [sessionToken] is the bearer token of `POST /auth/token`
-/// (ADR 0008); without it, only public endpoints answer. [httpClient] replaces
+/// (no trailing `/`). [sessionToken] gives the bearer token of
+/// `POST /auth/token` (ADR 0008), read before each call, so that one client
+/// follows sign-in and sign-out; without a token, only public endpoints answer. [httpClient] replaces
 /// the network client, for tests; the default one has [connectTimeout].
 ApiClient buildApiClient(
   String serverAddress, {
-  String? sessionToken,
+  String? Function()? sessionToken,
   http.Client? httpClient,
 }) {
   final authentication = HttpBearerAuth();
   if (sessionToken != null) {
-    authentication.accessToken = sessionToken;
+    // The generated code skips the header when the provider gives no token.
+    authentication.accessToken = () => sessionToken() ?? '';
   }
   return ApiClient(
     basePath: '$serverAddress$apiPrefix',
