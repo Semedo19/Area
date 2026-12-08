@@ -1,6 +1,7 @@
 # 0008. Sessions, liaison OIDC et cycle de vie des jetons délégués
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
+  client termine la liaison avec sa propre session
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
