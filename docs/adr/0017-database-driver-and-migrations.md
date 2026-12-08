@@ -84,10 +84,14 @@ Mise en œuvre :
   `DB_PASSWORD`, ce dernier en `secret.Value`. Les quatre premières n'ont pas de valeur par défaut : absentes, le
   service s'arrête avec une erreur qui nomme la variable sans afficher sa valeur. pgx exige une configuration issue
   de `ParseConfig`, et sa documentation déconseille de modifier l'hôte ou le port après coup (les replis TLS de
-  `sslmode=prefer` gardent l'hôte d'origine). Le code assemble donc une chaîne `clé=valeur`
-  (`host=… port=… dbname=… user=… password='…'`, apostrophes et barres obliques inverses échappées), jamais
-  journalisée, et la passe à `pgxpool.ParseConfig` pour les services et à `pgx.ParseConfig` pour `cmd/migrate`.
-  `ParseConfig` lit encore les variables `PG*` pour les paramètres absents de la chaîne ; le compose n'en fixe aucune.
+  `sslmode=prefer` gardent l'hôte d'origine). Le code assemble donc une chaîne `clé=valeur` **sans le mot de passe**
+  (`host=… port=… dbname=… user=…`, apostrophes et barres obliques inverses échappées), et la passe à
+  `pgxpool.ParseConfig` pour les services et à `pgx.ParseConfig` pour `cmd/migrate`. Il renseigne ensuite le champ
+  `Password` de la configuration obtenue avec la valeur de `DB_PASSWORD`. C'est sans risque : un repli TLS ne garde
+  que l'hôte, le port et la configuration TLS, et se connecte avec le mot de passe de la configuration principale.
+  La chaîne ne contient donc aucun secret, et le mot de passe n'est jamais échappé.
+  `ParseConfig` lit encore les variables `PG*` pour les paramètres absents de la chaîne, dont `PGPASSWORD` et le
+  fichier `.pgpass` pour le mot de passe, aussitôt remplacé par `DB_PASSWORD` ; le compose n'en fixe aucune.
   Le compose fixe les variables `DB_*` pour chaque
   service, avec son rôle (`DB_USER: area_api`, `DB_PASSWORD: ${DB_API_PASSWORD}`…) : `.env.example` ne change pas.
   Hors Docker (`go run` avec `compose.dev.yaml`), le README explique quelles variables exporter, avec quel rôle ;
@@ -169,7 +173,8 @@ Ces URL ne servent qu'aux tests ; les services lisent les variables `DB_*`.
   - aucun service ne démarre sur un schéma en retard, et seul `migrate` peut changer le schéma ;
   - le SQL des migrations est relu tel qu'il sera joué, et les droits des tables de River sont dans le même diff que
     leur création ;
-  - aucun mot de passe dans une URL, et le seul secret de la configuration est un `secret.Value`.
+  - aucun mot de passe dans une URL ni dans une chaîne de connexion : il passe du `secret.Value` au champ `Password`
+    de pgx, sans échappement, et c'est le seul secret de la configuration.
 - **Négatives :**
   - **goose ne voit pas une migration modifiée** : seul le numéro compte. Une migration mergée puis corrigée ne serait
     pas rejouée sur les bases existantes, et le schéma divergerait sans erreur. L'étape de CI qui interdit de modifier
