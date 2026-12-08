@@ -33,4 +33,7 @@ main {
 .skip-link:focus {
   left: 1rem;
   top: 1rem;
+  z-index: 1;
+  padding: 0.5rem 1rem;
+  background: #ffffff;
 }

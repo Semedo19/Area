@@ -1,4 +1,6 @@
-<a class="skip-link" href="#main">{{ 'app.skipToContent' | transloco }}</a>
+<a class="skip-link" href="#main" (click)="$event.preventDefault(); main.focus()">{{
+  'app.skipToContent' | transloco
+}}</a>
 <header>
   <span class="brand">{{ 'app.name' | transloco }}</span>
   <nav [attr.aria-label]="'nav.label' | transloco">
@@ -15,6 +17,6 @@
   </nav>
   <app-language-switcher />
 </header>
-<main id="main" tabindex="-1">
+<main #main id="main" tabindex="-1">
   <router-outlet />
 </main>
