@@ -15,10 +15,25 @@ describe('LanguageService', () => {
     expect(TestBed.inject(TranslocoService).getActiveLang()).toBe('en');
   });
 
-  it('ignores an unknown saved value', () => {
+  it('ignores an unknown saved value and falls back to the browser language', () => {
     localStorage.setItem('area.lang', 'de');
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
     const service = TestBed.inject(LanguageService);
     service.init();
-    expect(['fr', 'en']).toContain(service.current());
+    expect(service.current()).toBe('en');
+  });
+
+  it('uses French when the browser language is not supported', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('de-DE');
+    const service = TestBed.inject(LanguageService);
+    service.init();
+    expect(service.current()).toBe('fr');
+  });
+
+  it('uses English when the browser is in English', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US');
+    const service = TestBed.inject(LanguageService);
+    service.init();
+    expect(service.current()).toBe('en');
   });
 });
