@@ -92,6 +92,6 @@ PoC `spikes/openapi/`, lancé le 03/12, avec 3 endpoints, leurs erreurs et un sc
   - **conformité limitée aux cas testés** : un endpoint ou une erreur sans test peut diverger. Chaque endpoint doit
     avoir un cas de succès et un cas d'échec.
 - **Neutres :**
-  - interface navigable à choisir (#36) ;
+  - interface navigable : Swagger UI embarqué dans le serveur, choisi par l'ADR 0018 (#36) ;
   - emplacement du contrat et choix de versionner ou non le code généré, avec l'ADR sur l'arborescence (#19) ;
   - contrat interne des connecteurs séparé du contrat public (ADR 0005).
