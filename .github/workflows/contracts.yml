@@ -1,0 +1,60 @@
+name: Contracts CI
+
+# Runs only when a contract, the lint configuration or this workflow changes.
+on:
+  pull_request:
+    paths:
+      - "contracts/**"
+      - "server/contracts/**"
+      - "redocly.yaml"
+      - ".redocly.lint-ignore.yaml"
+      - ".github/workflows/contracts.yml"
+  push:
+    branches: [main]
+    paths:
+      - "contracts/**"
+      - "server/contracts/**"
+      - "redocly.yaml"
+      - ".redocly.lint-ignore.yaml"
+      - ".github/workflows/contracts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On a pull request, a new push cancels the run still in progress. On main,
+# every merge gets its own complete run.
+concurrency:
+  group: contracts-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint OpenAPI contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Node is pinned to the patch, unlike Java in mobile.yml: npx runs
+      # whatever Node is given, so the lint result stays the same from one
+      # run to the next. Dependabot does not see this version (#158).
+      - name: Set up Node.js (LTS)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26.13.1"
+
+      # Same command as in redocly.yaml, which lists the contracts to lint.
+      # --lint-config=error fails on a mistake in redocly.yaml itself, which
+      # would otherwise silently disable a rule. github-actions output turns
+      # each problem into an annotation on the pull request.
+      #
+      # npx without a lockfile is enough (SEC-DEPS): @redocly/cli 2.44.0, the
+      # version of the ADR 0006 spike, is published with no dependency and no
+      # install script, and npm never lets a published version change. The
+      # exact version pins all the code that runs. Check it again when
+      # upgrading: npm view @redocly/cli@<version> dependencies scripts.
+      # Dependabot does not see this version either (#158).
+      - name: Lint
+        run: npx -y @redocly/cli@2.44.0 lint --lint-config=error --format=github-actions

@@ -25,19 +25,53 @@ Depuis `mobile/` :
 Le format ne porte que sur les fichiers suivis par git : le code généré (traductions, client OpenAPI), jamais commité,
 est exclu du format et du lint (ADR 0011).
 
-## Installer l'APK
+## APK produit par le compose
 
-`flutter build apk --release` produit `build/app/outputs/flutter-apk/app-release.apk`. Pour l'installer sur un
-appareil branché en USB (débogage USB activé) :
+Depuis la racine du dépôt, après `cp .env.example .env` :
 
 ```bash
-adb install build/app/outputs/flutter-apk/app-release.apk
+docker compose up -d --wait mobile
 ```
 
-`flutter install` fait la même chose. L'APK est signé avec la clé de debug de la machine qui l'a construit : un APK
-construit ailleurs (CI, compose) ne peut pas mettre à jour celui-ci, Android le refuse
-(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Désinstaller d'abord (`adb uninstall eu.area.mobile`), ce qui efface l'adresse
-enregistrée.
+Le service `mobile` construit l'APK release dans Docker (`mobile/Dockerfile`) et l'écrit dans `artifacts/area.apk` ;
+`--wait` rend la main une fois l'APK écrit. Le conteneur reste ensuite allumé sans rien faire, parce que `--wait`
+considère un service arrêté comme un échec : sans `-d`, la commande ne rend donc jamais la main. `docker compose up -d
+--wait` le fait aussi, avec le reste de la stack. Aucun outil n'est à installer : JDK, SDK et NDK
+Android et Flutter sont figés dans l'image, aux mêmes versions que la CI. La première construction télécharge plusieurs
+Go ; les suivantes réutilisent le cache de Docker. Après une modification du code, `docker compose up -d --wait --build mobile`.
+
+## Installer l'APK
+
+Sur un appareil branché en USB (débogage USB activé) :
+
+```bash
+adb install artifacts/area.apk
+```
+
+Un APK construit en local (`flutter build apk --release`) est dans `build/app/outputs/flutter-apk/app-release.apk`.
+
+### Signature
+
+L'APK release est signé avec la clé donnée par l'environnement, si elle existe (SYS-SECRETS) : dans `.env`,
+`ANDROID_KEYSTORE_FILE` (chemin d'un keystore gardé hors du dépôt), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` et
+`ANDROID_KEY_PASSWORD`. Le compose passe le keystore et les mots de passe au build comme secrets Docker : ils
+n'apparaissent ni dans l'image, ni dans ses couches, ni dans les logs. L'alias, lui, n'est pas secret : c'est un argument
+de build, visible dans le log et l'historique de l'image. Docker ne tient pas compte des secrets dans son cache :
+ajouter ou retirer le keystore, ou changer d'alias, reconstruit l'APK, mais un autre keystore sous le même alias demande
+d'incrémenter `ANDROID_KEY_VERSION`. Hors Docker, Gradle lit les mêmes variables, préfixées `AREA_` au lieu
+d'`ANDROID_` (`AREA_KEYSTORE_FILE`…).
+
+Sans keystore, l'APK est signé avec une clé de debug, et le build l'indique (`WARNING: … debug key`), dans Docker comme
+avec `flutter build apk`. Cette clé
+change d'une machine à l'autre, et à chaque reconstruction de l'image Docker : Android refuse alors de mettre à jour
+l'application (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Désinstaller d'abord (`adb uninstall eu.area.mobile`), ce qui
+efface l'adresse enregistrée.
+
+Pour créer un keystore (à ne jamais commiter) :
+
+```bash
+keytool -genkeypair -v -keystore ~/keys/area-release.jks -alias area -keyalg RSA -keysize 4096 -validity 10000
+```
 
 ## Adresse du serveur
 
@@ -49,7 +83,7 @@ de passe est refusée.
 
 **`http://` ne fonctionne qu'en debug et en profile** (`flutter run`) : seuls leurs manifestes autorisent le HTTP en
 clair (ADR 0004). L'APK release suit le comportement par défaut d'Android et le refuse : il lui faut une adresse
-`https://`. La façon dont l'APK du compose joint un serveur local reste à décider (voir la PR du squelette).
+`https://`. L'APK du compose est un release : la façon dont il joint un serveur local reste à décider (#156).
 
 ## Traductions
 

@@ -1,0 +1,18 @@
+# Local build outputs and caches: the image builds its own.
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/app/debug/
+android/app/profile/
+android/app/release/
+android/key.properties
+**/*.jks
+**/*.keystore
+# Generated on every build (gen-l10n, and the API client with #63).
+lib/l10n/app_localizations*.dart
+generated/
+Dockerfile
+.dockerignore

@@ -184,7 +184,9 @@ Réglages :
   templates** (image sans `alt`, champ sans libellé, clic sans équivalent clavier, attribut ARIA invalide). Aucune
   règle de style n'est activée dans ESLint, pour ne pas contredire Prettier ;
 - Redocly avec le jeu `recommended`, plus une règle maison qui exige `additionalProperties: false` sur les objets de
-  réponse (ADR 0006). `redocly.yaml`, à la racine, déclare les deux contrats : une seule commande les vérifie ;
+  réponse (ADR 0006). Mis à jour avec le contrat v0 (#163, #165) : jeu `recommended-strict`, où chaque règle est une
+  erreur, et `--lint-config=error`, qui fait aussi échouer une faute dans `redocly.yaml`. Sinon, un endpoint sans
+  réponse d'erreur, ou une règle désactivée par une faute de frappe, passait la CI. `redocly.yaml`, à la racine, déclare les deux contrats : une seule commande les vérifie ;
 - `govulncheck` reste une étape séparée : il ne vérifie pas le code mais les dépendances (SEC-DEPS).
 
 Raisons qui ont tranché :
