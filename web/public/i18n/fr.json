@@ -1,0 +1,32 @@
+{
+  "app": {
+    "name": "AREA",
+    "skipToContent": "Aller au contenu"
+  },
+  "nav": {
+    "label": "Navigation principale",
+    "home": "Accueil",
+    "login": "Connexion"
+  },
+  "language": {
+    "label": "Langue",
+    "fr": "Français",
+    "en": "English"
+  },
+  "home": {
+    "title": "Automatisez vos services",
+    "intro": "Reliez une Action d'un service à une ou plusieurs REActions."
+  },
+  "login": {
+    "title": "Connexion"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "back": "Retour à l'accueil"
+  },
+  "title": {
+    "home": "Accueil",
+    "login": "Connexion",
+    "notFound": "Page introuvable"
+  }
+}

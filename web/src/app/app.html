@@ -1,0 +1,22 @@
+<a class="skip-link" href="#main" (click)="$event.preventDefault(); main.focus()">{{
+  'app.skipToContent' | transloco
+}}</a>
+<header>
+  <span class="brand">{{ 'app.name' | transloco }}</span>
+  <nav [attr.aria-label]="'nav.label' | transloco">
+    <a
+      routerLink="/"
+      routerLinkActive="active"
+      [routerLinkActiveOptions]="{ exact: true }"
+      ariaCurrentWhenActive="page"
+      >{{ 'nav.home' | transloco }}</a
+    >
+    <a routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+      'nav.login' | transloco
+    }}</a>
+  </nav>
+  <app-language-switcher />
+</header>
+<main #main id="main" tabindex="-1">
+  <router-outlet />
+</main>
