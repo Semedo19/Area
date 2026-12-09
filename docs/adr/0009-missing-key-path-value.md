@@ -129,7 +129,12 @@ dans l'heure locale de leurs propres écrans.
   appel au service. Le message cite le paramètre et le key path, jamais une valeur.
 - Le nœud condition applique la même vérification au key path de `left`. Une référence hors déclaration le fait
   échouer en `invalid_params` ; une valeur manquante suit la table ci-dessus.
-- Une valeur manquante ne vient donc que d'une clé facultative déclarée, même tant que #68 n'est pas fait.
+- Exception du rejeu (ADR 0013) : les résultats enregistrés d'un nœud modifié depuis son exécution suivent son
+  ancienne déclaration. Pour ce nœud, une clé de sa déclaration actuelle qui en est absente, ou qui y a un autre type,
+  compte comme une valeur manquante. Le worker signale ces nœuds à la substitution. Une clé que la déclaration
+  actuelle ne publie pas reste un `invalid_params`.
+- Une valeur manquante ne vient donc que d'une clé facultative déclarée, ou d'un nœud modifié avant un rejeu, même
+  tant que #68 n'est pas fait.
 
 Raisons qui ont tranché :
 - **Déterministe et testable** : chaque règle tient dans une table, et la même entrée donne toujours le même
@@ -148,7 +153,9 @@ une substitution qui relit son résultat, ou `not_contains` faux sur une valeur 
 
 Le complément du 2026-12-09 est vérifié par les tests de la substitution du serveur (PR #171,
 `server/internal/node/substitute_test.go`) : clé non déclarée, nœud absent du run, type de nœud inconnu, type
-différent de celui du paramètre, clé obligatoire absente, valeur du mauvais type.
+différent de celui du paramètre, clé obligatoire absente, valeur du mauvais type. L'exception du rejeu est vérifiée
+dans le même fichier par `TestSubstituteOutdatedNodeKeysCountAsMissing` et
+`TestSubstituteOutdatedNodeStillChecksTheDeclaration`, ajoutés après le merge de #171.
 
 Options écartées, pour ce projet :
 - **Toutes facultatives** : la déclaration la plus simple, mais un connecteur cassé passerait inaperçu.
@@ -181,7 +188,7 @@ Options écartées, pour ce projet :
     le signaler.
   - **pas de valeur de secours** : l'utilisateur ne choisit pas le texte qui remplace une valeur manquante.
   - **le type de chaque nœud exécuté** doit accompagner ses valeurs publiées jusqu'à la substitution : le worker le
-    fournit, y compris quand il reprend un run.
+    fournit, y compris quand il reprend un run, et signale les nœuds modifiés depuis leur exécution.
 - **Neutres :**
   - état du run après l'échec d'un nœud : #25 ;
   - champ `optional` dans `about.json` : #24 ;
