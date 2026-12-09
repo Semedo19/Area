@@ -1,0 +1,126 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"area/server/internal/auth"
+	"area/server/internal/generated/publicapi"
+)
+
+// Operations of the local accounts and of the sessions (#37, ADR 0008).
+// The confirmation of accounts (#79) is not checked yet: an account can log
+// in as soon as it is registered.
+
+func (s *Server) Register(ctx context.Context, request publicapi.RegisterRequestObject) (publicapi.RegisterResponseObject, error) {
+	_, err := s.accounts.Register(ctx, request.Body.Email, request.Body.Password)
+	var invalid *auth.ValidationError
+	switch {
+	case errors.As(err, &invalid):
+		failed, err := validationFailed(invalid)
+		if err != nil {
+			return nil, err
+		}
+		return publicapi.Register422JSONResponse{ValidationFailedJSONResponse: failed}, nil
+	case errors.Is(err, auth.ErrEmailTaken):
+		return publicapi.Register409JSONResponse{ConflictJSONResponse: publicapi.ConflictJSONResponse{
+			Code:    publicapi.ApiErrorCodeEmailAlreadyRegistered,
+			Message: "email already registered",
+		}}, nil
+	case err != nil:
+		return nil, err
+	}
+	return publicapi.Register201Response{}, nil
+}
+
+func (s *Server) CreateSession(ctx context.Context, request publicapi.CreateSessionRequestObject) (publicapi.CreateSessionResponseObject, error) {
+	token, err := s.accounts.Login(ctx, request.Body.Email, request.Body.Password)
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return publicapi.CreateSession401JSONResponse(invalidCredentials), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cookie := sessionCookieHeader(token)
+	return publicapi.CreateSession204Response{
+		Headers: publicapi.CreateSession204ResponseHeaders{SetCookie: &cookie},
+	}, nil
+}
+
+func (s *Server) CreateToken(ctx context.Context, request publicapi.CreateTokenRequestObject) (publicapi.CreateTokenResponseObject, error) {
+	token, err := s.accounts.Login(ctx, request.Body.Email, request.Body.Password)
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return publicapi.CreateToken401JSONResponse(invalidCredentials), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return publicapi.CreateToken200JSONResponse{Token: token}, nil
+}
+
+func (s *Server) DeleteSession(ctx context.Context, _ publicapi.DeleteSessionRequestObject) (publicapi.DeleteSessionResponseObject, error) {
+	session, err := sessionFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.accounts.Logout(ctx, session.Session); err != nil {
+		return nil, err
+	}
+	var response publicapi.DeleteSession204Response
+	if session.viaCookie {
+		cleared := clearedSessionCookieHeader()
+		response.Headers.SetCookie = &cleared
+	}
+	return response, nil
+}
+
+func (s *Server) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject) (publicapi.GetMeResponseObject, error) {
+	session, err := sessionFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	account := session.Account
+	return publicapi.GetMe200JSONResponse{
+		Id:        account.ID,
+		Email:     openapi_types.Email(account.Email),
+		CreatedAt: account.CreatedAt.UTC(),
+	}, nil
+}
+
+// invalidCredentials answers a wrong address or password, without telling
+// which one.
+var invalidCredentials = publicapi.ApiError{
+	Code:    publicapi.ApiErrorCodeInvalidCredentials,
+	Message: "invalid email or password",
+}
+
+// validationFailed turns the broken rules of a registration into the 422
+// answer of the contract: one error per field, with its code and arguments.
+func validationFailed(invalid *auth.ValidationError) (publicapi.ValidationFailedJSONResponse, error) {
+	errs := make([]publicapi.ValidationError, 0, len(invalid.Violations))
+	for _, violation := range invalid.Violations {
+		code, args, err := validationCode(violation.Rule)
+		if err != nil {
+			return publicapi.ValidationFailedJSONResponse{}, err
+		}
+		errs = append(errs, publicapi.ValidationError{Code: code, Path: violation.Field, Args: args})
+	}
+	return publicapi.ValidationFailedJSONResponse{Errors: errs}, nil
+}
+
+func validationCode(rule auth.Rule) (publicapi.ValidationErrorCode, *map[string]string, error) {
+	switch rule {
+	case auth.RuleInvalidEmail:
+		return publicapi.ValidationErrorCodeInvalidEmail, nil, nil
+	case auth.RulePasswordTooShort:
+		return publicapi.ValidationErrorCodePasswordTooShort, &map[string]string{"min": strconv.Itoa(auth.MinPasswordLength)}, nil
+	case auth.RulePasswordTooLong:
+		return publicapi.ValidationErrorCodePasswordTooLong, &map[string]string{"max": strconv.Itoa(auth.MaxPasswordLength)}, nil
+	default:
+		return "", nil, fmt.Errorf("no validation code for rule %d", rule)
+	}
+}

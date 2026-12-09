@@ -9,7 +9,6 @@ import (
 	"net/http"
 
 	"area/server/internal/apidocs"
-	"area/server/internal/config"
 	"area/server/internal/generated/publicapi"
 	"area/server/internal/httpserver"
 )
@@ -24,15 +23,18 @@ const BaseURL = "/api"
 // a workflow, stays far below.
 const MaxBodyBytes = 1 << 20
 
-// NewRouter returns the HTTP handler of the API service.
+// NewRouter returns the HTTP handler of the API service, serving the
+// operations of server.
 //
 // The routes are registered on a standard *http.ServeMux (ADR 0015): every
 // operation of the public contract, through the code generated from it, and
 // the description of the API with its browsable interface (ADR 0018). The
-// health endpoint (#67) will be registered on this mux too.
-func NewRouter(logger *slog.Logger) http.Handler {
+// health endpoint (#67) will be registered on this mux too. Every operation
+// that the contract does not declare public needs a session (ADR 0008).
+func NewRouter(logger *slog.Logger, server *Server) http.Handler {
 	mux := http.NewServeMux()
-	operations := publicapi.NewStrictHandlerWithOptions(&Server{}, nil, publicapi.StrictHTTPServerOptions{
+	middlewares := []publicapi.StrictMiddlewareFunc{server.authenticate}
+	operations := publicapi.NewStrictHandlerWithOptions(server, middlewares, publicapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  invalidRequest,
 		ResponseErrorHandlerFunc: internalError(logger),
 	})
@@ -58,14 +60,14 @@ func boundBody(next http.Handler) http.Handler {
 	return http.MaxBytesHandler(next, MaxBodyBytes)
 }
 
-// Run serves the API on cfg.Port until ctx is cancelled, then shuts down
-// gracefully.
-func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	listener, err := httpserver.Listen(ctx, cfg.Port)
+// Run serves the operations of server on port until ctx is cancelled, then
+// shuts down gracefully.
+func Run(ctx context.Context, port int, server *Server, logger *slog.Logger) error {
+	listener, err := httpserver.Listen(ctx, port)
 	if err != nil {
 		return fmt.Errorf("api: %w", err)
 	}
-	if err := httpserver.Serve(ctx, listener, NewRouter(logger), logger); err != nil {
+	if err := httpserver.Serve(ctx, listener, NewRouter(logger, server), logger); err != nil {
 		return fmt.Errorf("api: %w", err)
 	}
 	return nil

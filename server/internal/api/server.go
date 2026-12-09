@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 
+	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
 )
 
@@ -13,7 +14,20 @@ import (
 // The routes are therefore all mounted, and the compiler lists what a
 // contract change adds. The features add their dependencies (database,
 // connectors) as fields.
-type Server struct{}
+type Server struct {
+	// accounts registers accounts and holds the sessions (#37).
+	accounts *auth.Service
+	// webOrigin is the only Origin allowed to log in on the web, and to
+	// send the session cookie on a request that changes data
+	// (config.Config.WebOrigin).
+	webOrigin string
+}
+
+// NewServer returns the operations of the API, on top of accounts. With an
+// empty webOrigin, the web client can neither log in nor change data.
+func NewServer(accounts *auth.Service, webOrigin string) *Server {
+	return &Server{accounts: accounts, webOrigin: webOrigin}
+}
 
 var _ publicapi.StrictServerInterface = (*Server)(nil)
 
@@ -33,26 +47,6 @@ func (*Server) ConfirmAccount(context.Context, publicapi.ConfirmAccountRequestOb
 
 func (*Server) ResendConfirmation(context.Context, publicapi.ResendConfirmationRequestObject) (publicapi.ResendConfirmationResponseObject, error) {
 	return publicapi.ResendConfirmation500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) Register(context.Context, publicapi.RegisterRequestObject) (publicapi.RegisterResponseObject, error) {
-	return publicapi.Register500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) DeleteSession(context.Context, publicapi.DeleteSessionRequestObject) (publicapi.DeleteSessionResponseObject, error) {
-	return publicapi.DeleteSession500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) CreateSession(context.Context, publicapi.CreateSessionRequestObject) (publicapi.CreateSessionResponseObject, error) {
-	return publicapi.CreateSession500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) CreateToken(context.Context, publicapi.CreateTokenRequestObject) (publicapi.CreateTokenResponseObject, error) {
-	return publicapi.CreateToken500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) GetMe(context.Context, publicapi.GetMeRequestObject) (publicapi.GetMeResponseObject, error) {
-	return publicapi.GetMe500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
 func (*Server) ListRuns(context.Context, publicapi.ListRunsRequestObject) (publicapi.ListRunsResponseObject, error) {

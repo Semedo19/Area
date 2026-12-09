@@ -13,14 +13,13 @@ import (
 	"time"
 
 	"area/server/internal/api"
-	"area/server/internal/config"
 	"area/server/internal/httpserver"
 	"area/server/internal/logging"
 )
 
 func TestNewRouterLogsEveryRequestAsJSON(t *testing.T) {
 	var out bytes.Buffer
-	router := api.NewRouter(logging.New(&out, slog.LevelInfo))
+	router := api.NewRouter(logging.New(&out, slog.LevelInfo), newServer())
 	recorder := httptest.NewRecorder()
 
 	router.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/no-route-yet", nil))
@@ -54,7 +53,7 @@ func TestRunFailsWhenThePortIsTaken(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), runTimeout)
 	defer cancel()
 
-	err = api.Run(ctx, config.Config{Port: port}, logging.New(&out, slog.LevelInfo))
+	err = api.Run(ctx, port, newServer(), logging.New(&out, slog.LevelInfo))
 
 	if err == nil || !strings.Contains(err.Error(), "listen") {
 		t.Fatalf("Run() = %v, want a listen error", err)
@@ -67,7 +66,7 @@ func TestRunStopsCleanlyWhenTheContextIsCancelled(t *testing.T) {
 	cancel()
 
 	// Port 0 lets the system pick a free port.
-	err := api.Run(ctx, config.Config{Port: 0}, logging.New(&out, slog.LevelInfo))
+	err := api.Run(ctx, 0, newServer(), logging.New(&out, slog.LevelInfo))
 
 	if err != nil {
 		t.Fatalf("Run() = %v, want nil after a graceful shutdown", err)
