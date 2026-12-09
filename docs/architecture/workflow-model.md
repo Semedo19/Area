@@ -62,7 +62,7 @@ Le modèle ne fixe aucun nombre maximal de réactions, ni dans le contrat, ni en
 L'API manipule un arbre, la base une ligne par nœud (ADR 0007). Une règle est garantie à un ou plusieurs de ces
 niveaux :
 
-| Règle | Forme de l'API | Base (schéma du PoC, migration à venir : #30) | Validation du serveur |
+| Règle | Forme de l'API | Base ([modèle de persistance](persistence-model.md)) | Validation du serveur |
 | ----- | :------------: | :-------------------------------------------: | :-------------------: |
 | un seul trigger, en tête | oui | oui | |
 | au plus une condition, jamais dans une branche | oui | oui | |
@@ -73,7 +73,7 @@ niveaux :
 | au moins une réaction | | | oui |
 | deux nœuds ne partagent ni une place ni un identifiant | | oui | oui |
 
-En base, le MVP s'écrit ainsi (`spikes/workflow-model/schema.sql`, sur la branche `spike/workflow-model`) :
+En base, le MVP s'écrit ainsi (`server/migrations/00001_create_workflows.sql`) :
 
 | `node_id` | `kind` | `branch` | `position` | `type` |
 | --------- | ------ | -------- | ---------- | ------ |
@@ -267,7 +267,7 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
 | Contrat : workflows, validation, `about.json`, runs | mergé (`contracts/openapi.yaml`, #32) |
 | Registre des types de nœud et validation de leurs paramètres (ENG-EXT) | mergé (`server/internal/node`, #40) |
 | Reconnaissance des key paths | mergée (`server/internal/keypath`) |
-| Schéma en base et règles qu'elle garantit | prouvé par le PoC de l'ADR 0007 ; migration : #30 |
+| Schéma en base et règles qu'elle garantit | migration et tests (#30), voir [le modèle de persistance](persistence-model.md) |
 | Endpoint `about.json` généré depuis le registre | #41 |
 | API des workflows et validation de la structure | #42 |
 | Validation des key paths à l'enregistrement | #68 |
