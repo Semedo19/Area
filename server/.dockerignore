@@ -3,3 +3,6 @@
 internal/generated/
 internal/apidocs/openapi.yaml
 internal/apidocs/ui/swagger-ui*
+# Left by an npm install run by mistake in internal/apidocs (ADR 0018): never
+# part of the build context.
+internal/apidocs/node_modules/
