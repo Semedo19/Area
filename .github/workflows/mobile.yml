@@ -80,9 +80,14 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
+          # A cache restored on an exact key is never saved again. pubspec.lock
+          # changes the key when a Flutter plugin brings new Android
+          # dependencies, so that they are cached instead of downloaded from
+          # Maven Central on every build (429 Too Many Requests, #187).
           cache-dependency-path: |
             mobile/android/**/*.gradle.kts
             mobile/android/gradle/wrapper/gradle-wrapper.properties
+            mobile/pubspec.lock
 
       - name: Set up Flutter (version from mobile/pubspec.yaml)
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
