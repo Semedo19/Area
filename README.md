@@ -165,11 +165,11 @@ passe du rôle et, pour l'API, `WEB_ORIGIN`. Au démarrage, l'API vérifie que l
 
 Le service des connecteurs est le seul à appeler des services tiers. Tous ses appels passent par le client de
 `internal/outbound`, borné par trois délais ; le lint refuse le client par défaut de Go, qui n'en a aucun. Un délai
-dépassé fait échouer le nœud en `timeout`, temporaire : le run sera réessayé (ADR 0013).
+dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `timeout`, temporaire : le run sera réessayé (ADR 0013).
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
-| `OUTBOUND_CONNECT_TIMEOUT` | connexion TCP et négociation TLS | durée Go (`5s`, `1500ms`), de 1ms à 2 min | `5s` |
+| `OUTBOUND_CONNECT_TIMEOUT` | connexion TCP, puis négociation TLS : chacune a ce délai, la phase de connexion peut donc durer le double | durée Go (`5s`, `1500ms`), de 1ms à 2 min | `5s` |
 | `OUTBOUND_HEADER_TIMEOUT` | attente des en-têtes de la réponse, une fois la requête envoyée | idem, au plus `OUTBOUND_TIMEOUT` | `10s` |
 | `OUTBOUND_TIMEOUT` | appel entier, lecture de la réponse comprise | idem | `15s` |
 

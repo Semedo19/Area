@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -130,7 +132,10 @@ func TestBodyErrorIsWrapped(t *testing.T) {
 		_, _ = w.Write(payload)
 	}))
 	defer server.Close()
-	req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
 
 	resp, err := outbound.New(testTimeouts).Do(req)
 	if err != nil {
@@ -145,9 +150,9 @@ func TestBodyErrorIsWrapped(t *testing.T) {
 }
 
 func TestRedirectStaysOnTheSameHost(t *testing.T) {
-	var reached bool
+	var reached atomic.Bool
 	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
-		reached = true
+		reached.Store(true)
 	}))
 	defer other.Close()
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +178,7 @@ func TestRedirectStaysOnTheSameHost(t *testing.T) {
 	t.Run("another host is refused", func(t *testing.T) {
 		_, got := get(t, service.URL+"/away")
 		assertCode(t, got, node.CodeInvalidResponse, false)
-		if reached {
+		if reached.Load() {
 			t.Fatal("the other host was called")
 		}
 	})
@@ -181,4 +186,35 @@ func TestRedirectStaysOnTheSameHost(t *testing.T) {
 		_, got := get(t, service.URL+"/loop")
 		assertCode(t, got, node.CodeInvalidResponse, false)
 	})
+}
+
+func TestCloseIdleConnectionsReachesThePool(t *testing.T) {
+	closed := make(chan struct{}, 1)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {}))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateClosed {
+			closed <- struct{}{}
+		}
+	}
+	server.Start()
+	defer server.Close()
+	client := outbound.New(testTimeouts)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatalf("NewRequest() error = %v", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatalf("Do() error = %v", err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+
+	client.CloseIdleConnections()
+
+	select {
+	case <-closed:
+	case <-time.After(slack):
+		t.Fatal("the idle connection was not closed")
+	}
 }

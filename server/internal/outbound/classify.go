@@ -54,6 +54,9 @@ func classifyStatus(status int) *node.Error {
 	switch {
 	case status < http.StatusBadRequest:
 		return nil
+	case status == http.StatusRequestTimeout:
+		// The service gave up waiting for our request: worth another try.
+		return node.Temporary(node.CodeTimeout, message)
 	case status == http.StatusTooManyRequests:
 		return node.Temporary(node.CodeRateLimited, message)
 	case status >= http.StatusInternalServerError:

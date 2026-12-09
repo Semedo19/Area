@@ -27,6 +27,7 @@ func TestClassifyStatus(t *testing.T) {
 		{http.StatusUnauthorized, node.CodeTokenRejected, false},
 		{http.StatusForbidden, node.CodeForbidden, false},
 		{http.StatusNotFound, node.CodeNotFound, false},
+		{http.StatusRequestTimeout, node.CodeTimeout, true},
 		{http.StatusConflict, node.CodeBadRequest, false},
 		{http.StatusUnprocessableEntity, node.CodeBadRequest, false},
 		{http.StatusTooManyRequests, node.CodeRateLimited, true},

@@ -41,10 +41,10 @@ reconnaître comme `rate_limited`. Dans le code, un type de nœud renvoie `node.
 | `service_unavailable` | le service répond `5xx` | temporaire |
 | `rate_limited` | trop de requêtes (`429`, ou la limite propre au service) | temporaire |
 | `network_error` | connexion refusée ou coupée | temporaire |
-| `timeout` | délai dépassé | temporaire |
+| `timeout` | délai dépassé, de notre côté ou du service (`408`) | temporaire |
 | `connectors_unavailable` | service des connecteurs injoignable, vu par le worker | temporaire |
 | `missing_value` | key path manquant dans un paramètre qui n'est pas du texte (ADR 0009) | définitif |
-| `invalid_response` | réponse du service non conforme à la déclaration du nœud (ADR 0009) | définitif |
+| `invalid_response` | réponse du service inutilisable : non conforme à la déclaration du nœud (ADR 0009), plus grosse que 5 Mio, ou redirection vers un autre hôte (`server/internal/outbound`) | définitif |
 | `invalid_params` | paramètres refusés juste avant l'appel, après la substitution ; key path hors déclaration à l'exécution, `left` de la condition compris (ADR 0009) | définitif |
 | `bad_request` | le service refuse la requête (`400`, `422`) | définitif |
 | `forbidden` | le service refuse l'accès (`403`) | définitif |

@@ -84,6 +84,15 @@ type limitedTransport struct {
 	limit int64
 }
 
+// CloseIdleConnections lets Client.CloseIdleConnections reach the pool, at
+// shutdown.
+func (l limitedTransport) CloseIdleConnections() {
+	type idleCloser interface{ CloseIdleConnections() }
+	if c, ok := l.next.(idleCloser); ok {
+		c.CloseIdleConnections()
+	}
+}
+
 func (l limitedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := l.next.RoundTrip(req)
 	if err != nil {
