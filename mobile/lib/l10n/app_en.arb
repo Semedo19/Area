@@ -48,5 +48,110 @@
   "errorAddressInvalid": "Enter a full address starting with http:// or https://, without user name or password.",
   "@errorAddressInvalid": {
     "description": "Validation error: malformed server address."
+  },
+  "homeOpenSettings": "Set the server",
+  "@homeOpenSettings": {
+    "description": "Button on the first screen, when no server address is saved: opens the settings."
+  },
+  "loginTitle": "Sign in",
+  "@loginTitle": {
+    "description": "Title of the sign-in screen."
+  },
+  "loginEmail": "Email",
+  "@loginEmail": {
+    "description": "Label of the email field of the sign-in screen."
+  },
+  "loginPassword": "Password",
+  "@loginPassword": {
+    "description": "Label of the password field of the sign-in screen."
+  },
+  "loginSubmit": "Sign in",
+  "@loginSubmit": {
+    "description": "Button that signs in."
+  },
+  "loginEmailRequired": "Enter your email.",
+  "@loginEmailRequired": {
+    "description": "Validation error: empty email."
+  },
+  "loginPasswordRequired": "Enter your password.",
+  "@loginPasswordRequired": {
+    "description": "Validation error: empty password."
+  },
+  "signOut": "Sign out",
+  "@signOut": {
+    "description": "Button that closes the session."
+  },
+  "workflowsTitle": "Workflows",
+  "@workflowsTitle": {
+    "description": "Title of the workflow list."
+  },
+  "workflowsEmpty": "No workflow yet. Create one on the web.",
+  "@workflowsEmpty": {
+    "description": "Shown when the user has no workflow; workflows are built on the web only."
+  },
+  "workflowActive": "Active",
+  "@workflowActive": {
+    "description": "Status of an active workflow."
+  },
+  "workflowInactive": "Inactive",
+  "@workflowInactive": {
+    "description": "Status of an inactive workflow."
+  },
+  "workflowPaused": "Paused: reconnect a service on the web",
+  "@workflowPaused": {
+    "description": "Status of an active workflow paused because a service must be reconnected (ADR 0008)."
+  },
+  "retry": "Retry",
+  "@retry": {
+    "description": "Button that retries a failed load."
+  },
+  "errorUnreachable": "The server cannot be reached. Check the address and your connection.",
+  "@errorUnreachable": {
+    "description": "No answer from the server."
+  },
+  "errorInvalidCredentials": "Wrong email or password.",
+  "@errorInvalidCredentials": {
+    "description": "Sign-in refused: invalid_credentials."
+  },
+  "errorAccountNotConfirmed": "Confirm your account with the link sent by email first.",
+  "@errorAccountNotConfirmed": {
+    "description": "Sign-in refused: account_not_confirmed."
+  },
+  "errorAccountDisabled": "This account is disabled.",
+  "@errorAccountDisabled": {
+    "description": "Sign-in refused: account_disabled."
+  },
+  "errorSessionExpired": "Your session has expired. Sign in again.",
+  "@errorSessionExpired": {
+    "description": "The server no longer accepts the session: unauthenticated."
+  },
+  "errorTooManyRequests": "Too many attempts. Try again later.",
+  "@errorTooManyRequests": {
+    "description": "Refused: too_many_requests."
+  },
+  "errorNotFound": "This workflow no longer exists.",
+  "@errorNotFound": {
+    "description": "Refused: not_found."
+  },
+  "errorServiceNotLinked": "Link {service} on the web before turning this workflow on.",
+  "@errorServiceNotLinked": {
+    "description": "Activation refused: service_not_linked. The mobile client does not link services.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "errorWorkflowInvalid": "Fix this workflow on the web before turning it on.",
+  "@errorWorkflowInvalid": {
+    "description": "Activation refused by another validation rule."
+  },
+  "errorUnexpected": "Unexpected answer from the server. Check the address, or update the app.",
+  "@errorUnexpected": {
+    "description": "Answer outside the contract, or that this version of the app cannot read."
+  },
+  "errorGeneric": "Something went wrong. Try again.",
+  "@errorGeneric": {
+    "description": "Any other failure."
   }
 }

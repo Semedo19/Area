@@ -2,12 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import 'l10n/app_localizations.dart';
 import 'settings/server_settings.dart';
+import 'session/login_screen.dart';
+import 'session/session.dart';
 import 'settings/settings_screen.dart';
+import 'workflows/workflows_screen.dart';
 
 class AreaApp extends StatelessWidget {
-  const AreaApp({super.key, required this.settings});
+  const AreaApp({super.key, required this.settings, required this.session});
 
   final ServerSettings settings;
+  final Session session;
 
   @override
   Widget build(BuildContext context) {
@@ -26,20 +30,49 @@ class AreaApp extends StatelessWidget {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      home: HomeScreen(settings: settings),
+      home: HomeScreen(settings: settings, session: session),
     );
   }
 }
 
-/// Placeholder until the workflow list (#66): shows the configured server.
+/// What the app shows: the settings until a server address is saved, then
+/// the sign-in screen, then the workflow list.
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.settings});
+  const HomeScreen({super.key, required this.settings, required this.session});
+
+  final ServerSettings settings;
+  final Session session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([settings, session]),
+      builder: (context, _) {
+        if (settings.address == null) {
+          return _NoServerScreen(settings: settings);
+        }
+        if (!session.signedIn) {
+          return LoginScreen(session: session, settings: settings);
+        }
+        return WorkflowsScreen(session: session, settings: settings);
+      },
+    );
+  }
+}
+
+class _NoServerScreen extends StatelessWidget {
+  const _NoServerScreen({required this.settings});
 
   final ServerSettings settings;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    void openSettings() => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(settings: settings),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.appTitle),
@@ -47,27 +80,23 @@ class HomeScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.settings),
             tooltip: l10n.settingsTitle,
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SettingsScreen(settings: settings),
-              ),
-            ),
+            onPressed: openSettings,
           ),
         ],
       ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: ListenableBuilder(
-            listenable: settings,
-            builder: (context, _) {
-              final address = settings.address;
-              return Text(
-                address == null
-                    ? l10n.homeNoServer
-                    : l10n.homeServerAddress(address),
-              );
-            },
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.homeNoServer),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: openSettings,
+                child: Text(l10n.homeOpenSettings),
+              ),
+            ],
           ),
         ),
       ),
