@@ -252,7 +252,7 @@ Les tests de `server/internal/database/schema_test.go` jouent les vraies migrati
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 
 ```bash
-docker compose -f compose.yaml -f compose.dev.yaml up -d --wait
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
 export TEST_DATABASE_URL="postgres://area_migrator:<mot de passe>@127.0.0.1:5432/area"
 export TEST_API_DATABASE_URL="postgres://area_api:<mot de passe>@127.0.0.1:5432/area"
 cd server && go test -count=1 -v ./internal/database

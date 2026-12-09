@@ -15,15 +15,21 @@ docker compose up -d --wait
 `--wait` rend la main quand chaque service est prêt (healthcheck au vert). S'il manque une variable dans `.env`,
 `docker compose` refuse de démarrer et la nomme.
 
-Pour l'instant, le compose lance la base de données et construit l'APK Android du client mobile.
+Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et construit l'APK Android du
+client mobile.
 
 | Service | Résultat |
 | ------- | -------- |
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
+| `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
+| `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
-suivantes réutilisent le cache de Docker.
+suivantes réutilisent le cache de Docker. Le port 8080 de la machine doit être libre.
+
+Si une migration échoue, `docker compose up` sort en erreur et l'API reste arrêtée. La cause est dans
+`docker compose logs migrate`.
 
 ## Base de données
 
@@ -96,7 +102,9 @@ docker compose up -d --wait
 
 ## Serveur
 
-Go, un module dans `server/` (ADR 0001, ADR 0011). Pour l'instant, seul le service API démarre. Toutes les opérations
+Go, un module dans `server/` (ADR 0001, ADR 0011). Un exécutable par service dans `server/cmd/`, et une image par
+service, construite par `server/Dockerfile` (une cible par service). Pour l'instant, seuls `migrate` et l'API
+tournent. Toutes les opérations
 du contrat sont montées sous `/api`, et répondent `500 internal_error` tant que leur fonctionnalité n'est pas écrite.
 
 Le code généré depuis le contrat, la copie du contrat et les fichiers de Swagger UI ne sont pas commités :
@@ -104,13 +112,24 @@ Le code généré depuis le contrat, la copie du contrat et les fichiers de Swag
 serveur ne compile pas. Le premier lancement télécharge Swagger UI (réseau nécessaire) ; les suivants ne le
 retéléchargent que si sa version change (`internal/apidocs/package-lock.json`, ADR 0018).
 
+Hors de Docker, chaque service a besoin de la base (voir « Joindre la base depuis la machine ») et de son propre
+rôle, avec les mots de passe de `.env`. Les lire dans `.env` évite de les taper, donc de les laisser dans
+l'historique du terminal :
+
 ```sh
 cd server
 go generate ./...                    # code généré, description et Swagger UI
+. ../.env                            # variables du shell, non exportées
+export DB_HOST=localhost DB_NAME="$POSTGRES_DB"
+DB_USER=area_migrator DB_PASSWORD="$DB_MIGRATOR_PASSWORD" go run ./cmd/migrate
+export DB_USER=area_api DB_PASSWORD="$DB_API_PASSWORD"
 go run ./cmd/api                     # écoute sur le port 8080
 PORT=9090 LOG_LEVEL=debug go run ./cmd/api
 go test -race ./...
 ```
+
+Si le compose tourne déjà, son service `api` occupe le port 8080 : l'arrêter d'abord (`docker compose stop api`),
+ou lancer l'API sur un autre port (`PORT=9090`).
 
 | Adresse | Contenu |
 | ------- | ------- |
@@ -124,13 +143,21 @@ go test -race ./...
 ### Configuration
 
 Chaque service lit sa configuration dans ses variables d'environnement (ADR 0015). Une variable absente ou vide prend
-sa valeur par défaut. Une valeur invalide arrête le service au démarrage, avec un message qui nomme chaque variable
-en cause.
+sa valeur par défaut ; sans valeur par défaut, elle arrête le service au démarrage. Une valeur invalide l'arrête
+aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
 | `PORT` | port HTTP, sur toutes les interfaces | 1 à 65535 | `8080` |
 | `LOG_LEVEL` | niveau minimal des logs | `debug`, `info`, `warn`, `error` | `info` |
+| `DB_HOST` | hôte de PostgreSQL | `db` dans le compose, `localhost` hors Docker | aucun |
+| `DB_PORT` | port de PostgreSQL | 1 à 65535 | `5432` |
+| `DB_NAME` | base | la valeur de `POSTGRES_DB` | aucun |
+| `DB_USER` | rôle du service (ADR 0014) | `area_migrator`, `area_api`… | aucun |
+| `DB_PASSWORD` | mot de passe de ce rôle, jamais affiché | celui de `.env` | aucun |
+
+Le compose fixe ces variables pour chaque service. Seules deux viennent de `.env` : le nom de la base
+(`POSTGRES_DB`) et le mot de passe du rôle.
 
 ### Logs
 

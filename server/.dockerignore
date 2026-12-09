@@ -1,0 +1,8 @@
+# Files written by go generate on the host: the image generates its own from
+# the contract, so that a stale local copy never ends up in it.
+internal/generated/
+internal/apidocs/openapi.yaml
+internal/apidocs/ui/swagger-ui*
+# Left by an npm install run by mistake in internal/apidocs (ADR 0018): never
+# part of the build context.
+internal/apidocs/node_modules/
