@@ -147,7 +147,7 @@ n'est évalué : ni expression, ni code.
 - Les opérateurs sont publiés dans `about.json` (`condition_operators`), avec leur texte dans chaque langue. Les
   clients n'en codent aucun en dur.
 - Sur une valeur manquante, la condition **n'échoue pas** : la valeur se comporte comme le vide de son type
-  (ADR 0009). Seul un key path hors déclaration la fait échouer (§7).
+  (ADR 0009). Pendant son évaluation, seul un key path hors déclaration la fait échouer (§7).
 
 | Sur une valeur manquante | Opérateurs |
 | ------------------------ | ---------- |

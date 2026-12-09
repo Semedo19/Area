@@ -216,11 +216,14 @@ Un run « en cours » bloque la modification et la suppression du workflow (ADR 
 
 ### Précisions de cette page
 
-L'ADR 0013 ne traite pas deux cas. Cette page les précise, en restant dans ses règles et dans les droits de
+L'ADR 0013 ne traite pas trois cas. Cette page les précise, en restant dans ses règles et dans les droits de
 l'ADR 0010 :
 - **échec avant la condition** : quand une réaction de la chaîne principale arrête le run, la condition n'a pas été
   évaluée, et aucune branche n'est prise. La condition est `skipped`, et aucune réaction des deux branches n'a
   d'étape, comme une branche non prise. Au rejeu, la condition est évaluée avec la définition actuelle ;
+- **échec de la condition** : sur un key path de `left` hors déclaration (`invalid_params`), ou quand le worker la
+  perd (`worker_lost`), la condition est `failed`. Aucune branche n'est prise, et aucune réaction des deux branches
+  n'a d'étape. Au rejeu, la condition est évaluée de nouveau avec la définition actuelle ;
 - **run `held` qui finit `ignored`** : les nœuds qui suivent le nœud en échec restent sans étape. `skipped` reste
   réservé aux runs arrêtés par un échec, et le planificateur, qui passe le run `ignored`, n'écrit que son statut,
   pas ses étapes.
