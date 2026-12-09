@@ -21,8 +21,14 @@ type Scope map[string]Published
 
 // Published is what one node of the run published.
 type Published struct {
-	Type   string // node type id, e.g. "github.issue_opened"
+	Type   string // node type id in the current definition, e.g. "github.issue_opened"
 	Values Values // as Poll or Execute returned them, in canonical form
+
+	// Outdated is set on a replay when the node was modified since it ran
+	// (ADR 0013): its Values follow an older declaration. A key of the
+	// current declaration that is absent from them, or of another type, then
+	// counts as missing instead of failing the node.
+	Outdated bool
 }
 
 // Substitute replaces the key paths in the JSON-decoded params of a REAction
@@ -42,11 +48,12 @@ type Published struct {
 //
 // Before its value is read, a key path is checked against the declarations:
 // its node ran, its node type declares the key, with the type of the
-// parameter for a lone key path, and only an optional key may be missing.
-// The workflow is checked against the same rules when saved; here, breaking
-// one fails the node with invalid_params instead of passing an unknown key
-// off as missing. Both failures are permanent *Error values whose message
-// names parameters and key paths, never a value.
+// parameter for a lone key path, and only an optional key may be missing,
+// except in the values of an Outdated node. The workflow is checked against
+// the same rules when saved; here, breaking one fails the node with
+// invalid_params instead of passing an unknown key off as missing. Both
+// failures are permanent *Error values whose message names parameters and
+// key paths, never a value.
 func (r *Registry) Substitute(typeID string, params map[string]any, scope Scope) (map[string]any, []string, error) {
 	e, ok := r.find(KindReaction, typeID)
 	if !ok {
@@ -146,13 +153,16 @@ func (s *substitution) lookup(p Param, ref keypath.Ref) (decl Output, value any,
 	decl = e.spec.Outputs[i]
 	raw, present := published.Values[ref.Key]
 	if !present || raw == nil {
-		if !decl.Optional {
+		if !decl.Optional && !published.Outdated {
 			return fail("required key missing")
 		}
 		return decl, nil, true
 	}
 	value, got := canonical(decl.Type, raw)
-	if got != "" {
+	switch {
+	case got != "" && published.Outdated:
+		return decl, nil, true
+	case got != "":
 		return fail("want %s, got %s", decl.Type, got)
 	}
 	return decl, value, true
