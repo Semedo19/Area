@@ -1,15 +1,18 @@
 name: Mobile CI
 
-# Runs only when the mobile client or this workflow changes.
+# Runs only when the mobile client, the contract it is generated from, or this
+# workflow changes. Keep these paths identical to the pattern of mirror.yml.
 on:
   pull_request:
     paths:
       - "mobile/**"
+      - "contracts/openapi.yaml"
       - ".github/workflows/mobile.yml"
   push:
     branches: [main]
     paths:
       - "mobile/**"
+      - "contracts/openapi.yaml"
       - ".github/workflows/mobile.yml"
   workflow_dispatch:
 
@@ -41,6 +44,11 @@ jobs:
           channel: stable
           flutter-version-file: mobile/pubspec.yaml
           cache: true
+
+      # The API client is generated from the contract, never committed
+      # (ADR 0011), and pub get needs it: it is a path dependency.
+      - name: Generate the API client
+        run: tool/generate.sh
 
       # --enforce-lockfile fails if pubspec.lock is out of date instead of
       # rewriting it, and checks each package hash (SEC-DEPS).
@@ -97,6 +105,7 @@ jobs:
 
       - name: Build release APK
         run: |
+          tool/generate.sh
           flutter pub get --enforce-lockfile
           flutter build apk --release
 

@@ -28,6 +28,10 @@ services:
   mobile:
     build:
       context: ./mobile
+      # The contract, from which the Dockerfile generates the API client
+      # (ADR 0011).
+      additional_contexts:
+        contracts: ./contracts
       args:
         # Not secret, shown in the build log and the image history. The alias
         # names the key inside the keystore.
