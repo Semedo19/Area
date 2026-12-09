@@ -129,13 +129,14 @@ dans l'heure locale de leurs propres écrans.
   appel au service. Le message cite le paramètre et le key path, jamais une valeur.
 - Le nœud condition applique la même vérification au key path de `left`. Une référence hors déclaration le fait
   échouer en `invalid_params` ; une valeur manquante suit la table ci-dessus.
-- Exception du rejeu (ADR 0013) : les résultats enregistrés d'un nœud modifié depuis son exécution suivent son
-  ancienne déclaration. Pour ce nœud, une clé de sa déclaration actuelle qui en est absente, ou qui y a un autre type,
-  compte comme une valeur manquante, dans un paramètre comme dans le `left` d'une condition, qui suit alors la table
-  ci-dessus. Le worker signale ces nœuds à la substitution et à la condition. Une clé que la déclaration actuelle ne
-  publie pas reste un `invalid_params`.
-- Une valeur manquante ne vient donc que d'une clé facultative déclarée, ou d'un nœud modifié avant un rejeu, même
-  tant que #68 n'est pas fait.
+- Exception du rejeu (ADR 0013) : les résultats enregistrés d'un nœud peuvent suivre une déclaration plus ancienne
+  que l'actuelle, quand le nœud a été modifié depuis son exécution, ou que son type a publié une nouvelle clé depuis
+  (changement compatible, ADR 0012). Pour un tel nœud, une clé de sa déclaration actuelle qui en est absente, ou qui y
+  a un autre type, compte comme une valeur manquante, dans un paramètre comme dans le `left` d'une condition, qui suit
+  alors la table ci-dessus. Le worker signale ces nœuds à la substitution et à la condition, et choisit comment il les
+  détecte. Une clé que la déclaration actuelle ne publie pas reste un `invalid_params`.
+- Une valeur manquante ne vient donc que d'une clé facultative déclarée, ou de résultats enregistrés sous une
+  déclaration plus ancienne, même tant que #68 n'est pas fait.
 
 Raisons qui ont tranché :
 - **Déterministe et testable** : chaque règle tient dans une table, et la même entrée donne toujours le même
@@ -189,7 +190,8 @@ Options écartées, pour ce projet :
     le signaler.
   - **pas de valeur de secours** : l'utilisateur ne choisit pas le texte qui remplace une valeur manquante.
   - **le type de chaque nœud exécuté** doit accompagner ses valeurs publiées jusqu'à la substitution : le worker le
-    fournit, y compris quand il reprend un run, et signale les nœuds modifiés depuis leur exécution.
+    fournit, y compris quand il reprend un run, et signale les nœuds dont les résultats peuvent suivre une
+    déclaration plus ancienne.
 - **Neutres :**
   - état du run après l'échec d'un nœud : #25 ;
   - champ `optional` dans `about.json` : #24 ;
