@@ -1,6 +1,7 @@
 # 0010. Exécution des hooks : file de travail et déduplication des événements
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; complété par l'ADR 0013 (run en attente d'un workflow désactivé, statut d'un run rejoué)
+  et corrigé par l'ADR 0017 (droits des tâches River)
 - **Date :** 2026-12-04
 - **Décideurs :** Thiago (proposition), à valider par Lucas (connecteurs), Guillaume (ADR 0005) et Orion (modèle de
   workflow, rétention)
@@ -113,7 +114,8 @@ Mise en œuvre :
     tâche River. Sans cela, le curseur dépasserait les éléments de la pause et ils seraient perdus ;
 - à chaque cycle, pour chaque workflow qui n'a plus aucune Subscription « à reconnecter », le planificateur applique
   le réglage de la pause à ses runs en attente : avec « traiter », ils reçoivent leur tâche River ; avec « ignorer »,
-  ils sont marqués ignorés ;
+  ils sont marqués ignorés. Si le workflow est désactivé à ce moment, ils sont marqués ignorés quel que soit le
+  réglage, puisque ce qui arrive pendant une désactivation est ignoré (ADR 0013) ;
 - à chaque cycle aussi, un run en attente dont l'élément est plus ancien que la fenêtre de rétention est marqué
   ignoré, même avec « traiter », comme un élément trop ancien retrouvé par le polling. La rafale à la reconnexion
   reste ainsi bornée à la fenêtre de rétention, que la pause vienne de la Subscription du trigger ou d'une réaction ;
@@ -193,15 +195,17 @@ une seule transaction. Droits de chaque rôle PostgreSQL sur les tables concern�
 | ----- | --- | ------------- | ------ | ----------- |
 | `watch` | — | lecture, écriture | — | — |
 | `occurrence` | — | lecture, écriture | — | — |
-| `run` | lecture | création ; statut des runs en attente | lecture, écriture | — |
+| `run` | lecture ; statut d'un run rejoué, de `failed` à `queued` (ADR 0013) | création ; statut des runs en attente | lecture, écriture | — |
 | tâches River | insertion, pour le rejeu (#135) | insertion | lecture, écriture | — |
 | workflow : `active`, `activated_at`, réglage de la pause, trigger | lecture, écriture | lecture | lecture | — |
 | Subscription : état, `reconnected_at`, sans les jetons | lecture | lecture | — | lecture, écriture |
 
 Le worker n'a plus besoin de lire `occurrence`, puisque le run porte les données du trigger. Le planificateur lit
 l'état des Subscriptions pour savoir quels workflows sont en pause (ADR 0008), sans accès aux colonnes des jetons.
-La liste exacte des tables de River et des droits qu'elles demandent reste à vérifier : le PoC tourne en
-superutilisateur.
+L'ADR 0017 corrige la ligne des tâches River : River renvoie la ligne insérée et met à jour une tâche unique déjà
+présente, donc un rôle qui insère des tâches reçoit `INSERT`, `SELECT` et `UPDATE` sur `river_job`, plus `USAGE` sur
+sa séquence. La liste exacte des tables de River et leurs droits rôle par rôle sont écrits avec leurs migrations
+(#45) : le PoC tournait en superutilisateur.
 
 ### Preuve
 

@@ -1,6 +1,7 @@
 # 0014. Compte des migrations et droits des services en base
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; ses points renvoyés à #29 sont tranchés par l'ADR 0017 (outil, lancement, import des
+  migrations de River)
 - **Date :** 2026-12-07
 - **Décideurs :** Thiago (base de données, proposition), à valider par Guillaume (ADR 0005) et Orion
 - **Pourquoi un ADR :** les ADR 0002 et 0005 fixent le but, un rôle par service limité aux données dont il a besoin,
@@ -108,7 +109,8 @@ rejouer telles quelles :
   - **`area_migrator` peut créer des schémas et des extensions *trusted*** : une migration fautive peut en ajouter.
     Elle ne peut toujours pas toucher aux rôles ni aux autres bases.
 - **Neutres :**
-  - l'outil de migration et son lancement restent à #29 ;
+  - l'outil de migration et son lancement, renvoyés à #29, sont tranchés par l'ADR 0017 : goose, joué par
+    `cmd/migrate` avec `area_migrator`, avant les autres services ;
   - **les tables de River** suivent la règle de cet ADR (`GRANT` dans la migration, `USAGE` sur les séquences
-    compris). Leurs droits rôle par rôle et la façon d'importer ses migrations (SQL copié depuis `river migrate-get`
-    ou bibliothèque `rivermigrate`) sont tranchés par #29, avec l'outil de migration.
+    compris). L'ADR 0017 a tranché l'import de leurs migrations : le SQL de `river migrate-get`, repris dans nos
+    fichiers goose. Leurs droits rôle par rôle sont écrits avec ces fichiers (#45).

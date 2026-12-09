@@ -1,6 +1,7 @@
 # 0013. Échec d'un nœud en cours de run : nouvel essai, arrêt et rejeu
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; complété par l'ADR 0009 (complément du 2026-12-09) : un key path hors déclaration à
+  l'exécution fait échouer le nœud en `invalid_params`, définitif
 - **Date :** 2026-12-06
 - **Décideurs :** Thiago (proposition), à valider par Orion (modèle de workflow, valeur manquante, jetons délégués),
   Lucas (connecteurs, contrat v0) et Guillaume (ADR 0005)
@@ -119,6 +120,7 @@ Table par défaut, commune à tous les connecteurs, que chacun peut surcharger p
 | Délai dépassé | temporaire |
 | Connecteurs injoignables, vu par le worker (ADR 0005) | temporaire |
 | `missing_value`, réponse non conforme (ADR 0009) | définitif |
+| `invalid_params` : key path hors déclaration à l'exécution, vérifié avant tout appel au service (ADR 0009) | définitif |
 | Autres `4xx` : `400`, `403`, `404`, `422` | définitif |
 | `401` sur un jeton renouvelable | traité dans le connecteur (ADR 0008) : un renouvellement et un seul nouvel essai |
 | Jeton refusé : `invalid_grant`, `401` qui revient après le renouvellement, `401` sur un jeton qu'on ne peut pas renouveler (GitHub OAuth App), ou Subscription déjà « à reconnecter » | à part : Subscription « à reconnecter », run en attente ; sans appel au fournisseur dans le dernier cas |
