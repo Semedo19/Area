@@ -3,7 +3,7 @@
 - **Statut :** Proposé ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
   client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019 ; complété par
   l'ADR 0013 : un `401` après le renouvellement, ou sur un jeton qu'on ne peut pas renouveler, met aussi la
-  Subscription « à reconnecter »
+  Subscription « à reconnecter » ; algorithme de hachage des mots de passe tranché par l'ADR 0020 (Argon2id)
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -217,7 +217,7 @@ Options écartées, pour ce projet :
   - **la pause se voit seulement dans les clients** : les workflows restent actifs en apparence. Le web et le mobile
     doivent afficher les Subscriptions « à reconnecter » et les workflows en pause.
 - **Neutres :**
-  - algorithme de hachage des mots de passe : #37 ; confirmation des comptes locaux : #79 ;
+  - algorithme de hachage des mots de passe : Argon2id, tranché par l'ADR 0020 ; confirmation des comptes locaux : #79 ;
   - chiffrement des jetons et rotation de la clé : #75 et #107 ;
   - OAuth App ou GitHub App, bot Discord : tranchés par l'ADR 0019 (#26) ;
   - remise de la session OIDC au client mobile : #80 et #99 ;
