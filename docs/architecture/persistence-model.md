@@ -90,10 +90,11 @@ L'en-tête d'un workflow : une ligne par workflow.
 - L'API réécrit `activated_at` à chaque activation, et le garde après une désactivation. Activer un workflow déjà
   actif ne le change pas : le contrat dit « sans effet ». C'est pourquoi les éléments arrivés pendant une
   désactivation sont ignorés : à la réactivation, ils sont antérieurs au nouveau seuil (ADR 0007, ADR 0010).
-- `updated_at` est la date de la version actuelle de la définition. Il vaut `created_at` à la création. Seul
-  `PUT /workflows/{workflow_id}` le change, dans la même requête que `version = version + 1`. Ni l'activation ni
-  `pause_policy` ne le changent. Un run passé se relit avec la définition actuelle (ADR 0007), donc
-  `updated_at > run.created_at` dit directement que la définition a changé depuis le run.
+- `updated_at` est la date de la version actuelle de la définition (contrat : `Workflow.updated_at`). Il vaut
+  `created_at` à la création. Seul `PUT /api/workflows/{workflow_id}` le change, dans la même requête que
+  `version = version + 1`. Ni l'activation ni `pause_policy` ne le changent. Un run passé se relit avec la
+  définition actuelle (ADR 0007), donc `updated_at > run.created_at` dit directement que la définition a changé
+  depuis le run.
 - `next_node_seq` : la base garantit seulement qu'il vaut au moins 1. Un `UPDATE` peut le faire redescendre sans
   erreur. C'est l'API qui garantit qu'il ne redescend jamais et qu'il reste au-dessus de tout `node_N` du workflow,
   pour qu'un identifiant supprimé ne soit jamais redonné.
