@@ -3,8 +3,8 @@
 // Every setting comes from an environment variable (no file, no flag). An
 // unset or empty variable takes its default value, or stops the service at
 // startup when it has none; an invalid one stops it too. Each error names
-// the variable. Secret settings
-// are stored as secret.Value, and their errors never repeat the value.
+// the variable. Secret settings are stored as secret.Value, and their errors
+// never repeat the value.
 package config
 
 import (
