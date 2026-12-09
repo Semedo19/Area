@@ -16,9 +16,9 @@ import (
 
 // These tests apply the real migrations of server/migrations to an empty
 // schema, then check that PostgreSQL itself enforces the workflow model of
-// ADR 0007, whatever the Go code does. Three rules span several rows and
-// stay with the server: the condition is the last node of the main chain,
-// no branch without a condition, and positions without gaps.
+// ADR 0007, whatever the Go code does. PostgreSQL refuses the forbidden
+// shapes that fit in one row. The rules that span several rows stay with the
+// server, and TestWorkflowSchemaLeavesMultiRowRulesToTheServer lists them.
 
 // ownerID is the account that owns the workflows of these tests.
 const ownerID = "00000000-0000-0000-0000-000000000001"
@@ -103,6 +103,18 @@ func TestWorkflowSchemaRejectsInvalidShapes(t *testing.T) {
 	}{
 		{"a second trigger", insertNode,
 			[]any{id, "node_9", "trigger", "main", 9, "github.issue_opened", "{}"}, "trigger_comes_first"},
+		// At main/0 the trigger is in its place: only its name is wrong. The
+		// CHECK constraints run before the unique key on (branch, position).
+		{"a trigger not named trigger", insertNode,
+			[]any{id, "node_9", "trigger", "main", 0, "github.issue_opened", "{}"}, "trigger_is_named_trigger"},
+		{"a reaction named trigger", insertNode,
+			[]any{id, "trigger", "reaction", "then", 9, "x", "{}"}, "trigger_is_named_trigger"},
+		{"an unknown kind", insertNode,
+			[]any{id, "node_9", "loop", "main", 9, "x", "{}"}, "workflow_node_kind_check"},
+		{"an unknown branch", insertNode,
+			[]any{id, "node_9", "reaction", "side", 9, "x", "{}"}, "workflow_node_branch_check"},
+		{"a negative position", insertNode,
+			[]any{id, "node_9", "reaction", "then", -1, "x", "{}"}, "workflow_node_position_check"},
 		{"a second condition", insertNode,
 			[]any{id, "node_9", "condition", "main", 9, nil, "{}"}, "one_condition_per_workflow"},
 		{"a condition inside a branch", insertNode,
@@ -130,6 +142,12 @@ func TestWorkflowSchemaRejectsInvalidShapes(t *testing.T) {
 		{"a name of 101 characters",
 			"UPDATE workflow SET name = $2 WHERE id = $1",
 			[]any{id, strings.Repeat("a", 101)}, "workflow_name_check"},
+		{"a version of 0",
+			"UPDATE workflow SET version = 0 WHERE id = $1",
+			[]any{id}, "workflow_version_check"},
+		{"a next node number of 0",
+			"UPDATE workflow SET next_node_seq = 0 WHERE id = $1",
+			[]any{id}, "workflow_next_node_seq_check"},
 		{"an unknown pause policy",
 			"UPDATE workflow SET pause_policy = 'later' WHERE id = $1",
 			[]any{id}, "workflow_pause_policy_check"},
@@ -152,6 +170,57 @@ func TestWorkflowSchemaRejectsInvalidShapes(t *testing.T) {
 			var pgErr *pgconn.PgError
 			if !errors.As(err, &pgErr) || pgErr.ConstraintName != tc.constraint {
 				t.Fatalf("got error %v, want a violation of %s", err, tc.constraint)
+			}
+		})
+	}
+}
+
+// TestWorkflowSchemaLeavesMultiRowRulesToTheServer lists shapes that the
+// database accepts although the model forbids them: each rule spans several
+// rows, or depends on the workflow row. The validation of the server (#42)
+// must refuse every one of them on save. Each case breaks a single rule,
+// except the empty workflow: without a trigger, no other node can take
+// main/0, so it also has no reaction.
+func TestWorkflowSchemaLeavesMultiRowRulesToTheServer(t *testing.T) {
+	ctx, _, conn := migratedSchema(t)
+
+	cases := map[string][]node{
+		// The trigger is guaranteed by the shape of the API, not by the database.
+		"no node at all": {},
+		"a trigger and no reaction": {
+			trigger(),
+		},
+		"a reaction after the condition in the main chain": {
+			trigger(),
+			condition("node_1", 1),
+			reaction("node_2", "main", 2),
+			reaction("node_3", "then", 0),
+		},
+		"a gap in the positions": {
+			trigger(),
+			reaction("node_1", "main", 2),
+		},
+		"a condition with both branches empty": {
+			trigger(),
+			reaction("node_1", "main", 1),
+			condition("node_2", 2),
+		},
+		"a branch without a condition": {
+			trigger(),
+			reaction("node_1", "main", 1),
+			reaction("node_2", "then", 0),
+		},
+		// next_node_seq keeps its default of 1: the API must keep it above
+		// every node_N, so that a deleted id is never given again.
+		"a node number not below next_node_seq": {
+			trigger(),
+			reaction("node_42", "main", 1),
+		},
+	}
+	for name, nodes := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := insertWorkflow(ctx, conn, nodes); err != nil {
+				t.Fatalf("refused by the database, but left to the server: %v", err)
 			}
 		})
 	}
