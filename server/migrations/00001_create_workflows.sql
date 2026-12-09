@@ -17,7 +17,8 @@ CREATE TABLE workflow (
   -- threshold of the hooks: only events after it start a run (ADR 0010)
   activated_at  timestamptz,
   pause_policy  text        NOT NULL DEFAULT 'process' CHECK (pause_policy IN ('process', 'ignore')),
-  -- next number of node_N: it never goes down, so a node id is never reused
+  -- next number of node_N. The database only checks >= 1: the API keeps it
+  -- from going down, so a node id is never reused
   next_node_seq integer     NOT NULL DEFAULT 1 CHECK (next_node_seq >= 1),
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),
