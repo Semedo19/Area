@@ -1,7 +1,8 @@
 # 0010. Exécution des hooks : file de travail et déduplication des événements
 
-- **Statut :** Proposé ; complété par l'ADR 0013 (run en attente d'un workflow désactivé, statut d'un run rejoué)
-  et corrigé par l'ADR 0017 (droits des tâches River)
+- **Statut :** Proposé ; complété par l'ADR 0013 (run en attente d'un workflow désactivé) ;
+  tableau des droits modifié par l'ADR 0013 (statut d'un run rejoué) et corrigé par l'ADR 0017 (droits des tâches
+  River)
 - **Date :** 2026-12-04
 - **Décideurs :** Thiago (proposition), à valider par Lucas (connecteurs), Guillaume (ADR 0005) et Orion (modèle de
   workflow, rétention)
@@ -80,7 +81,7 @@ Mise en œuvre :
   absents, vides (`""`, `[]`) ou `null` sont retirés, et le serveur n'ajoute aucune valeur par défaut. `JSONB`
   normalise déjà l'ordre des clés et les espaces. Deux workflows qui surveillent la même chose partagent ainsi la
   surveillance, même si l'un précise un paramètre facultatif vide, et l'ajout d'un paramètre facultatif à une Action,
-  compatible selon l'ADR sur `about.json` (#24), ne sépare pas les surveillances existantes. Les paramètres du trigger
+  compatible selon l'ADR 0012, ne sépare pas les surveillances existantes. Les paramètres du trigger
   ne contiennent jamais de key path, puisque le trigger est le premier nœud (ADR 0007). L'API enregistre ces
   paramètres sous la même forme canonique, quand elle les valide contre le catalogue à l'enregistrement du workflow :
   un workflow correspond à une surveillance par simple égalité ;
@@ -134,7 +135,7 @@ Mise en œuvre :
   en dead letter. `UNIQUE (workflow_id, occurrence_id)` l'accepte, PostgreSQL tenant les `NULL` pour distincts ;
 - la dead letter d'ENG-RETRY est le run, pas la tâche River, que River supprime lui-même après un délai réglable.
   Rejouer un run crée une nouvelle tâche pour son `run_id`, quel que soit son âge. La durée de conservation des
-  runs relève de l'ADR SEC-GDPR ; le rejeu d'un run après une modification du workflow, de #25 et #135 ;
+  runs relève de l'ADR SEC-GDPR ; le rejeu d'un run après une modification du workflow, de l'ADR 0013 et de #135 ;
 - chaque Action fournit un identifiant et une date d'occurrence :
 
 | Action | Identifiant d'occurrence | Date |
@@ -290,8 +291,8 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
     pause produit une rafale de runs à la reconnexion, bornée par la fenêtre de rétention ; ce qui la dépasse est
     ignoré sans que l'utilisateur l'ait choisi.
 - **Neutres :**
-  - le statut « en attente » d'un run s'ajoute à ceux de l'ADR sur la sémantique d'échec (#25) ;
+  - le statut « en attente » d'un run s'ajoute à ceux de l'ADR 0013, qui le nomme `held` ;
   - l'intervalle de polling par Action est configurable, comme la marge de recouvrement ;
   - les Actions qui passent par le bot Discord commun n'ont pas d'abonnement propre : leur rattachement à une
     surveillance reste à préciser avec #85 ;
-  - la politique de retry relève de l'ADR sur la sémantique d'échec (#25) et d'ENG-RETRY (#135).
+  - la politique de retry relève de l'ADR 0013 et d'ENG-RETRY (#135).

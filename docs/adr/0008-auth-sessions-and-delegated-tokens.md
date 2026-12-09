@@ -1,7 +1,9 @@
 # 0008. Sessions, liaison OIDC et cycle de vie des jetons délégués
 
 - **Statut :** Proposé ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
-  client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019
+  client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019 ; complété par
+  l'ADR 0013 : un `401` après le renouvellement, ou sur un jeton qu'on ne peut pas renouveler, met aussi la
+  Subscription « à reconnecter »
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)

@@ -144,7 +144,8 @@ Règles :
   qu'`oapi-codegen` l'inclut dans le code généré (option `embedded-spec`) ;
 - **migrations** : incluses dans le binaire par `//go:embed`. Aucun service ne pouvant modifier le schéma avec son
   rôle limité, un exécutable dédié, `cmd/migrate`, les joue avec le rôle `area_migrator` avant les autres services.
-  Cette piste a été retenue par l'ADR 0017, avec goose comme outil de migration, et le rôle par l'ADR 0014 ;
+  L'ADR 0017 a retenu cette piste, avec goose comme outil de migration, et l'ADR 0014 a créé le rôle
+  `area_migrator` ;
 - **`server/internal/`** : un paquet par service (`api`, `scheduler`, `worker`, `connectors`, avec un sous-paquet par
   service tiers), et un paquet par domaine pour le code partagé par plusieurs services (par exemple `config`, `store`,
   `workflow`). Pas de paquet `utils` ni `common` : chaque paquet porte le nom d'un domaine. Les paquets sont créés par

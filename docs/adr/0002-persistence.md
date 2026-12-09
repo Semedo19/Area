@@ -70,8 +70,8 @@ Options écartées, pour ce projet :
   - moindres privilèges par défaut pour l'utilisateur applicatif ;
   - `pg_dump` et `pg_restore` pour la sauvegarde (SYS-BACKUP), `pg_isready` pour le healthcheck du compose
     (SYS-HEALTH) ;
-  - `SELECT … FOR UPDATE SKIP LOCKED` permet à plusieurs workers de se partager une file stockée en base, si
-    ENG-ASYNC passe par là.
+  - `SELECT … FOR UPDATE SKIP LOCKED` permet à plusieurs workers de se partager une file stockée en base : c'est
+    ce que fait River, retenu pour ENG-ASYNC (ADR 0010).
 - **Négatives :**
   - **mise en route plus lourde des rôles** : un script d'init qui les crée, puis un `GRANT` dans chaque migration
     qui crée une table (ADR 0014). `ALTER DEFAULT PRIVILEGES`, prévu d'abord, est abandonné : il ne sait ni limiter

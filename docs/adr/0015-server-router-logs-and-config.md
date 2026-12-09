@@ -77,9 +77,10 @@ Règles :
   Une valeur invalide arrête le service au démarrage, avec toutes les erreurs dans le même message. Les premières
   variables sont `PORT` (8080 par défaut) et `LOG_LEVEL` (`debug`, `info`, `warn` ou `error`, `info` par défaut).
   L'ADR 0017 y ajoute les variables de la base : `DB_PORT` (5432 par défaut), et `DB_HOST`, `DB_NAME`, `DB_USER` et
-  `DB_PASSWORD`, sans valeur par défaut. Absente, l'une de ces quatre arrête le service avec une erreur qui la nomme,
-  sans afficher sa valeur.
-  Toute nouvelle variable est ajoutée à `config.Load`, à `.env.example` et au README ;
+  `DB_PASSWORD`, sans valeur par défaut, `DB_PASSWORD` en `secret.Value`. Absente ou vide, l'une de ces quatre
+  arrête le service avec une erreur qui la nomme.
+  Toute nouvelle variable est ajoutée à `config.Load`, à `.env.example` et au README, sauf les `DB_*` : le compose
+  les fixe pour chaque service à partir des `DB_<ROLE>_PASSWORD` (ADR 0017) ;
 - **secrets** : toute valeur secrète lue dans la configuration est un `secret.Value`. `fmt`, `encoding/json` et
   `log/slog` l'affichent `[REDACTED]`. Seul `Reveal()` rend la valeur, à l'endroit où elle sert (ouvrir une
   connexion), jamais pour l'afficher. Une erreur de configuration ne répète jamais une valeur secrète ;

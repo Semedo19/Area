@@ -183,9 +183,11 @@ dead letter. Sa période est une valeur de configuration (#135).
 - Le rejeu reprend au premier nœud non réussi du chemin, avec la **définition actuelle** : paramètres actuels, nœuds
   ajoutés avant le nœud en échec compris, puis les nœuds qui le suivent aujourd'hui. Le nœud en échec est retrouvé
   par son identifiant stable (ADR 0007).
-- Si un nœud déjà exécuté (le trigger, ou une réaction réussie) a été modifié, une clé que sa définition actuelle
-  déclare peut manquer dans les résultats enregistrés avec l'ancienne. Un nœud qui la référence la traite comme une
-  valeur manquante, selon l'ADR 0009.
+- Les résultats enregistrés d'un nœud déjà exécuté (le trigger, ou une réaction réussie) peuvent suivre une
+  déclaration plus ancienne que l'actuelle : le nœud a été modifié depuis, ou son type a publié une nouvelle clé
+  (changement compatible, ADR 0012). Une clé de la déclaration actuelle qui en est absente, ou qui y a un autre type,
+  compte comme une valeur manquante pour un nœud qui la référence. Une clé que la déclaration actuelle ne publie
+  pas reste un `invalid_params`. Règle complète : ADR 0009, complément du 2026-12-09.
 - Le rejeu est **refusé** si le workflow est désactivé ou en pause, ou si le nœud en échec a été supprimé ou n'est
   plus dans la branche que le run avait prise.
 - Parcours de correction : le run part en dead letter, l'utilisateur désactive le workflow, corrige, réactive, puis
@@ -228,7 +230,7 @@ l'est pas.
   écritures tiennent dans les droits existants : le worker écrit les runs et lit les tâches River, et le
   planificateur écrit le statut des runs en attente.
 
-Chacun de ces ADR reçoit un renvoi vers celui-ci après le merge.
+Chacun de ces ADR renvoie vers celui-ci dans son statut.
 
 ### Raisons qui ont tranché
 

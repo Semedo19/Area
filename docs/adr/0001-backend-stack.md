@@ -11,9 +11,8 @@
 
 - Le serveur d'application porte toute la logique métier : comptes, OAuth2 et OIDC, moteur de workflow, hooks qui
   tournent sans client ouvert, description OpenAPI servie.
-- Architecture en **microservices**, retenue par l'équipe. Elle sera justifiée dans un ADR dédié, numéroté à partir
-  de 0005 (voir #44). Chaque service est un conteneur de plus dans le Docker Compose, et une étape de plus dans la
-  CI.
+- Architecture en **microservices**, retenue par l'équipe et justifiée par l'ADR 0005. Chaque service est un
+  conteneur de plus dans le Docker Compose, et une étape de plus dans la CI.
 - Fonctionnalités additionnelles retenues qui touchent le serveur : ENG-ASYNC (worker séparé), ENG-EXT,
   SEC-CRYPTO, SEC-DEPS, SYS-HEALTH (voir `planning/moscow-features.md`).
 - Équipe de 4, tous débutants sur les technos comparées. Environ 7 semaines entre M1 (30/11) et M3 (18/01).

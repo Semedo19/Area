@@ -57,8 +57,9 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River (`INSERT`, `SELECT`, 
 Échanges :
 - l'API, le planificateur et le worker appellent les connecteurs en HTTP sur le réseau interne du Docker Compose ;
 - le travail passe du planificateur au worker par la file River, stockée dans PostgreSQL (ADR 0010) ;
-- seule l'API sert les clients. Le retour OAuth2 redirige vers le client, qui termine la liaison auprès de l'API avec
-  sa propre session ; l'API transmet alors le code aux connecteurs (ADR 0016) ;
+- seule l'API sert les clients. L'API reçoit le retour OAuth2 et redirige vers le client, qui termine la liaison
+  auprès de l'API avec sa propre session ; l'API transmet alors le code et le vérificateur PKCE aux connecteurs
+  (ADR 0016) ;
 - seuls les connecteurs reçoivent la clé de chiffrement des jetons, et ils ne renvoient jamais de jeton.
 
 Raisons qui ont tranché :

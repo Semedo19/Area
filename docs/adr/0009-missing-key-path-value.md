@@ -1,6 +1,7 @@
 # 0009. Valeur manquante à l'exécution d'un key path
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; précisé par l'ADR 0012 (format du champ `optional` dans `about.json`) et par l'ADR 0013
+  (état du run après l'échec d'un nœud)
 - **Date :** 2026-12-05 ; complété le 2026-12-09 : key path hors déclaration à l'exécution (#171, #177)
 - **Décideurs :** Orion (proposition), à valider par Thiago (worker et connecteurs), Lucas (nœud condition) et
   Guillaume (builder)
@@ -20,7 +21,7 @@
   toujours tout. Une issue GitHub peut n'avoir aucun corps, et un événement Calendar aucun lieu.
 - Dans tout cet ADR, « manquante » veut dire absente de la réponse du service, ou `null`. Une chaîne vide ou une liste
   vide est une valeur présente.
-- L'état d'un run après l'échec d'un nœud relève de l'ADR sur la sémantique d'échec (#25).
+- L'état d'un run après l'échec d'un nœud relève de l'ADR 0013.
 
 ## Options envisagées
 
@@ -77,7 +78,7 @@ atteindre l'exécution, par exemple `{{ trigger.titel }}`.
 
 ### Clés obligatoires et facultatives
 
-- La déclaration d'une clé publiée gagne un champ `optional`. Son format dans `about.json` relève de #24.
+- La déclaration d'une clé publiée gagne un champ `optional`. Son format dans `about.json` est fixé par l'ADR 0012.
 - Avant de publier, les connecteurs contrôlent la réponse du service. Une clé obligatoire absente, ou une valeur du
   mauvais type, fait échouer le nœud qui publie : la réponse n'est pas conforme à la déclaration. Une clé facultative
   absente est publiée comme manquante.
@@ -88,7 +89,7 @@ atteindre l'exécution, par exemple `{{ trigger.titel }}`.
 - Paramètre texte : la référence devient une chaîne vide. L'étape du run enregistre la liste des key paths manquants,
   qui apparaît dans l'historique, sur le web et le mobile.
 - Paramètre d'un autre type, qui ne contient qu'un key path : le nœud échoue avec le code `missing_value` et le key
-  path concerné. Le run suit alors la sémantique d'échec de #25.
+  path concerné. Le run suit alors la sémantique d'échec de l'ADR 0013.
 - `missing_value` et une réponse non conforme sont des échecs définitifs : la même entrée donnerait le même résultat.
   Ils ne sont jamais réessayés (ENG-RETRY).
 - La substitution ne parcourt le paramètre qu'une fois. Une valeur qui contient elle-même `{{ … }}`, par exemple le
@@ -193,6 +194,6 @@ Options écartées, pour ce projet :
     fournit, y compris quand il reprend un run, et signale les nœuds dont les résultats peuvent suivre une
     déclaration plus ancienne.
 - **Neutres :**
-  - état du run après l'échec d'un nœud : #25 ;
-  - champ `optional` dans `about.json` : #24 ;
+  - état du run après l'échec d'un nœud : ADR 0013 ;
+  - champ `optional` dans `about.json` : ADR 0012 ;
   - mise en œuvre : substitution (#43, PR #171), nœud condition (#44), contrôle des réponses dans chaque connecteur.

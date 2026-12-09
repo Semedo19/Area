@@ -1,6 +1,6 @@
 # 0006. Contrat API et génération du code
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; précisé par l'ADR 0018 : l'interface navigable est Swagger UI, embarqué dans le serveur
 - **Date :** 2026-12-03
 - **Décideurs :** Guillaume (proposition et client web), à valider par Orion et Thiago (serveur Go) et Lucas (client
   mobile)
@@ -93,5 +93,5 @@ PoC `spikes/openapi/`, lancé le 03/12, avec 3 endpoints, leurs erreurs et un sc
     avoir un cas de succès et un cas d'échec.
 - **Neutres :**
   - interface navigable : Swagger UI embarqué dans le serveur, choisi par l'ADR 0018 (#36) ;
-  - emplacement du contrat et choix de versionner ou non le code généré, avec l'ADR sur l'arborescence (#19) ;
+  - emplacement du contrat et choix de versionner ou non le code généré : ADR 0011 ;
   - contrat interne des connecteurs séparé du contrat public (ADR 0005).

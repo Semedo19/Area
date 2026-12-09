@@ -1,6 +1,7 @@
 # 0007. Modèle de workflow et validation à l'enregistrement
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; modifié par l'ADR 0013 sur un point : un run en attente d'une reconnexion (`held`) ne
+  bloque pas la modification du workflow
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base et worker), Guillaume (builder web) et Lucas (client
   mobile, nœud condition)
