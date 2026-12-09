@@ -1,6 +1,6 @@
 # 0012. Schéma de `about.json` et politique de version
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; forme d'abonnement de Discord tranchée par l'ADR 0019 (`oauth2`)
 - **Date :** 2026-12-05
 - **Décideurs :** Orion (proposition), à valider par Guillaume (builder web), Lucas (client mobile) et Thiago
   (connecteurs)

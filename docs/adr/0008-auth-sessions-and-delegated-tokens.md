@@ -1,7 +1,7 @@
 # 0008. Sessions, liaison OIDC et cycle de vie des jetons délégués
 
 - **Statut :** Proposé ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
-  client termine la liaison avec sa propre session
+  client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -36,7 +36,7 @@
 | GitHub, OAuth App | sans expiration | aucun |
 | GitHub, GitHub App | 8 h | à usage unique : chaque renouvellement invalide le précédent |
 
-- Le choix entre OAuth App et GitHub App relève de #26. Le refresh token à usage unique est le cas le plus strict, et
+- Le choix entre OAuth App et GitHub App relève de #26 (tranché par l'ADR 0019 : OAuth App). Le refresh token à usage unique est le cas le plus strict, et
   c'est lui que le PoC reproduit.
 
 ## Options envisagées

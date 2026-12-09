@@ -7,6 +7,9 @@
 - **Pourquoi un ADR :** ce choix fixe les droits que l'application obtient sur le compte GitHub de chaque
   utilisateur, ce qu'un jeton volé permettrait, et la façon dont un utilisateur relie Discord. Le changer après le MVP
   obligerait chaque utilisateur à relier ses services à nouveau, et changerait les paramètres des nœuds.
+- **Relations :** cet ADR **tranche deux points laissés ouverts** par l'ADR 0008 (OAuth App ou GitHub App) et l'ADR 0012
+  (forme d'abonnement de Discord). Il **précise l'ADR 0016** : pour Discord, les connecteurs échangent le code mais ne
+  gardent aucun jeton, seulement le serveur relié.
 
 ## Contexte
 
