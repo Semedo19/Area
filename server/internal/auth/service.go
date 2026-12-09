@@ -1,0 +1,210 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"runtime"
+	"sync"
+	"time"
+)
+
+// Lifetimes of a session (ADR 0008).
+const (
+	// IdleTimeout: a session unused for this long has expired.
+	IdleTimeout = 14 * 24 * time.Hour
+	// MaxLifetime: a session has expired this long after the login, used or
+	// not.
+	MaxLifetime = 30 * 24 * time.Hour
+	// TouchInterval: the date of last use is written at most this often, not
+	// on every request.
+	TouchInterval = time.Hour
+)
+
+// dummyHash is hashed against when an address has no account, or an account
+// has no password: the time of the answer then does not tell whether the
+// address has an account. It is computed once, by the first NewService.
+var dummyHash = sync.OnceValues(func() (string, error) {
+	return HashPassword("dummy password of no account")
+})
+
+// Service registers accounts and opens, checks and closes sessions.
+type Service struct {
+	store Store
+	now   func() time.Time
+	// hashing holds one slot per password being hashed. Each hash takes
+	// argonMemoryKiB: without a bound, a burst of logins could exhaust the
+	// memory of the service (ADR 0020).
+	hashing chan struct{}
+}
+
+// NewService returns a Service that keeps its data in store. It hashes at
+// most one password per CPU at a time.
+func NewService(store Store) *Service {
+	// Computed now rather than on the first login with an unknown address,
+	// which would otherwise take twice as long as the others. An error is
+	// kept, and returned by that login.
+	_, _ = dummyHash()
+	return &Service{
+		store:   store,
+		now:     time.Now,
+		hashing: make(chan struct{}, runtime.GOMAXPROCS(0)),
+	}
+}
+
+// Register creates an account. It returns a *ValidationError listing every
+// broken rule, or ErrEmailTaken.
+func (s *Service) Register(ctx context.Context, email, password string) (Account, error) {
+	if err := validateRegistration(email, password); err != nil {
+		return Account{}, err
+	}
+	var hash string
+	err := s.withHashing(ctx, func() error {
+		var err error
+		hash, err = HashPassword(password)
+		return err
+	})
+	if err != nil {
+		return Account{}, fmt.Errorf("hash password: %w", err)
+	}
+	account, err := s.store.CreateAccount(ctx, email, hash)
+	if err != nil {
+		return Account{}, fmt.Errorf("create account: %w", err)
+	}
+	return account, nil
+}
+
+// Login checks a password and opens a session. It returns the token to give
+// the client, or ErrInvalidCredentials, whether the address is unknown or
+// the password wrong.
+func (s *Service) Login(ctx context.Context, email, password string) (string, error) {
+	// Out of the bounds of a registration, the password cannot be right: it
+	// is refused without being hashed (contract, POST /auth/session).
+	if _, ok := passwordLengthRule(password); !ok {
+		return "", ErrInvalidCredentials
+	}
+	account, hash, err := s.credentials(ctx, email)
+	if err != nil {
+		return "", err
+	}
+	match, err := s.verify(ctx, hash, password)
+	if err != nil {
+		return "", err
+	}
+	if !match {
+		return "", ErrInvalidCredentials
+	}
+	return s.openSession(ctx, account)
+}
+
+// credentials returns the account of email and its password hash. An address
+// without account, or that registration would refuse, gives an empty hash:
+// the latter is not even looked up, since PostgreSQL rejects some of them
+// (a NUL byte), which would answer 500 instead of invalid_credentials.
+func (s *Service) credentials(ctx context.Context, email string) (Account, string, error) {
+	if !validEmail(email) {
+		return Account{}, "", nil
+	}
+	account, hash, err := s.store.Credentials(ctx, email)
+	if errors.Is(err, ErrNotFound) {
+		return Account{}, "", nil
+	}
+	if err != nil {
+		return Account{}, "", fmt.Errorf("read credentials: %w", err)
+	}
+	return account, hash, nil
+}
+
+// verify reports whether password matches hash. An empty hash never matches,
+// but a dummy one is still hashed, so that the answer takes the same time.
+func (s *Service) verify(ctx context.Context, hash, password string) (bool, error) {
+	known := hash != ""
+	if !known {
+		dummy, err := dummyHash()
+		if err != nil {
+			return false, fmt.Errorf("hash dummy password: %w", err)
+		}
+		hash = dummy
+	}
+	var match bool
+	err := s.withHashing(ctx, func() error {
+		var err error
+		match, err = VerifyPassword(hash, password)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("verify password: %w", err)
+	}
+	return known && match, nil
+}
+
+func (s *Service) openSession(ctx context.Context, account Account) (string, error) {
+	token, hash, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	now := s.now()
+	session := Session{TokenHash: hash, Account: account, CreatedAt: now, LastSeenAt: now}
+	if err := s.store.CreateSession(ctx, session); err != nil {
+		return "", fmt.Errorf("create session: %w", err)
+	}
+	return token, nil
+}
+
+// Authenticate returns the session of a token sent by a client, and records
+// its use. It returns ErrUnauthenticated when the token is malformed,
+// unknown or expired; an expired session is deleted on the way.
+func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
+	hash, ok := hashToken(token)
+	if !ok {
+		return Session{}, ErrUnauthenticated
+	}
+	session, err := s.store.Session(ctx, hash)
+	if errors.Is(err, ErrNotFound) {
+		return Session{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return Session{}, fmt.Errorf("read session: %w", err)
+	}
+
+	now := s.now()
+	if expired(session, now) {
+		if err := s.store.DeleteSession(ctx, hash); err != nil {
+			return Session{}, fmt.Errorf("delete expired session: %w", err)
+		}
+		return Session{}, ErrUnauthenticated
+	}
+	if now.Sub(session.LastSeenAt) < TouchInterval {
+		return session, nil
+	}
+	if err := s.store.TouchSession(ctx, hash, now); err != nil {
+		return Session{}, fmt.Errorf("touch session: %w", err)
+	}
+	touched := session
+	touched.LastSeenAt = now
+	return touched, nil
+}
+
+func expired(session Session, now time.Time) bool {
+	return now.Sub(session.LastSeenAt) >= IdleTimeout || now.Sub(session.CreatedAt) >= MaxLifetime
+}
+
+// Logout deletes a session.
+func (s *Service) Logout(ctx context.Context, session Session) error {
+	if err := s.store.DeleteSession(ctx, session.TokenHash); err != nil {
+		return fmt.Errorf("delete session: %w", err)
+	}
+	return nil
+}
+
+// withHashing runs hash once a hashing slot is free, or gives up when ctx
+// ends first.
+func (s *Service) withHashing(ctx context.Context, hash func() error) error {
+	select {
+	case s.hashing <- struct{}{}:
+	case <-ctx.Done():
+		return fmt.Errorf("wait for a hashing slot: %w", ctx.Err())
+	}
+	defer func() { <-s.hashing }()
+	return hash()
+}
