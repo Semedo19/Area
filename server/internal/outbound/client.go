@@ -15,7 +15,7 @@
 //     maxRedirects times: the token a connector adds to each request must
 //     never reach another host.
 //
-// The values come from the environment (config.LoadOutbound).
+// The values come from the environment, through config.Load.
 package outbound
 
 import (

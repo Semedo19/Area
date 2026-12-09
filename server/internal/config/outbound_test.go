@@ -9,8 +9,11 @@ import (
 	"area/server/internal/outbound"
 )
 
+// outboundDefaults are the timeouts when no OUTBOUND_* variable is set.
+var outboundDefaults = outbound.Timeouts{Connect: 5 * time.Second, Header: 10 * time.Second, Total: 15 * time.Second}
+
 func TestLoadOutboundValidEnvironment(t *testing.T) {
-	defaults := outbound.Timeouts{Connect: 5 * time.Second, Header: 10 * time.Second, Total: 15 * time.Second}
+	defaults := outboundDefaults
 	tests := []struct {
 		name string
 		vars map[string]string
@@ -35,13 +38,13 @@ func TestLoadOutboundValidEnvironment(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := config.LoadOutbound(env(tt.vars))
+			got, err := config.Load(env(withDB(tt.vars)))
 
 			if err != nil {
-				t.Fatalf("LoadOutbound() error = %v", err)
+				t.Fatalf("Load() error = %v", err)
 			}
-			if got != tt.want {
-				t.Fatalf("LoadOutbound() = %+v, want %+v", got, tt.want)
+			if got.Outbound != tt.want {
+				t.Fatalf("Load().Outbound = %+v, want %+v", got.Outbound, tt.want)
 			}
 		})
 	}
@@ -75,10 +78,10 @@ func TestLoadOutboundInvalidEnvironment(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := config.LoadOutbound(env(tt.vars))
+			got, err := config.Load(env(withDB(tt.vars)))
 
 			if err == nil {
-				t.Fatalf("LoadOutbound() = %+v, want an error", got)
+				t.Fatalf("Load() = %+v, want an error", got)
 			}
 			for _, want := range tt.wantInErr {
 				if !strings.Contains(err.Error(), want) {

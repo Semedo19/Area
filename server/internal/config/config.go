@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"strconv"
 
+	"area/server/internal/outbound"
 	"area/server/internal/secret"
 )
 
@@ -49,6 +50,9 @@ type Config struct {
 	// and to send the session cookie on a request that changes data
 	// (ADR 0008). Empty, none is.
 	WebOrigin string
+	// Outbound bounds the calls to third-party services. Only the connectors
+	// service makes such calls.
+	Outbound outbound.Timeouts
 }
 
 // Database holds the connection settings of PostgreSQL (ADR 0017). Each
@@ -72,10 +76,11 @@ func Load(lookup LookupFunc) (Config, error) {
 	level, levelErr := parseLogLevel(lookup)
 	db, dbErr := parseDatabase(lookup)
 	webOrigin, webOriginErr := parseWebOrigin(lookup)
-	if err := errors.Join(portErr, levelErr, dbErr, webOriginErr); err != nil {
+	timeouts, outboundErr := parseOutbound(lookup)
+	if err := errors.Join(portErr, levelErr, dbErr, webOriginErr, outboundErr); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
-	return Config{Port: port, LogLevel: level, Database: db, WebOrigin: webOrigin}, nil
+	return Config{Port: port, LogLevel: level, Database: db, WebOrigin: webOrigin, Outbound: timeouts}, nil
 }
 
 // read returns the value of key, and false when it is unset or empty.

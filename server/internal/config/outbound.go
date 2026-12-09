@@ -8,8 +8,8 @@ import (
 	"area/server/internal/outbound"
 )
 
-// Environment variables read by LoadOutbound, in Go duration format: "5s",
-// "1500ms".
+// Environment variables of the outgoing calls, read by Load, in Go duration
+// format: "5s", "1500ms".
 const (
 	EnvOutboundConnectTimeout = "OUTBOUND_CONNECT_TIMEOUT"
 	EnvOutboundHeaderTimeout  = "OUTBOUND_HEADER_TIMEOUT"
@@ -28,15 +28,15 @@ const (
 	maxOutboundTimeout = 2 * time.Minute
 )
 
-// LoadOutbound reads the timeouts of the calls to third-party services. Only
-// the connectors service makes such calls, so only it loads them. Each value
-// is between 1ms and 2 minutes, and none is above the total.
-func LoadOutbound(lookup LookupFunc) (outbound.Timeouts, error) {
+// parseOutbound reads the timeouts of the calls to third-party services. Each
+// value is between 1ms and 2 minutes, and none is above the total. An error in
+// a value hides the order check, which would only repeat it.
+func parseOutbound(lookup LookupFunc) (outbound.Timeouts, error) {
 	connect, connectErr := parseTimeout(lookup, EnvOutboundConnectTimeout, defaultOutboundConnect)
 	header, headerErr := parseTimeout(lookup, EnvOutboundHeaderTimeout, defaultOutboundHeader)
 	total, totalErr := parseTimeout(lookup, EnvOutboundTimeout, defaultOutboundTotal)
 	if err := errors.Join(connectErr, headerErr, totalErr); err != nil {
-		return outbound.Timeouts{}, fmt.Errorf("invalid configuration: %w", err)
+		return outbound.Timeouts{}, err
 	}
 	var orderErr error
 	if connect > total {
@@ -47,7 +47,7 @@ func LoadOutbound(lookup LookupFunc) (outbound.Timeouts, error) {
 			fmt.Errorf("%s (%s) must not exceed %s (%s)", EnvOutboundHeaderTimeout, header, EnvOutboundTimeout, total))
 	}
 	if orderErr != nil {
-		return outbound.Timeouts{}, fmt.Errorf("invalid configuration: %w", orderErr)
+		return outbound.Timeouts{}, orderErr
 	}
 	return outbound.Timeouts{Connect: connect, Header: header, Total: total}, nil
 }

@@ -26,15 +26,6 @@ func run() int {
 	}
 	logger := logging.New(os.Stdout, cfg.LogLevel)
 
-	// The connectors service is the only one that calls third-party services:
-	// it alone reads the timeouts of those calls (#47). An invalid value stops
-	// the start-up; outbound.New builds the client from them.
-	timeouts, err := config.LoadOutbound(os.LookupEnv)
-	if err != nil {
-		logger.Error("cannot start", slog.Any("error", err))
-		return 1
-	}
-
 	// A badly declared node type stops the start-up (ADR 0012). The registry,
 	// and the outbound client given to every node type, will be served once
 	// the internal API of the connectors exists.
@@ -42,6 +33,9 @@ func run() int {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
 	}
+	// The connectors service is the only one that calls third-party services:
+	// outbound.New builds the client of those calls from these timeouts (#47).
+	timeouts := cfg.Outbound
 	logger.Info("outbound calls bounded",
 		slog.Duration("connect_timeout", timeouts.Connect),
 		slog.Duration("header_timeout", timeouts.Header),

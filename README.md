@@ -165,7 +165,8 @@ passe du rôle et, pour l'API, `WEB_ORIGIN`. Au démarrage, l'API vérifie que l
 
 Le service des connecteurs est le seul à appeler des services tiers. Tous ses appels passent par le client de
 `internal/outbound`, borné par trois délais ; le lint refuse le client par défaut de Go, qui n'en a aucun. Un délai
-dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `timeout`, temporaire : le run sera réessayé (ADR 0013).
+dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `timeout`, temporaire : le run sera réessayé
+(ADR 0013). Ces variables sont facultatives, et commentées dans `.env.example`.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
