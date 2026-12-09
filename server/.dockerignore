@@ -1,0 +1,5 @@
+# Files written by go generate on the host: the image generates its own from
+# the contract, so that a stale local copy never ends up in it.
+internal/generated/
+internal/apidocs/openapi.yaml
+internal/apidocs/ui/swagger-ui*

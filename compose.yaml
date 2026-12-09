@@ -21,6 +21,45 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Applies the schema migrations as area_migrator, then exits (ADR 0017). The
+  # services wait for its success: none starts on an outdated schema.
+  migrate:
+    build:
+      context: ./server
+      target: migrate
+      # The contract, from which the build generates the API code (ADR 0011).
+      additional_contexts:
+        contracts: ./contracts
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: area_migrator
+      DB_PASSWORD: ${DB_MIGRATOR_PASSWORD:?set DB_MIGRATOR_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Public API, for the web and mobile clients. Published on every interface,
+  # so that a phone on the same network can reach it.
+  api:
+    build:
+      context: ./server
+      target: api
+      additional_contexts:
+        contracts: ./contracts
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: area_api
+      DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   # Builds the release APK of the mobile client and writes it to
   # ./artifacts/area.apk. The first build downloads the Android toolchain
   # (several GB); the next ones reuse the image cache. The container then stays
