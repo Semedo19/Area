@@ -258,8 +258,8 @@ func TestSubstituteRefusesKeyPathsOutsideTheDeclaration(t *testing.T) {
 	}
 }
 
-// outdated marks a node of scope as modified since it ran, on a replay
-// (ADR 0013).
+// outdated marks the values of a node of scope as possibly following an
+// older declaration, as on a replay (ADR 0013).
 func outdated(scope node.Scope, nodeID string) node.Scope {
 	published := scope[nodeID]
 	published.Outdated = true
@@ -267,9 +267,10 @@ func outdated(scope node.Scope, nodeID string) node.Scope {
 	return scope
 }
 
-// TestSubstituteOutdatedNodeKeysCountAsMissing covers a replay after a
-// change to a node that already ran: its recorded values follow an older
-// declaration, so what the current one lacks there is missing (ADR 0013).
+// TestSubstituteOutdatedNodeKeysCountAsMissing covers a replay whose
+// recorded values follow an older declaration, after a change to the node or
+// to its node type: what the current declaration lacks there is missing
+// (ADR 0013).
 func TestSubstituteOutdatedNodeKeysCountAsMissing(t *testing.T) {
 	tests := []struct {
 		name        string
