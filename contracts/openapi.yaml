@@ -297,7 +297,10 @@ paths:
       summary: Lister ses workflows
       responses:
         "200":
-          description: Les workflows de l'utilisateur, du plus récent au plus ancien.
+          description: |
+            Les workflows de l'utilisateur, du plus récemment créé au plus ancien
+            (`created_at` décroissant). Modifier, activer ou désactiver un workflow ne change
+            pas sa place dans la liste.
           content:
             application/json:
               schema:
@@ -1283,6 +1286,12 @@ components:
         updated_at:
           type: string
           format: date-time
+          description: |
+            Date de la version actuelle de la définition. Égale à `created_at` à la création,
+            elle change avec `version`, seulement par `PUT /workflows/{workflow_id}`.
+            L'activation, la désactivation et `pause_policy` ne la changent pas. Un run se relit
+            avec la définition actuelle (ADR 0007) : si `updated_at` est postérieure au
+            `created_at` du run, la définition a changé depuis.
     NodeId:
       type: string
       description: |
