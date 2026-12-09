@@ -1,7 +1,7 @@
 # 0009. Valeur manquante à l'exécution d'un key path
 
-- **Statut :** Proposé ; complété le 2026-12-09 : key path hors déclaration à l'exécution (#171)
-- **Date :** 2026-12-05
+- **Statut :** Proposé
+- **Date :** 2026-12-05 ; complété le 2026-12-09 : key path hors déclaration à l'exécution (#171, #177)
 - **Décideurs :** Orion (proposition), à valider par Thiago (worker et connecteurs), Lucas (nœud condition) et
   Guillaume (builder)
 - **Pourquoi un ADR :** le sujet exige un traitement déterministe et documenté des valeurs manquantes. La règle touche
@@ -131,8 +131,9 @@ dans l'heure locale de leurs propres écrans.
   échouer en `invalid_params` ; une valeur manquante suit la table ci-dessus.
 - Exception du rejeu (ADR 0013) : les résultats enregistrés d'un nœud modifié depuis son exécution suivent son
   ancienne déclaration. Pour ce nœud, une clé de sa déclaration actuelle qui en est absente, ou qui y a un autre type,
-  compte comme une valeur manquante. Le worker signale ces nœuds à la substitution. Une clé que la déclaration
-  actuelle ne publie pas reste un `invalid_params`.
+  compte comme une valeur manquante, dans un paramètre comme dans le `left` d'une condition, qui suit alors la table
+  ci-dessus. Le worker signale ces nœuds à la substitution et à la condition. Une clé que la déclaration actuelle ne
+  publie pas reste un `invalid_params`.
 - Une valeur manquante ne vient donc que d'une clé facultative déclarée, ou d'un nœud modifié avant un rejeu, même
   tant que #68 n'est pas fait.
 
