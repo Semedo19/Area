@@ -147,7 +147,7 @@ n'est évalué : ni expression, ni code.
 - Les opérateurs sont publiés dans `about.json` (`condition_operators`), avec leur texte dans chaque langue. Les
   clients n'en codent aucun en dur.
 - Sur une valeur manquante, la condition **n'échoue pas** : la valeur se comporte comme le vide de son type
-  (ADR 0009).
+  (ADR 0009). Seul un key path hors déclaration la fait échouer (§7).
 
 | Sur une valeur manquante | Opérateurs |
 | ------------------------ | ---------- |
@@ -235,6 +235,14 @@ stateDiagram-v2
 | dans un paramètre d'un autre type | le nœud échoue, `missing_value`, sans nouvel essai |
 | dans `left` de la condition | une branche est prise selon la table du §4 ; l'étape note `left_missing` |
 
+- **Key path hors déclaration** : avant de lire une valeur, la substitution vérifie que le nœud référencé a tourné
+  dans le run, que son type déclare la clé, qu'une clé obligatoire est présente et que la valeur a le type déclaré
+  (celui du paramètre, pour un key path seul). La condition fait de même pour `left`. Sinon le nœud échoue
+  (`invalid_params`), sans nouvel essai : une faute de frappe ne passe pas pour une clé facultative vide (ADR 0009).
+  Le worker ne fournit que les nœuds visibles (§2).
+- **Résultats d'une déclaration plus ancienne** : au rejeu, une clé absente des résultats enregistrés d'un nœud
+  modifié depuis, ou dont le type a publié une nouvelle clé, compte comme manquante au lieu de faire échouer le nœud
+  (ADR 0009, ADR 0013).
 - **Réponse non conforme** : avant de publier, le registre des nœuds compare la réponse du service à la déclaration
   (`server/internal/node`). Une clé obligatoire absente, une clé non déclarée ou une valeur du mauvais type fait
   échouer le nœud (`invalid_response`), sans nouvel essai : une panne du connecteur se voit, au lieu de produire du
@@ -252,7 +260,7 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
   (ADR 0009) ;
 - **l'enregistrement dépend des connecteurs**, qui fournissent le catalogue (ADR 0007).
 
-## 9. État au 08/12
+## 9. État au 09/12
 
 | Élément | État |
 | ------- | ---- |
@@ -263,5 +271,5 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
 | Endpoint `about.json` généré depuis le registre | #41 |
 | API des workflows et validation de la structure | #42 |
 | Validation des key paths à l'enregistrement | #68 |
-| Substitution et valeur manquante | prouvées par le PoC de l'ADR 0009 ; code : #43 |
+| Substitution et valeur manquante | mergées (`Registry.Substitute`, `server/internal/node`, #171, #177) ; règles complétées dans l'ADR 0009 (#176) |
 | Nœud condition | #44 |
