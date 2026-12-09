@@ -22,7 +22,7 @@ client mobile.
 | ------- | -------- |
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
-| `api` | l'API sur `http://localhost:8080/api/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
+| `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
@@ -113,18 +113,23 @@ serveur ne compile pas. Le premier lancement télécharge Swagger UI (réseau n�
 retéléchargent que si sa version change (`internal/apidocs/package-lock.json`, ADR 0018).
 
 Hors de Docker, chaque service a besoin de la base (voir « Joindre la base depuis la machine ») et de son propre
-rôle, avec les mots de passe de `.env` :
+rôle, avec les mots de passe de `.env`. Les lire dans `.env` évite de les taper, donc de les laisser dans
+l'historique du terminal :
 
 ```sh
 cd server
 go generate ./...                    # code généré, description et Swagger UI
-export DB_HOST=localhost DB_NAME=area
-DB_USER=area_migrator DB_PASSWORD=<DB_MIGRATOR_PASSWORD> go run ./cmd/migrate
-export DB_USER=area_api DB_PASSWORD=<DB_API_PASSWORD>
+. ../.env                            # variables du shell, non exportées
+export DB_HOST=localhost DB_NAME="$POSTGRES_DB"
+DB_USER=area_migrator DB_PASSWORD="$DB_MIGRATOR_PASSWORD" go run ./cmd/migrate
+export DB_USER=area_api DB_PASSWORD="$DB_API_PASSWORD"
 go run ./cmd/api                     # écoute sur le port 8080
 PORT=9090 LOG_LEVEL=debug go run ./cmd/api
 go test -race ./...
 ```
+
+Si le compose tourne déjà, son service `api` occupe le port 8080 : l'arrêter d'abord (`docker compose stop api`),
+ou lancer l'API sur un autre port (`PORT=9090`).
 
 | Adresse | Contenu |
 | ------- | ------- |
@@ -151,7 +156,8 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `DB_USER` | rôle du service (ADR 0014) | `area_migrator`, `area_api`… | aucun |
 | `DB_PASSWORD` | mot de passe de ce rôle, jamais affiché | celui de `.env` | aucun |
 
-Le compose fixe ces variables pour chaque service : `.env` ne contient que les mots de passe.
+Le compose fixe ces variables pour chaque service. Seules deux viennent de `.env` : le nom de la base
+(`POSTGRES_DB`) et le mot de passe du rôle.
 
 ### Logs
 
