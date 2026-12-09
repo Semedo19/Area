@@ -1,0 +1,65 @@
+name: Web CI
+
+# Runs only when the web client, the public contract it is generated from, or
+# this workflow changes.
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "contracts/openapi.yaml"
+      - ".github/workflows/web.yml"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "contracts/openapi.yaml"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On a pull request, a new push cancels the run still in progress. On main,
+# every merge gets its own complete run.
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: web
+
+jobs:
+  check:
+    name: Format, lint, tests and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node (version from web/.nvmrc)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # npm ci fails if package-lock.json is out of date instead of rewriting
+      # it, and checks each package hash (SEC-DEPS).
+      - name: Dependencies
+        run: npm ci
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Lint
+        run: npx ng lint
+
+      # npm test and npm run build first regenerate the API client from the
+      # contract with Docker, available on the runner (ADR 0011).
+      - name: Tests
+        run: npm test -- --watch=false
+
+      - name: Build
+        run: npm run build
