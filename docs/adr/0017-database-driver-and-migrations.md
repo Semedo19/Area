@@ -81,7 +81,7 @@ Mise en œuvre :
 - **paquet** : `internal/database` ouvre les connexions et joue les migrations. `Migrate` reçoit une
   `pgx.ConnConfig` et le système de fichiers des migrations, et ouvre `database/sql` par `stdlib.OpenDB` ;
 - **configuration** : `config.Load` lit `DB_HOST`, `DB_PORT` (5432 par défaut), `DB_NAME`, `DB_USER` et
-  `DB_PASSWORD`, ce dernier en `secret.Value`. Les quatre premières n'ont pas de valeur par défaut : absentes, le
+  `DB_PASSWORD`, ce dernier en `secret.Value`. Les quatre autres n'ont pas de valeur par défaut : absentes, le
   service s'arrête avec une erreur qui nomme la variable sans afficher sa valeur. pgx exige une configuration issue
   de `ParseConfig`, et sa documentation déconseille de modifier l'hôte ou le port après coup (les replis TLS de
   `sslmode=prefer` gardent l'hôte d'origine). Le code assemble donc une chaîne `clé=valeur` **sans le mot de passe**
@@ -147,7 +147,7 @@ Les preuves sont des tests Go, dans `server/internal/database/migrate_test.go`, 
 la CI serveur (#35) leur fournira un conteneur `postgres:17`. Pour les rejouer sur le compose de #28 :
 
 ```bash
-docker compose -f compose.yaml -f compose.dev.yaml up -d --wait
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
 export TEST_DATABASE_URL="postgres://area_migrator:<mot de passe>@127.0.0.1:5432/area"
 export TEST_API_DATABASE_URL="postgres://area_api:<mot de passe>@127.0.0.1:5432/area"
 cd server && go test -count=1 -v ./internal/database
@@ -163,8 +163,8 @@ Ces URL ne servent qu'aux tests ; les services lisent les variables `DB_*`.
 | deux lancements simultanés d'une migration lente (`pg_sleep(1)`) | une seule application, aucune erreur | conforme ; **sans le verrou**, le même test échoue sur `relation "probe_slow" already exists` |
 | migrations lancées avec `area_api` | refusé par PostgreSQL (`42501`) | conforme |
 | connexion avec un mauvais mot de passe | erreur sans le mot de passe essayé ni le vrai | conforme |
-| `docker compose up --wait` avec `migrate` sorti en code 0 | pas d'échec signalé, services démarrés | avec le service `migrate` (#34) |
-| `docker compose up` avec une migration fautive | `migrate` échoue, les services ne démarrent pas | avec le service `migrate` (#34) |
+| `docker compose up --wait` avec `migrate` sorti en code 0 | pas d'échec signalé, services démarrés | conforme (2026-12-09, #34) : code 0, `applied 1`, API démarrée |
+| `docker compose up` avec une migration fautive | `migrate` échoue, les services ne démarrent pas | conforme (2026-12-09, #34) : code 1, API restée à l'état `created`, migration annulée |
 
 ## Conséquences
 
