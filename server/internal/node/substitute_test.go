@@ -258,6 +258,57 @@ func TestSubstituteRefusesKeyPathsOutsideTheDeclaration(t *testing.T) {
 	}
 }
 
+// outdated marks a node of scope as modified since it ran, on a replay
+// (ADR 0013).
+func outdated(scope node.Scope, nodeID string) node.Scope {
+	published := scope[nodeID]
+	published.Outdated = true
+	scope[nodeID] = published
+	return scope
+}
+
+// TestSubstituteOutdatedNodeKeysCountAsMissing covers a replay after a
+// change to a node that already ran: its recorded values follow an older
+// declaration, so what the current one lacks there is missing (ADR 0013).
+func TestSubstituteOutdatedNodeKeysCountAsMissing(t *testing.T) {
+	tests := []struct {
+		name        string
+		scope       node.Scope
+		text        string
+		want        string
+		wantMissing []string
+	}{
+		{"required key absent", outdated(scopeWithout("trigger", "title"), "trigger"),
+			"Title: {{ trigger.title }}.", "Title: .", []string{"trigger.title"}},
+		{"value of an older type", outdated(scopeWith("trigger", "labels", "bug"), "trigger"),
+			"Labels: {{ trigger.labels }}.", "Labels: .", []string{"trigger.labels"}},
+		{"conforming value kept", outdated(runScope(), "trigger"),
+			"Title: {{ trigger.title }}.", "Title: Build broken.", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, missing, err := substitute(t, with(validComment(), "text", tt.text), tt.scope)
+
+			if err != nil {
+				t.Fatalf("Substitute: %v", err)
+			}
+			if out["text"] != tt.want || !slices.Equal(missing, tt.wantMissing) {
+				t.Errorf("text = %q, missing %v; want %q, missing %v", out["text"], missing, tt.want, tt.wantMissing)
+			}
+		})
+	}
+}
+
+func TestSubstituteOutdatedNodeStillChecksTheDeclaration(t *testing.T) {
+	scope := outdated(scopeWithout("trigger", "number"), "trigger")
+
+	_, _, err := substitute(t, with(validComment(), "number", "{{ trigger.number }}"), scope)
+	wantNodeError(t, err, node.CodeMissingValue, false, "params.number: trigger.number")
+
+	_, _, err = substitute(t, with(validComment(), "text", "{{ trigger.titel }}"), scope)
+	wantNodeError(t, err, node.CodeInvalidParams, false, "trigger.titel: not published by github.issue_opened")
+}
+
 func TestSubstituteUnknownReaction(t *testing.T) {
 	for _, typeID := range []string{"github.nope", "github.issue_opened"} {
 		_, _, err := mustRegistry(t, defaultGithub()).Substitute(typeID, validComment(), runScope())
