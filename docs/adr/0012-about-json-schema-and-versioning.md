@@ -1,6 +1,6 @@
 # 0012. Schéma de `about.json` et politique de version
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; forme d'abonnement de Discord tranchée par l'ADR 0019 (`oauth2`)
 - **Date :** 2026-12-05
 - **Décideurs :** Orion (proposition), à valider par Guillaume (builder web), Lucas (client mobile) et Thiago
   (connecteurs)
@@ -244,7 +244,8 @@ Options écartées, pour ce projet :
   - **un format propre au projet** : il doit être décrit dans le README, pour l'évaluateur comme pour l'équipe.
 - **Neutres :**
   - les listes dynamiques d'un paramètre (choisir un dépôt ou un salon de l'utilisateur) restent hors de cet ADR ;
-  - la forme d'abonnement de Discord dépend de #26. Une nouvelle valeur serait une version mineure ;
+  - la forme d'abonnement de Discord dépend de #26. Une nouvelle valeur serait une version mineure. L'ADR 0019 garde
+    `oauth2` : aucune nouvelle valeur ;
   - le schéma entre dans `contracts/openapi.yaml` et `server/contracts/connectors.yaml` par une PR de contrat dédiée
     (ADR 0006) ;
   - l'instantané se met à jour par `go test -update` sur le paquet du registre, qui refuse une rupture. Commande à

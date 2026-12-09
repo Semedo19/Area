@@ -1,7 +1,7 @@
 # 0008. Sessions, liaison OIDC et cycle de vie des jetons délégués
 
 - **Statut :** Proposé ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
-  client termine la liaison avec sa propre session
+  client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -36,7 +36,7 @@
 | GitHub, OAuth App | sans expiration | aucun |
 | GitHub, GitHub App | 8 h | à usage unique : chaque renouvellement invalide le précédent |
 
-- Le choix entre OAuth App et GitHub App relève de #26. Le refresh token à usage unique est le cas le plus strict, et
+- Le choix entre OAuth App et GitHub App relève de #26 (tranché par l'ADR 0019 : OAuth App). Le refresh token à usage unique est le cas le plus strict, et
   c'est lui que le PoC reproduit.
 
 ## Options envisagées
@@ -217,7 +217,7 @@ Options écartées, pour ce projet :
 - **Neutres :**
   - algorithme de hachage des mots de passe : #37 ; confirmation des comptes locaux : #79 ;
   - chiffrement des jetons et rotation de la clé : #75 et #107 ;
-  - OAuth App ou GitHub App, bot Discord : #26 ;
+  - OAuth App ou GitHub App, bot Discord : tranchés par l'ADR 0019 (#26) ;
   - remise de la session OIDC au client mobile : #80 et #99 ;
   - web et API sur la même origine, ou CORS : à fixer avec le Docker Compose ;
   - un workflow en pause reste actif : la règle « modification refusée tant que le workflow est actif » de l'ADR 0007

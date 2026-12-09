@@ -34,7 +34,7 @@ La colonne « Clés publiées » donne ce que les nœuds suivants peuvent réfé
 | 9 | Spotify | Action | Nouveau titre liké (`spotify.track_saved`) | — | `track`, `artist`, `album`, `track_url`, `track_uri` | polling `GET /me/tracks` (curseur `added_at`) |
 | 10 | Spotify | REAction | Ajouter un titre à une playlist (`spotify.add_to_playlist`) | playlist, titre (URI ou lien) | `snapshot_id` | `POST /playlists/{id}/items` (chemin en vigueur depuis 2026) |
 | 11 | Discord | Action | Nouveau message dans un salon (`discord.message_posted`) | salon | `content`, `author`, `message_url` | bot, via la Gateway ou par polling `GET /channels/{id}/messages?after=` |
-| 12 | Discord | REAction | Envoyer un message dans un salon (`discord.send_message`) | salon, texte | `message_url` | bot, ou webhook de salon (scope `webhook.incoming`) |
+| 12 | Discord | REAction | Envoyer un message dans un salon (`discord.send_message`) | salon, texte | `message_url` | bot commun, `POST /channels/{id}/messages` (ADR 0019) |
 
 **Déduplication des hooks.** Chaque Action a un identifiant naturel d'occurrence, donnée d'entrée pour l'ADR
 sur les hooks :
@@ -106,9 +106,12 @@ développement, il faudrait donc une requête par artiste suivi, ce qui coûte c
 2. **GitHub** : OAuth App ou GitHub App ? L'OAuth App impose le scope `repo`, qui donne un accès complet aux
    dépôts privés. La GitHub App a des permissions fines, mais elle s'installe dépôt par dépôt. Touche aussi
    SEC-CRYPTO (jetons stockés).
+   **Tranché le 09/12 (ADR 0019)** : OAuth App limitée au scope `public_repo`, sans accès aux dépôts privés.
 3. **Spotify** : qui possède l'app (il faut un compte Premium), et qui occupe les 5 places ?
 4. **Discord** : le bot est partagé, alors comment un utilisateur « s'abonne »-t-il ? Par exemple en ajoutant
    le bot à son serveur.
+   **Tranché le 09/12 (ADR 0019)** : il ajoute le bot commun à son serveur par OAuth2 ; la Subscription retient ce
+   serveur, et chaque envoi vérifie que le salon lui appartient.
 
 ## Sources
 

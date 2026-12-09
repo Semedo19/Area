@@ -1,6 +1,6 @@
 # 0016. Liaison OAuth2 d'un service terminée par le client, avec sa session
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; précisé par l'ADR 0019 : une Subscription Discord ne garde aucun jeton
 - **Date :** 2026-12-07
 - **Décideurs :** Lucas (proposition, contrat v0), à valider par Orion (ADR 0008, serveur), Guillaume (client web) et
   Thiago (connecteurs)
@@ -56,7 +56,8 @@
 4. `POST /subscriptions/{service}/complete {state, code}`, avec la session : l'API refuse un `state` ouvert par un
    autre utilisateur, pour un autre service, expiré ou déjà utilisé (`invalid_oauth_state`). Sinon, elle le consomme
    et transmet le code et le vérificateur PKCE aux connecteurs, qui l'échangent et chiffrent les jetons comme dans
-   l'ADR 0008. La réponse est la Subscription, sans jeton.
+   l'ADR 0008 (pour Discord, ils ne gardent que le serveur relié : ADR 0019). La réponse est la Subscription, sans
+   jeton.
 
 Un client **sans session** au retour, sur le web par exemple après une expiration, abandonne : il invite
 l'utilisateur à se connecter, puis à relier le service à nouveau. Il ne garde ni `state` ni `code` en attendant la
