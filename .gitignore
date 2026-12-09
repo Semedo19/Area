@@ -38,3 +38,7 @@ server/internal/generated/publicapi/
 server/internal/generated/connectorsapi/
 web/src/generated/api/
 mobile/generated/area_api/
+# Copied or downloaded by go generate in server/internal/apidocs (ADR 0018)
+server/internal/apidocs/openapi.yaml
+server/internal/apidocs/ui/swagger-ui*
+server/internal/apidocs/node_modules/

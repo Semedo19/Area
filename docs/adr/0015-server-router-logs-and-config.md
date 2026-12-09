@@ -109,8 +109,8 @@ Options écartées, pour ce projet :
 ### Ajouter une route
 
 Un endpoint appelé par un client ne s'écrit jamais à la main avec `mux.HandleFunc` : il part du contrat (ADR 0006).
-Les étapes ci-dessous valent dès que #36 a mis en place la génération. Les noms des types et des fonctions générés
-sont ceux du PoC de l'ADR 0006 ; #36 les confirme.
+Les étapes ci-dessous valent depuis #36, qui a mis en place la génération ; les noms ci-dessous sont ceux du code généré
+depuis `contracts/openapi.yaml`.
 
 1. **Décrire l'endpoint dans le contrat**, dans une PR dédiée : `contracts/openapi.yaml` pour le contrat public,
    `server/contracts/connectors.yaml` pour le contrat interne des connecteurs. On y décrit le chemin, la méthode, les
@@ -119,15 +119,18 @@ sont ceux du PoC de l'ADR 0006 ; #36 les confirme.
 2. **Régénérer** depuis `server/` avec `go generate ./...` : le code va dans `internal/generated/`, qui n'est pas
    commité (ADR 0011). L'interface `StrictServerInterface` gagne une méthode par opération : tant qu'elle n'est pas
    implémentée, le serveur ne compile plus.
-3. **Implémenter la méthode** dans le paquet du service (`internal/api` pour le contrat public). Elle reçoit les
-   paramètres déjà décodés, et ne peut renvoyer que les réponses déclarées dans le contrat : une réponse hors contrat
-   ne compile pas.
+3. **Implémenter la méthode** dans le paquet du service (`internal/api` pour le contrat public), à la place de celle
+   de `server.go`, qui répond `500 internal_error` tant que personne ne l'a écrite. Elle reçoit les paramètres déjà
+   décodés, et ne peut renvoyer que les réponses déclarées dans le contrat : une réponse hors contrat ne compile pas.
+   Une réponse partagée du contrat (`#/components/responses/NotFound`) s'écrit par son type `…JSONResponse`.
 
    ```go
    func (s *Server) GetWorkflow(ctx context.Context, req publicapi.GetWorkflowRequestObject) (publicapi.GetWorkflowResponseObject, error) {
-       found, err := s.workflows.Find(ctx, req.Id)
+       found, err := s.workflows.Find(ctx, req.WorkflowId)
        if errors.Is(err, workflow.ErrNotFound) {
-           return publicapi.GetWorkflow404JSONResponse{Code: "not_found", Message: "workflow not found"}, nil
+           return publicapi.GetWorkflow404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse{
+               Code: publicapi.ApiErrorCodeNotFound, Message: "workflow not found",
+           }}, nil
        }
        if err != nil {
            return nil, fmt.Errorf("get workflow: %w", err)
@@ -137,9 +140,9 @@ sont ceux du PoC de l'ADR 0006 ; #36 les confirme.
    ```
 
 4. **Ne rien enregistrer à la main** : `api.NewRouter` branche tous les handlers générés sur le `ServeMux`
-   (`publicapi.HandlerFromMux`, ajouté par #36). Le motif de la route, par exemple `GET /workflows/{id}`, vient du
-   contrat, et c'est lui qu'écrit le log de requête. `httpserver.Wrap` enveloppe déjà le mux : la nouvelle route a
-   son log, sa reprise après panique et ses délais sans ligne de plus.
+   (`publicapi.HandlerWithOptions`, sous `BaseURL` `/api`, ajouté par #36). Le motif de la route, par exemple
+   `GET /api/workflows/{workflow_id}`, vient du contrat, et c'est lui qu'écrit le log de requête. `httpserver.Wrap`
+   enveloppe déjà le mux : la nouvelle route a son log, sa reprise après panique et ses délais sans ligne de plus.
 5. **Tester** le succès et les erreurs importantes avec `net/http/httptest`, en passant par `api.NewRouter` pour
    éprouver aussi le routage. Le test de conformité (ADR 0006) vérifie que les réponses respectent le contrat.
 
@@ -182,8 +185,11 @@ depuis `server/`.
   - **pas de groupes de routes** : appliquer un middleware à une partie des routes (authentification) se fait en
     enveloppant chaque handler, ou un sous-mux, à la main.
 - **Neutres :**
-  - tant que #36 et #67 ne sont pas livrés, l'API répond 404 à tout. Les 404 et 405 du `ServeMux` sont en texte brut,
-    pas au format d'erreur du contrat : #36 décide s'il faut les aligner ;
+  - réponses d'erreur hors des opérations, décidées par #36 : sous `/api`, une route inconnue, ou une méthode que le
+    contrat ne déclare pas sur un chemin connu, répond `404 not_found` au format `ApiError`, pas le texte brut du
+    `ServeMux` (donc un 404 plutôt qu'un 405, que le contrat ne déclare pas). Un paramètre ou un corps illisible
+    répond `400 invalid_request`, qui nomme le paramètre sans recopier la valeur reçue. Hors de `/api`, le `ServeMux`
+    garde ses 404 en texte brut ;
   - chaque service écoute sur `PORT`, 8080 par défaut. Dans le compose, chaque conteneur a le sien ; en local, deux
     services lancés en même temps demandent deux valeurs de `PORT` différentes ;
   - `LOG_LEVEL` accepte aussi les décalages de `slog` (`info+2`), sans effet gênant ;

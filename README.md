@@ -96,15 +96,27 @@ docker compose up -d --wait
 
 ## Serveur
 
-Go, un module dans `server/` (ADR 0001, ADR 0011). Pour l'instant, seul le service API démarre, et il répond 404 à
-toutes les routes : les endpoints du contrat arrivent avec #36.
+Go, un module dans `server/` (ADR 0001, ADR 0011). Pour l'instant, seul le service API démarre. Toutes les opérations
+du contrat sont montées sous `/api`, et répondent `500 internal_error` tant que leur fonctionnalité n'est pas écrite.
+
+Le code généré depuis le contrat, la copie du contrat et les fichiers de Swagger UI ne sont pas commités :
+`go generate ./...` les produit, après un clone et après chaque changement de `contracts/openapi.yaml`. Sans lui, le
+serveur ne compile pas. Le premier lancement télécharge Swagger UI (réseau nécessaire) ; les suivants ne le
+retéléchargent que si sa version change (`internal/apidocs/package-lock.json`, ADR 0018).
 
 ```sh
 cd server
+go generate ./...                    # code généré, description et Swagger UI
 go run ./cmd/api                     # écoute sur le port 8080
 PORT=9090 LOG_LEVEL=debug go run ./cmd/api
 go test -race ./...
 ```
+
+| Adresse | Contenu |
+| ------- | ------- |
+| `http://localhost:8080/api/docs/` | interface navigable de l'API, Swagger UI (ADR 0018) : se connecter par `POST /auth/token`, puis donner le jeton au bouton *Authorize* |
+| `http://localhost:8080/api/openapi.yaml` | description de l'API, `contracts/openapi.yaml` tel quel |
+| `http://localhost:8080/api/…` | opérations du contrat |
 
 `-race` demande cgo, donc un compilateur C. Sous Windows sans gcc, lancer `go test ./...` ; la CI, sous Linux, garde
 `-race` (ADR 0011).
