@@ -1,6 +1,7 @@
 package database
 
 import (
+	"strings"
 	"testing"
 
 	"area/server/internal/config"
@@ -40,5 +41,25 @@ func TestConnConfigQuotesEachValue(t *testing.T) {
 	}
 	if got.Database != db.Name || got.User != db.User {
 		t.Fatalf("got dbname=%q user=%q, want %q and %q", got.Database, got.User, db.Name, db.User)
+	}
+}
+
+func TestOpenFailsWhenTheDatabaseDoesNotAnswer(t *testing.T) {
+	// Port 1 on the loopback: nothing listens there, the connection is refused.
+	db := config.Database{
+		Host:     "127.0.0.1",
+		Port:     1,
+		Name:     "area",
+		User:     "area_api",
+		Password: secret.New("never-printed"),
+	}
+
+	pool, err := Open(t.Context(), db)
+	if err == nil {
+		pool.Close()
+		t.Fatal("Open succeeded without a database")
+	}
+	if strings.Contains(err.Error(), "never-printed") {
+		t.Fatalf("the error prints the password: %v", err)
 	}
 }
