@@ -1,6 +1,6 @@
 # 0009. Valeur manquante à l'exécution d'un key path
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; complété le 2026-12-09 : key path hors déclaration à l'exécution (#171)
 - **Date :** 2026-12-05
 - **Décideurs :** Orion (proposition), à valider par Thiago (worker et connecteurs), Lucas (nœud condition) et
   Guillaume (builder)
@@ -56,12 +56,24 @@
 | Fuseau de l'utilisateur, en RFC 3339 | l'heure locale de l'utilisateur | un fuseau horaire à enregistrer dans chaque compte |
 | Langue et fuseau de l'utilisateur | des dates et des nombres lisibles (« 5 déc. 2026, 15:00 », « 3,5 ») | le serveur formate selon la langue, et un même workflow écrit un texte différent selon l'utilisateur |
 
+### Key path hors déclaration à l'exécution
+
+Ajouté le 2026-12-09. La validation à l'enregistrement refuse un key path qui ne désigne pas une clé déclarée d'un
+nœud visible (ADR 0007), mais elle n'arrive qu'avec #68. D'ici là, et en cas de défaut, une telle référence peut
+atteindre l'exécution, par exemple `{{ trigger.titel }}`.
+
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| **Échec définitif du nœud (`invalid_params`)** | seule une clé facultative peut manquer, même sans la validation à l'enregistrement ; une faute de frappe se voit | la substitution doit connaître le type de chaque nœud déjà exécuté |
+| Comme une valeur manquante | aucune information de plus à fournir | `{{ trigger.titel }}` passe pour une clé facultative vide : un texte troué, ou un `missing_value` trompeur |
+
 ## Décision
 
 > Chaque clé publiée se déclare **obligatoire ou facultative**, et seule une clé facultative peut manquer. Dans un
 > paramètre texte, une valeur manquante devient **une chaîne vide**, et le run l'enregistre. Dans un paramètre d'un
 > autre type, **le nœud échoue** (`missing_value`). Dans une condition, la valeur manquante se comporte **comme le vide
-> de son type**. Une valeur qui n'est pas du texte s'écrit dans un **format fixe**.
+> de son type**. Une valeur qui n'est pas du texte s'écrit dans un **format fixe**. Un key path qui ne désigne pas
+> une clé déclarée fait **échouer le nœud** (`invalid_params`).
 
 ### Clés obligatoires et facultatives
 
@@ -108,6 +120,17 @@ que la valeur manquait.
 Le format ne dépend ni de la langue ni du fuseau de l'utilisateur. Les clients restent libres d'afficher les dates
 dans l'heure locale de leurs propres écrans.
 
+### Key path hors déclaration à l'exécution
+
+- Avant de lire une valeur, la substitution vérifie le key path : le nœud référencé a tourné dans ce run, son type
+  déclare la clé, une clé obligatoire est présente, et la valeur a le type déclaré. Dans un paramètre qui n'est pas du
+  texte, la clé a de plus le type du paramètre.
+- Une règle enfreinte fait échouer le nœud avec le code `invalid_params`, définitif et jamais réessayé, avant tout
+  appel au service. Le message cite le paramètre et le key path, jamais une valeur.
+- Le nœud condition applique la même vérification au key path de `left`. Une référence hors déclaration le fait
+  échouer en `invalid_params` ; une valeur manquante suit la table ci-dessus.
+- Une valeur manquante ne vient donc que d'une clé facultative déclarée, même tant que #68 n'est pas fait.
+
 Raisons qui ont tranché :
 - **Déterministe et testable** : chaque règle tient dans une table, et la même entrée donne toujours le même
   résultat.
@@ -123,6 +146,10 @@ PoC du 05/12 (`spikes/missing-value/POC.md`, code sur la branche `spike/missing-
 sur une valeur présente, condition sur une valeur manquante, contrôle de la réponse d'un service. Contrôle négatif :
 une substitution qui relit son résultat, ou `not_contains` faux sur une valeur manquante, fait échouer les tests.
 
+Le complément du 2026-12-09 est vérifié par les tests de la substitution du serveur (PR #171,
+`server/internal/node/substitute_test.go`) : clé non déclarée, nœud absent du run, type de nœud inconnu, type
+différent de celui du paramètre, clé obligatoire absente, valeur du mauvais type.
+
 Options écartées, pour ce projet :
 - **Toutes facultatives** : la déclaration la plus simple, mais un connecteur cassé passerait inaperçu.
 - **Toutes obligatoires** : une issue sans corps empêcherait le workflow de partir.
@@ -131,6 +158,8 @@ Options écartées, pour ce projet :
 - **Valeur de secours** : elle donnerait la main à l'utilisateur, au prix d'un champ de plus par référence. Elle peut
   s'ajouter plus tard sans changer cette règle, qui deviendrait le comportement par défaut.
 - **Toujours « sinon »** : plus court à écrire, mais il inverse le sens des opérateurs négatifs.
+- **Key path hors déclaration traité comme manquant** : rien à fournir de plus à la substitution, mais une faute de
+  frappe passerait pour une clé facultative vide.
 - **Langue et fuseau** : des messages plus lisibles, au prix d'un texte qui dépend de l'utilisateur et d'un formatage
   à maintenir dans chaque langue.
 
@@ -151,7 +180,9 @@ Options écartées, pour ce projet :
   - **booléen manquant** : `is_true` et `is_false` sont faux tous les deux. C'est contre-intuitif, et le builder doit
     le signaler.
   - **pas de valeur de secours** : l'utilisateur ne choisit pas le texte qui remplace une valeur manquante.
+  - **le type de chaque nœud exécuté** doit accompagner ses valeurs publiées jusqu'à la substitution : le worker le
+    fournit, y compris quand il reprend un run.
 - **Neutres :**
   - état du run après l'échec d'un nœud : #25 ;
   - champ `optional` dans `about.json` : #24 ;
-  - mise en œuvre : substitution (#43), nœud condition (#44), contrôle des réponses dans chaque connecteur.
+  - mise en œuvre : substitution (#43, PR #171), nœud condition (#44), contrôle des réponses dans chaque connecteur.
