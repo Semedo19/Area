@@ -217,7 +217,7 @@ Options écartées, pour ce projet :
 - **Neutres :**
   - algorithme de hachage des mots de passe : #37 ; confirmation des comptes locaux : #79 ;
   - chiffrement des jetons et rotation de la clé : #75 et #107 ;
-  - OAuth App ou GitHub App, bot Discord : #26 ;
+  - OAuth App ou GitHub App, bot Discord : tranchés par l'ADR 0019 (#26) ;
   - remise de la session OIDC au client mobile : #80 et #99 ;
   - web et API sur la même origine, ou CORS : à fixer avec le Docker Compose ;
   - un workflow en pause reste actif : la règle « modification refusée tant que le workflow est actif » de l'ADR 0007
