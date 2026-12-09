@@ -64,7 +64,8 @@ niveaux :
 
 | Règle | Forme de l'API | Base ([modèle de persistance](persistence-model.md)) | Validation du serveur |
 | ----- | :------------: | :-------------------------------------------: | :-------------------: |
-| un seul trigger, en tête | oui | oui | |
+| un trigger présent | oui | | |
+| au plus un trigger, en tête | oui | oui | |
 | au plus une condition, jamais dans une branche | oui | oui | |
 | des branches qui ne contiennent que des réactions | oui | oui | |
 | la condition est le dernier nœud de la chaîne principale | oui | | oui |
@@ -73,7 +74,7 @@ niveaux :
 | au moins une réaction | | | oui |
 | deux nœuds ne partagent ni une place ni un identifiant | | oui | oui |
 
-En base, le MVP s'écrit ainsi (`server/migrations/00001_create_workflows.sql`) :
+Avec le schéma de `server/migrations/00001_create_workflows.sql`, le MVP s'écrit ainsi en base :
 
 | `node_id` | `kind` | `branch` | `position` | `type` |
 | --------- | ------ | -------- | ---------- | ------ |

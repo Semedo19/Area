@@ -9,7 +9,8 @@ workflow et ses règles sont expliquées dans [le modèle de workflow](workflow-
 
 - Une base PostgreSQL 17, partagée par les quatre services, chacun avec son rôle (ADR 0005, ADR 0014).
 - Un workflow est stocké en **lignes** : un en-tête dans `workflow`, une ligne par nœud dans `workflow_node`
-  (ADR 0007). La base refuse seule les formes interdites, même si le code a un bug.
+  (ADR 0007). La base refuse seule les formes interdites qui tiennent dans une ligne, même si le code a un bug.
+  Les règles qui portent sur plusieurs lignes restent au serveur (§3).
 - Tous les identifiants sont des **uuid**, tirés par PostgreSQL (`gen_random_uuid()`).
 - Supprimer un compte supprime ses workflows, puis leurs nœuds, **sans code** : `ON DELETE CASCADE`.
 
@@ -77,15 +78,25 @@ L'en-tête d'un workflow : une ligne par workflow.
 | `active` | `boolean` | `false` | un workflow actif a une date d'activation | ADR 0007 |
 | `activated_at` | `timestamptz` | | vide tant que le workflow n'a jamais été activé | ADR 0010 |
 | `pause_policy` | `text` | `'process'` | `process` ou `ignore` | ADR 0010 |
-| `next_node_seq` | `integer` | `1` | ≥ 1 ; prochain N de `node_N`, ne redescend jamais | ADR 0007 |
+| `next_node_seq` | `integer` | `1` | ≥ 1 ; prochain N de `node_N` | ADR 0007 |
 | `created_at` | `timestamptz` | `now()` | non nul | contrat |
-| `updated_at` | `timestamptz` | `now()` | non nul ; **écrit par l'API** à chaque modification | contrat |
+| `updated_at` | `timestamptz` | `now()` | non nul ; date de la version actuelle de la définition, **écrite par l'API** | contrat |
 
 - `paused` n'est pas une colonne : il se calcule à partir de l'état des Subscriptions du workflow (ADR 0008).
 - `activated_at` est le seuil des hooks : seuls les éléments postérieurs déclenchent le workflow (ADR 0010). Il
   reste vide avant la première activation, puisqu'aucune date n'aurait de sens. La contrainte
   `active_has_activation_date` interdit en revanche un workflow actif sans date : le planificateur n'aurait pas de
   seuil.
+- L'API réécrit `activated_at` à chaque activation, et le garde après une désactivation. Activer un workflow déjà
+  actif ne le change pas : le contrat dit « sans effet ». C'est pourquoi les éléments arrivés pendant une
+  désactivation sont ignorés : à la réactivation, ils sont antérieurs au nouveau seuil (ADR 0007, ADR 0010).
+- `updated_at` est la date de la version actuelle de la définition. Il vaut `created_at` à la création. Seul
+  `PUT /workflows/{workflow_id}` le change, dans la même requête que `version = version + 1`. Ni l'activation ni
+  `pause_policy` ne le changent. Un run passé se relit avec la définition actuelle (ADR 0007), donc
+  `updated_at > run.created_at` dit directement que la définition a changé depuis le run.
+- `next_node_seq` : la base garantit seulement qu'il vaut au moins 1. Un `UPDATE` peut le faire redescendre sans
+  erreur. C'est l'API qui garantit qu'il ne redescend jamais et qu'il reste au-dessus de tout `node_N` du workflow,
+  pour qu'un identifiant supprimé ne soit jamais redonné.
 - Un index `workflow_user_id_idx` porte sur `user_id`. PostgreSQL n'indexe pas une clé étrangère de lui-même : sans
   cet index, la liste des workflows d'un utilisateur et la suppression d'un compte parcourraient toute la table.
 
@@ -122,6 +133,9 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `workflow_node_pkey` | deux nœuds d'un workflow avec le même identifiant |
 | `workflow_node_workflow_id_branch_position_key` | deux nœuds à la même place |
 | `workflow_node_node_id_check` | un identifiant mal formé (`node_0`, `Node_1`) |
+| `workflow_node_kind_check` | une sorte autre que `trigger`, `reaction` ou `condition` |
+| `workflow_node_branch_check` | une branche autre que `main`, `then` ou `else` |
+| `workflow_node_position_check` | une position négative |
 | `trigger_is_named_trigger` | un trigger qui ne s'appelle pas `trigger`, ou l'inverse |
 | `trigger_comes_first` | un trigger ailleurs qu'en tête de la chaîne principale, donc un second trigger |
 | `branches_hold_reactions` | autre chose qu'une réaction dans `then` ou `else`, donc une condition imbriquée |
@@ -131,19 +145,34 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `workflow_node_workflow_id_fkey` | un nœud d'un workflow qui n'existe pas |
 | `workflow_user_id_fkey` | un workflow d'un compte qui n'existe pas |
 | `workflow_name_check` | un nom vide ou de plus de 100 caractères |
+| `workflow_version_check` | une `version` inférieure à 1 |
+| `workflow_next_node_seq_check` | un `next_node_seq` inférieur à 1 |
 | `workflow_pause_policy_check` | une `pause_policy` autre que `process` ou `ignore` |
 | `active_has_activation_date` | un workflow actif sans `activated_at` |
 
-Quand une ligne viole plusieurs contraintes `CHECK`, PostgreSQL les vérifie par ordre alphabétique de nom et
-rapporte la première.
+Quand une ligne viole plusieurs contraintes, PostgreSQL rapporte la première dans cet ordre :
+1. les `NOT NULL` ;
+2. les `CHECK`, par ordre alphabétique de nom ;
+3. les clés uniques, clé primaire et index unique partiel compris ;
+4. les clés étrangères, vérifiées en fin d'instruction.
 
-Trois règles portent sur plusieurs lignes à la fois. Elles restent à la validation du serveur, qui les vérifie à
-l'enregistrement (ADR 0007, #42) :
+Les tests en dépendent. Par exemple, un trigger nommé `node_9` en `main`/0 est refusé par `trigger_is_named_trigger`
+avant la clé unique sur `(branch, position)`. En position 9, il viole aussi `trigger_comes_first`, qui passe avant par
+ordre alphabétique.
+
+La base ne refuse que les formes interdites qui tiennent dans une ligne. Les règles suivantes portent sur plusieurs
+lignes, ou sur la ligne du workflow et celles de ses nœuds. Elles restent à la validation du serveur, qui les vérifie
+à l'enregistrement (ADR 0007, #42) :
+- un trigger est présent : la forme de l'API l'impose, pas la base ;
+- au moins une réaction ;
 - la condition est le dernier nœud de la chaîne principale ;
 - des branches seulement s'il y a une condition ;
-- des positions sans trou dans chaque branche.
+- une branche vide au plus, jamais les deux ;
+- des positions sans trou dans chaque branche, à partir de 0 ;
+- `next_node_seq` ne redescend jamais, et reste au-dessus de tout `node_N` du workflow.
 
-Les règles qui dépendent du catalogue (types existants, paramètres, key paths) relèvent aussi du serveur.
+`TestWorkflowSchemaLeavesMultiRowRulesToTheServer` montre que la base accepte chacune de ces formes (§8). Les règles
+qui dépendent du catalogue (types existants, paramètres, key paths) relèvent aussi du serveur.
 
 ## 4. Cascades
 
@@ -155,6 +184,14 @@ flowchart LR
 - Supprimer un compte supprime ses workflows et leurs nœuds, dans la même instruction (ADR 0005, SEC-GDPR).
 - Supprimer un workflow supprime ses nœuds. L'historique de ses runs suivra la même règle quand la table des runs
   existera.
+- **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
+  lignes de nœuds dans une transaction (ADR 0007). Une clé étrangère vers `workflow_node` aurait donc deux effets,
+  aussi mauvais l'un que l'autre :
+  - avec `ON DELETE CASCADE`, chaque modification supprimerait les étapes des runs passés ;
+  - sans cascade, la modification serait refusée dès qu'un run existe.
+
+  Une étape de run garde elle-même le `node_id` et le type du nœud (ADR 0007), et pointe au plus le run ou le
+  workflow. La migration des runs doit suivre cette règle.
 
 ## 5. Droits par service
 
@@ -181,9 +218,12 @@ rôle qui écrit. Les droits sur `user_account` arrivent avec ses colonnes (#37)
 - **La clé des comptes créée par #30.** La clé étrangère `workflow.user_id` existe dès la première migration, sans
   colonne à ajouter plus tard sur des données existantes. Coût : #30 fixe le nom (`user_account`) et le type de l'`id`
   d'une table qui relève des comptes (#37). `user` n'était pas possible : c'est un mot réservé de PostgreSQL.
-- **`updated_at` sans déclencheur.** L'API l'écrit à chaque modification, dans la même requête que `version`. Un
-  déclencheur le ferait seul, mais ajouterait de la logique cachée dans la base. Coût : une écriture qui l'oublie
-  laisse une date fausse, sans erreur.
+- **`updated_at` : date de la définition, sans déclencheur.** Il change seulement quand la définition change, avec
+  `version`, et pas à l'activation ni au changement de `pause_policy` (§2). L'historique des runs peut ainsi dire si
+  la définition a changé depuis un run. Un déclencheur `BEFORE UPDATE` aurait suivi tout changement de la ligne,
+  activation comprise, et fait croire à tort que la définition avait changé. Coût : l'API doit écrire `updated_at`
+  elle-même, dans la requête qui augmente `version`. Une écriture qui l'oublie laisse une date fausse, sans erreur.
+  Le test de cette requête relève de #42.
 
 ## 7. Migrations
 
@@ -202,7 +242,8 @@ Les tests de `server/internal/database/schema_test.go` jouent les vraies migrati
 | Test | Résultat attendu | Résultat (09/12/2026) |
 | ---- | ---------------- | --------------------- |
 | `TestWorkflowSchemaAcceptsValidShapes` | une AREA, cinq réactions, une condition avec deux branches, une condition avec une branche vide : acceptées | conforme |
-| `TestWorkflowSchemaRejectsInvalidShapes` | 15 formes interdites, chacune refusée par la contrainte attendue (§3) | conforme |
+| `TestWorkflowSchemaRejectsInvalidShapes` | 22 formes interdites, chacune refusée par la contrainte attendue (§3) | conforme |
+| `TestWorkflowSchemaLeavesMultiRowRulesToTheServer` | 7 formes interdites que la base accepte, une par règle laissée au serveur (§3) | conforme |
 | `TestWorkflowSchemaDeletesWorkflowsWithTheirAccount` | après suppression du compte : 0 workflow, 0 nœud | conforme |
 | `TestWorkflowSchemaGrants` | 4 rôles × 3 tables × 4 droits, comme au §5 | conforme |
 | `TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts` | en `area_api` : workflow créé ; lecture de `user_account` refusée | conforme |
