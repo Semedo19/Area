@@ -79,10 +79,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
-          cache-dependency-path: |
-            mobile/android/**/*.gradle.kts
-            mobile/android/gradle/wrapper/gradle-wrapper.properties
+
+      # Caches the Gradle User Home (dependencies, wrapper) for the build of
+      # the APK. A new entry starts from the previous one, and unused files are
+      # removed before saving: a new Flutter plugin only downloads what it adds,
+      # instead of every dependency from Maven Central (429 Too Many Requests,
+      # #187). Only main saves; pull requests read the cache of main.
+      #
+      # That "enhanced" cache relies on a proprietary library of Gradle: free for
+      # a public repository, a Free Preview for a private one. The mirror also
+      # runs this workflow on the Epitech repository, which is private: there
+      # it uses the open-source "basic" cache, without fallback key. Its CI
+      # does not gate the mirror.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: ${{ github.repository == 'Semedo19/Area' && 'enhanced' || 'basic' }}
 
       - name: Set up Flutter (version from mobile/pubspec.yaml)
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
