@@ -25,7 +25,7 @@ reprise d'un run en attente. Un doublon reste possible dans un seul cas : un app
 | Nœud | Peut-il échouer dans un run ? |
 | ---- | ----------------------------- |
 | trigger | non : il ne fait pas partie de l'exécution. Le planificateur a copié ses données dans le run à sa création. Un polling en erreur ne crée aucun run, et une occurrence non conforme à la déclaration de l'Action n'en crée pas (ADR 0010, `server/internal/node`) |
-| condition | elle n'appelle aucun service, et une valeur manquante ne la fait pas échouer : elle prend une branche (ADR 0009) |
+| condition | rarement : elle n'appelle aucun service, et une valeur manquante ne la fait pas échouer, elle prend une branche (ADR 0009). Elle échoue sur un key path de `left` hors déclaration (`invalid_params`, ADR 0009), ou quand le worker la perd (`worker_lost`, §8) |
 | réaction | oui : c'est le seul nœud qui appelle un service, et chaque réaction a un effet de bord |
 
 ## 3. Classement des erreurs
@@ -45,7 +45,7 @@ reconnaître comme `rate_limited`. Dans le code, un type de nœud renvoie `node.
 | `connectors_unavailable` | service des connecteurs injoignable, vu par le worker | temporaire |
 | `missing_value` | key path manquant dans un paramètre qui n'est pas du texte (ADR 0009) | définitif |
 | `invalid_response` | réponse du service non conforme à la déclaration du nœud (ADR 0009) | définitif |
-| `invalid_params` | paramètres refusés juste avant l'appel, après la substitution | définitif |
+| `invalid_params` | paramètres refusés juste avant l'appel, après la substitution ; key path hors déclaration à l'exécution, `left` de la condition compris (ADR 0009) | définitif |
 | `bad_request` | le service refuse la requête (`400`, `422`) | définitif |
 | `forbidden` | le service refuse l'accès (`403`) | définitif |
 | `not_found` | la ressource visée n'existe pas (`404`) | définitif |
@@ -148,8 +148,11 @@ Une case vide : pas d'étape pour ce nœud.
 - La nouvelle tâche a un budget d'essais complet. Le run retourne en dead letter s'il échoue encore.
 - Le worker reprend au premier nœud qui n'a pas réussi, avec la **définition actuelle** : paramètres corrigés, nœuds
   ajoutés avant le nœud en échec compris. Une condition déjà réussie n'est pas réévaluée : le run garde sa branche.
-- Si un nœud déjà exécuté a été modifié depuis, une clé que sa nouvelle déclaration publie peut manquer dans ses
-  résultats enregistrés. Un nœud qui la lit la traite comme une valeur manquante (ADR 0009).
+- Les résultats enregistrés d'un nœud déjà exécuté peuvent suivre une déclaration plus ancienne que l'actuelle : le
+  nœud a été modifié depuis, ou son type a publié une nouvelle clé (changement compatible, ADR 0012). Une clé de la
+  déclaration actuelle qui en est absente, ou qui y a un autre type, compte alors comme une valeur manquante pour le
+  nœud qui la lit, condition comprise (ADR 0009). Le worker signale ces nœuds à la substitution et à la condition
+  (`Published.Outdated`), et choisit comment il les détecte.
 - Un run se rejoue quel que soit son âge : la dead letter est le run, pas la tâche River, que River purge lui-même.
 
 | Refus (`409`) | Pourquoi |
@@ -213,11 +216,14 @@ Un run « en cours » bloque la modification et la suppression du workflow (ADR 
 
 ### Précisions de cette page
 
-L'ADR 0013 ne traite pas deux cas. Cette page les précise, en restant dans ses règles et dans les droits de
+L'ADR 0013 ne traite pas trois cas. Cette page les précise, en restant dans ses règles et dans les droits de
 l'ADR 0010 :
 - **échec avant la condition** : quand une réaction de la chaîne principale arrête le run, la condition n'a pas été
   évaluée, et aucune branche n'est prise. La condition est `skipped`, et aucune réaction des deux branches n'a
   d'étape, comme une branche non prise. Au rejeu, la condition est évaluée avec la définition actuelle ;
+- **échec de la condition** : sur un key path de `left` hors déclaration (`invalid_params`), ou quand le worker la
+  perd (`worker_lost`), la condition est `failed`. Aucune branche n'est prise, et aucune réaction des deux branches
+  n'a d'étape. Au rejeu, la condition est évaluée de nouveau avec la définition actuelle ;
 - **run `held` qui finit `ignored`** : les nœuds qui suivent le nœud en échec restent sans étape. `skipped` reste
   réservé aux runs arrêtés par un échec, et le planificateur, qui passe le run `ignored`, n'écrit que son statut,
   pas ses étapes.
@@ -247,12 +253,13 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 - **chaque connecteur classe ses erreurs** : un classement faux donne des essais inutiles ou une dead letter
   prématurée. `HOWTOCONTRIBUTE.md` l'expliquera (#109).
 
-## 11. État au 08/12
+## 11. État au 09/12
 
 | Élément | État |
 | ------- | ---- |
 | Statuts du run et de l'étape, codes d'échec, endpoint de rejeu | mergés dans le contrat (`contracts/openapi.yaml`, #32) |
 | Classement temporaire ou définitif, `invalid_params` et `invalid_response` | mergés (`server/internal/node`, #40) |
+| `missing_value` et `invalid_params` de la substitution, résultats d'un nœud `Outdated` | mergés (`Registry.Substitute`, #171, #177) |
 | Règles de l'ADR 0013 | prouvées par son PoC (`spikes/node-failure/POC.md`, branche `spike/node-failure`) : 11 scénarios, dont aucune réaction réussie refaite, les deux `403` distingués, le rejeu après correction et le doublon après un délai dépassé |
 | Non couvert par le PoC | la condition, deux rejeux simultanés, le `401` d'un jeton non renouvelable, un nœud ajouté avant le nœud en échec, la tâche de rattrapage périodique, la fenêtre de rétention |
 | Exécuteur de run | #48 |

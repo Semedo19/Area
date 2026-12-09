@@ -13,8 +13,8 @@ au chemin `/workflows` du contrat.
 
 | Page | Contenu | État |
 | ---- | ------- | ---- |
-| [Modèle de workflow](workflow-model.md) | structure, identifiants et key paths, types, condition, validation à l'enregistrement, cycle de vie, données entre nœuds | v0, 08/12 |
-| [Sémantique d'échec](failure-semantics.md) | classement des erreurs, nouvel essai, dead letter, jeton refusé, rejeu, statuts d'un run | v0, 08/12 |
+| [Modèle de workflow](workflow-model.md) | structure, identifiants et key paths, types, condition, validation à l'enregistrement, cycle de vie, données entre nœuds | v0, 09/12 |
+| [Sémantique d'échec](failure-semantics.md) | classement des erreurs, nouvel essai, dead letter, jeton refusé, rejeu, statuts d'un run | v0, 09/12 |
 | Modèle de persistance | tables, contraintes, cascades | à venir (#30) |
 | Moteur et features additionnelles | file de travail, planificateur, worker ; critères d'acceptation et où les observer | à venir (#116) |
 
