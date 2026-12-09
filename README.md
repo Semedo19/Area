@@ -163,6 +163,20 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle et, pour l'API, `WEB_ORIGIN`. Au démarrage, l'API vérifie que la base répond, et s'arrête sinon.
 
+Le service des connecteurs est le seul à appeler des services tiers. Tous ses appels passent par le client de
+`internal/outbound`, borné par trois délais ; le lint refuse le client par défaut de Go, qui n'en a aucun. Un délai
+dépassé fait échouer le nœud en `timeout`, temporaire : le run sera réessayé (ADR 0013).
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `OUTBOUND_CONNECT_TIMEOUT` | connexion TCP et négociation TLS | durée Go (`5s`, `1500ms`), de 1ms à 2 min | `5s` |
+| `OUTBOUND_HEADER_TIMEOUT` | attente des en-têtes de la réponse, une fois la requête envoyée | idem, au plus `OUTBOUND_TIMEOUT` | `10s` |
+| `OUTBOUND_TIMEOUT` | appel entier, lecture de la réponse comprise | idem | `15s` |
+
+`OUTBOUND_TIMEOUT` vaut le délai d'écriture de notre propre serveur : le verrou tenu pendant le renouvellement d'un
+jeton (ADR 0008) ne dure pas plus. Une réponse de plus de 5 Mio est refusée (`invalid_response`), pour qu'un service
+ne puisse pas épuiser la mémoire.
+
 ### Logs
 
 Une ligne JSON par événement, sur la sortie standard. Chaque requête donne une ligne `request served` avec la

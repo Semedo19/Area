@@ -1,0 +1,90 @@
+package config_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"area/server/internal/config"
+	"area/server/internal/outbound"
+)
+
+func TestLoadOutboundValidEnvironment(t *testing.T) {
+	defaults := outbound.Timeouts{Connect: 5 * time.Second, Header: 10 * time.Second, Total: 15 * time.Second}
+	tests := []struct {
+		name string
+		vars map[string]string
+		want outbound.Timeouts
+	}{
+		{"defaults when nothing is set", map[string]string{}, defaults},
+		{
+			name: "empty values fall back to the defaults",
+			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "", "OUTBOUND_HEADER_TIMEOUT": "", "OUTBOUND_TIMEOUT": ""},
+			want: defaults,
+		},
+		{
+			name: "values read from the environment",
+			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "2s", "OUTBOUND_HEADER_TIMEOUT": "1500ms", "OUTBOUND_TIMEOUT": "1m"},
+			want: outbound.Timeouts{Connect: 2 * time.Second, Header: 1500 * time.Millisecond, Total: time.Minute},
+		},
+		{
+			name: "every value equal to the total",
+			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "2m", "OUTBOUND_HEADER_TIMEOUT": "2m", "OUTBOUND_TIMEOUT": "2m"},
+			want: outbound.Timeouts{Connect: 2 * time.Minute, Header: 2 * time.Minute, Total: 2 * time.Minute},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := config.LoadOutbound(env(tt.vars))
+
+			if err != nil {
+				t.Fatalf("LoadOutbound() error = %v", err)
+			}
+			if got != tt.want {
+				t.Fatalf("LoadOutbound() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadOutboundInvalidEnvironment(t *testing.T) {
+	tests := []struct {
+		name      string
+		vars      map[string]string
+		wantInErr []string
+	}{
+		{"not a duration", map[string]string{"OUTBOUND_TIMEOUT": "15"}, []string{"OUTBOUND_TIMEOUT", `"15"`}},
+		{"zero", map[string]string{"OUTBOUND_HEADER_TIMEOUT": "0s"}, []string{"OUTBOUND_HEADER_TIMEOUT"}},
+		{"negative", map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "-1s"}, []string{"OUTBOUND_CONNECT_TIMEOUT"}},
+		{"above two minutes", map[string]string{"OUTBOUND_TIMEOUT": "3m"}, []string{"OUTBOUND_TIMEOUT"}},
+		{
+			name:      "header above the total",
+			vars:      map[string]string{"OUTBOUND_HEADER_TIMEOUT": "20s"},
+			wantInErr: []string{"OUTBOUND_HEADER_TIMEOUT", "OUTBOUND_TIMEOUT"},
+		},
+		{
+			name:      "connect above the total",
+			vars:      map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "4s", "OUTBOUND_HEADER_TIMEOUT": "1s", "OUTBOUND_TIMEOUT": "2s"},
+			wantInErr: []string{"OUTBOUND_CONNECT_TIMEOUT"},
+		},
+		{
+			name:      "every invalid variable is reported",
+			vars:      map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "x", "OUTBOUND_HEADER_TIMEOUT": "y", "OUTBOUND_TIMEOUT": "z"},
+			wantInErr: []string{"OUTBOUND_CONNECT_TIMEOUT", "OUTBOUND_HEADER_TIMEOUT", "OUTBOUND_TIMEOUT"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := config.LoadOutbound(env(tt.vars))
+
+			if err == nil {
+				t.Fatalf("LoadOutbound() = %+v, want an error", got)
+			}
+			for _, want := range tt.wantInErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not mention %s", err, want)
+				}
+			}
+		})
+	}
+}
