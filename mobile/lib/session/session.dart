@@ -65,9 +65,10 @@ class Session extends ChangeNotifier {
   /// Opens a session. Throws an [ApiFailure] if the server refuses it.
   Future<void> signIn(String email, String password) async {
     final session = await callApi(
-      () =>
-          AuthApi(_api)
-              .createToken(Credentials(email: email, password: password)),
+      (abort) => AuthApi(_api).createToken(
+        Credentials(email: email, password: password),
+        abortTrigger: abort,
+      ),
     );
     _token = session.token;
     try {
@@ -83,7 +84,9 @@ class Session extends ChangeNotifier {
   Future<void> signOut() async {
     if (_token != null) {
       try {
-        await callApiWithoutResult(() => AuthApi(_api).deleteSession());
+        await callApiWithoutResult(
+          (abort) => AuthApi(_api).deleteSession(abortTrigger: abort),
+        );
       } on ApiFailure {
         // The device forgets the session even if the server cannot be told.
       }
@@ -92,14 +95,17 @@ class Session extends ChangeNotifier {
   }
 
   /// Calls the API with the session. A 401 signs out, then rethrows.
+  /// [operation] passes `abort` to the generated method as its abortTrigger.
   Future<T> call<T extends Object>(
-    Future<T?> Function(ApiClient api) operation,
-  ) => _signOutWhenRejected(() => callApi(() => operation(_api)));
+    Future<T?> Function(ApiClient api, Future<void> abort) operation,
+  ) => _signOutWhenRejected(() => callApi((abort) => operation(_api, abort)));
 
   /// [call] for an operation that answers no body.
   Future<void> callWithoutResult(
-    Future<void> Function(ApiClient api) operation,
-  ) => _signOutWhenRejected(() => callApiWithoutResult(() => operation(_api)));
+    Future<void> Function(ApiClient api, Future<void> abort) operation,
+  ) => _signOutWhenRejected(
+    () => callApiWithoutResult((abort) => operation(_api, abort)),
+  );
 
   Future<R> _signOutWhenRejected<R>(Future<R> Function() run) async {
     try {

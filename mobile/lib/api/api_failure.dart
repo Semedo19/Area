@@ -13,10 +13,13 @@ import 'api_client.dart';
 /// not know yet (a run status, a step error code, a subscription state added
 /// by a newer server) throws a TypeError, and a page that is not JSON (a
 /// captive portal, a wrong address) a FormatException. Both become
-/// [UnexpectedAnswer], so one unknown value never crashes a screen. A call
-/// with no answer within [timeout] is [ServerUnreachable].
+/// [UnexpectedAnswer], so one unknown value never crashes a screen.
+///
+/// [call] receives the abort trigger to pass to the generated method: a call
+/// with no answer within [timeout] is aborted, so its connection is closed
+/// instead of staying open in the background, and is [ServerUnreachable].
 Future<T> callApi<T extends Object>(
-  Future<T?> Function() call, {
+  Future<T?> Function(Future<void> abort) call, {
   Duration timeout = responseTimeout,
 }) async {
   final result = await _guard(call, timeout);
@@ -27,16 +30,21 @@ Future<T> callApi<T extends Object>(
 
 /// [callApi] for an operation that answers no body (204).
 Future<void> callApiWithoutResult(
-  Future<void> Function() call, {
+  Future<void> Function(Future<void> abort) call, {
   Duration timeout = responseTimeout,
 }) => _guard(call, timeout);
 
-Future<R> _guard<R>(Future<R> Function() call, Duration timeout) async {
+Future<R> _guard<R>(
+  Future<R> Function(Future<void> abort) call,
+  Duration timeout,
+) async {
+  final abort = Completer<void>();
   try {
-    return await call().timeout(timeout);
+    return await call(abort.future).timeout(timeout);
   } on ApiException catch (error) {
     throw ApiFailure.from(error);
   } on TimeoutException catch (error) {
+    abort.complete();
     throw ServerUnreachable(error);
   } on FormatException catch (error) {
     throw UnexpectedAnswer(null, error);

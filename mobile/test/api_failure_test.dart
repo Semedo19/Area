@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:area_api/api.dart';
@@ -26,7 +27,7 @@ MockClient answering(int status, Object body, {Map<String, String>? headers}) =>
 Future<ApiFailure> failureOf(MockClient server, {Duration? timeout}) async {
   try {
     await callApi(
-      () => AuthApi(clientOf(server)).getMe(),
+      (abort) => AuthApi(clientOf(server)).getMe(abortTrigger: abort),
       timeout: timeout ?? responseTimeout,
     );
   } on ApiFailure catch (failure) {
@@ -55,6 +56,31 @@ void main() {
       );
 
       expect(failure, isA<ServerUnreachable>());
+    });
+
+    test('a call past the timeout aborts its request', () async {
+      final abort = Completer<Future<void>>();
+
+      await expectLater(
+        callApi<Object>((trigger) {
+          abort.complete(trigger);
+          return Completer<Object?>().future;
+        }, timeout: const Duration(milliseconds: 20)),
+        throwsA(isA<ServerUnreachable>()),
+      );
+      await expectLater(await abort.future, completes);
+    });
+
+    test('a call answered in time is not aborted', () async {
+      var aborted = false;
+
+      await callApi<Object>((trigger) {
+        unawaited(trigger.then((_) => aborted = true));
+        return Future.value(Object());
+      });
+      await Future<void>.delayed(Duration.zero);
+
+      expect(aborted, isFalse);
     });
 
     test('an ApiError keeps its status, code and message', () async {
@@ -171,7 +197,7 @@ void main() {
         );
 
         await expectLater(
-          callApi(api.listSubscriptions),
+          callApi((abort) => api.listSubscriptions(abortTrigger: abort)),
           throwsA(
             isA<UnexpectedAnswer>().having(
               (f) => f.cause,
@@ -194,7 +220,10 @@ void main() {
         ),
       );
 
-      await expectLater(callApi(api.getMe), throwsA(isA<UnexpectedAnswer>()));
+      await expectLater(
+        callApi((abort) => api.getMe(abortTrigger: abort)),
+        throwsA(isA<UnexpectedAnswer>()),
+      );
     });
   });
 
@@ -208,7 +237,9 @@ void main() {
         ),
       );
 
-      final subscriptions = await callApi(api.listSubscriptions);
+      final subscriptions = await callApi(
+        (abort) => api.listSubscriptions(abortTrigger: abort),
+      );
 
       expect(subscriptions.single.state, SubscriptionState.needsReconnect);
     });
@@ -218,7 +249,9 @@ void main() {
         clientOf(MockClient((_) async => http.Response('', 204))),
       );
 
-      await callApiWithoutResult(api.deleteSession);
+      await callApiWithoutResult(
+        (abort) => api.deleteSession(abortTrigger: abort),
+      );
     });
   });
 }

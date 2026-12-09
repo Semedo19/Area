@@ -39,7 +39,7 @@ class _WorkflowsScreenState extends State<WorkflowsScreen> {
     setState(() => _loadFailure = null);
     try {
       final workflows = await widget.session.call(
-        (api) => WorkflowsApi(api).listWorkflows(),
+        (api, abort) => WorkflowsApi(api).listWorkflows(abortTrigger: abort),
       );
       if (mounted) setState(() => _workflows = workflows);
     } on ApiFailure catch (failure) {
@@ -54,9 +54,9 @@ class _WorkflowsScreenState extends State<WorkflowsScreen> {
     setState(() => _switching.add(id));
     try {
       final updated = await widget.session.call(
-        (api) => active
-            ? WorkflowsApi(api).activateWorkflow(id)
-            : WorkflowsApi(api).deactivateWorkflow(id),
+        (api, abort) => active
+            ? WorkflowsApi(api).activateWorkflow(id, abortTrigger: abort)
+            : WorkflowsApi(api).deactivateWorkflow(id, abortTrigger: abort),
       );
       if (mounted) {
         setState(() {

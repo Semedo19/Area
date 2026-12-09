@@ -34,7 +34,7 @@ void main() {
     session.addListener(() => notified++);
 
     await session.signIn('user@example.com', 'secret-password');
-    await session.call((api) => WorkflowsApi(api).listWorkflows());
+    await session.call((api, _) => WorkflowsApi(api).listWorkflows());
 
     expect(session.signedIn, isTrue);
     expect(store.token, 'tok-1');
@@ -70,7 +70,7 @@ void main() {
     );
 
     await expectLater(
-      session.call((api) => WorkflowsApi(api).listWorkflows()),
+      session.call((api, _) => WorkflowsApi(api).listWorkflows()),
       throwsA(isA<ServerError>()),
     );
     expect(session.signedIn, isFalse);

@@ -37,10 +37,13 @@ Il n'est jamais commité ni modifié à la main (ADR 0011). Sans lui, `flutter p
 Dans le code, `buildApiClient` (`lib/api/api_client.dart`) crée le client à partir de l'adresse enregistrée : toutes
 les routes sont servies sous `/api`, la session du mobile passe en `Authorization: Bearer` (ADR 0008), et la connexion
 attend au plus `connectTimeout`. Chaque appel passe par `callApi` (`lib/api/api_failure.dart`), qui renvoie le
-résultat ou lève une `ApiFailure`, la seule erreur qu'un écran attrape :
+résultat ou lève une `ApiFailure`, la seule erreur qu'un écran attrape. Il passe à l'appel un `abort` à transmettre
+comme `abortTrigger` : une requête sans réponse avant `responseTimeout` est annulée, et sa connexion fermée.
 
 ```dart
-final about = await callApi(CatalogueApi(buildApiClient(settings.address!)).getAbout);
+final about = await callApi(
+  (abort) => CatalogueApi(buildApiClient(settings.address!)).getAbout(abortTrigger: abort),
+);
 ```
 
 | `ApiFailure` | Cas |
