@@ -13,7 +13,10 @@ import (
 
 // Scope holds what the nodes already run in a run published, by their id in
 // the workflow: "trigger", "node_2". The worker builds it from the results of
-// Poll and Execute.
+// Poll and Execute, and keeps in it only the nodes visible from the node it
+// substitutes (ADR 0007): the trigger, then the reactions before that node
+// on its path. Substitute checks that a referenced node ran, not that it is
+// visible.
 type Scope map[string]Published
 
 // Published is what one node of the run published.
