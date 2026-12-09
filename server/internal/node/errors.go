@@ -10,12 +10,13 @@ const (
 	CodeInvalidParamValue = "invalid_param_value"
 )
 
-// Codes of the errors returned by Execute and Poll before or after calling a
-// node. Both are permanent: the same input gives the same result (ADR 0009,
-// ADR 0013).
+// Codes of the errors returned by Substitute, Execute and Poll before or
+// after calling a node. All are permanent: the same input gives the same
+// result (ADR 0009, ADR 0013).
 const (
 	CodeInvalidParams   = "invalid_params"
 	CodeInvalidResponse = "invalid_response"
+	CodeMissingValue    = "missing_value"
 )
 
 // Problem is one error found when a workflow is saved, in the format of

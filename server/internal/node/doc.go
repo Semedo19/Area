@@ -28,6 +28,10 @@
 // Registry, which applies the same checks to every node type.
 //   - ValidateParams, when a workflow is saved: declared parameters, required
 //     ones present, literal values of their declared type, then Validate.
+//   - Substitute, at run time, just before Execute: the key paths of a
+//     REAction's parameters replaced by the values the run published, in
+//     one pass and without evaluating anything, a missing value handled as
+//     ADR 0009 requires.
 //   - Execute and Poll, at run time: the same checks on the final values,
 //     then the node, then its published keys against the declaration. A
 //     required key missing, an undeclared key or a wrong type is a permanent
