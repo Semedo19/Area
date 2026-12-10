@@ -273,4 +273,4 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
 | API des workflows et validation de la structure | #42 |
 | Validation des key paths à l'enregistrement | #68 |
 | Substitution et valeur manquante | mergées (`Registry.Substitute`, `server/internal/node`, #171, #177) ; règles complétées dans l'ADR 0009 (#176) |
-| Nœud condition | #44 |
+| Nœud condition : opérateurs, validation et évaluation | `ValidateCondition`, `EvaluateCondition` et `ConditionOperators` (`server/internal/node`, #44) ; à appeler depuis #41, #42 et #48 |
