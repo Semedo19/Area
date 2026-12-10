@@ -37,3 +37,16 @@ génération est interrompue, il échoue en gardant le client déjà généré, 
 Le chemin de base `/api` vient du contrat (`servers`) : le client généré l'utilise sans configuration. En local,
 `npm start` transmet les appels `/api` à l'API sur http://localhost:8080 (`proxy.conf.json`) : le web et l'API restent
 sur la même origine, comme le demande le cookie de session (ADR 0008).
+
+## Image Docker
+
+`web/Dockerfile` construit l'image du service `web` du compose (`docker compose up --build --wait`, puis
+http://localhost:4200) :
+
+1. génère le client de l'API depuis le contrat, avec la même image figée que `tool/generate-api.mjs` ;
+2. construit l'application par `npx ng build` : `npm run build` lancerait Docker dans le build ;
+3. la sert avec nginx, sans droits root, sur le port 8080 du conteneur.
+
+`nginx.conf` sert les fichiers construits, renvoie `index.html` pour toute autre adresse (une page comme `/login`
+marche donc après un rechargement) et transmet `/api/` au service `api`. Le site reste servi quand l'API est arrêtée :
+seules les requêtes `/api/` échouent alors, en `502`.
