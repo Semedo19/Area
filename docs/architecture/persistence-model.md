@@ -262,7 +262,12 @@ Les règles viennent de l'ADR 0017 :
 - les fichiers sont intégrés au binaire (`migrations.FS`, `//go:embed`), et joués dans l'ordre par
   `database.Migrate`, chacun dans sa transaction ;
 - une migration mergée ne se modifie plus : une correction passe par une nouvelle migration ;
-- pas de section `-- +goose Down` exigée.
+- pas de section `-- +goose Down` exigée ;
+- les migrations de River sont copiées, une par version (`NNNNN_river_VVV.sql`). `TestRiverMigrationsMatchRiver`
+  (`server/migrations/river_test.go`), sans base, compare chaque copie au SQL inclus dans la version de River du
+  `go.mod`, en ignorant les commentaires et nos `GRANT`. Il échoue si une ligne diffère, s'il manque la copie d'une
+  version de River, ou si une copie ne correspond à aucune version. C'est le garde-fou de la conséquence négative de
+  l'ADR 0017 : à chaque montée de version de River, il dit quelles migrations copier.
 
 ## 8. Preuve
 
