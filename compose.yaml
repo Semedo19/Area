@@ -60,6 +60,28 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # The web client, built by web/Dockerfile and served by nginx on
+  # http://localhost:4200. nginx passes /api to the api service, on the same
+  # origin (ADR 0008).
+  web:
+    build:
+      context: ./web
+      # The contract, from which the Dockerfile generates the API client
+      # (ADR 0011).
+      additional_contexts:
+        contracts: ./contracts
+    ports:
+      - "4200:8080"
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      start_period: 10s
+      start_interval: 1s
+      interval: 30s
+      timeout: 3s
+    restart: unless-stopped
+
   # Builds the release APK of the mobile client and writes it to
   # ./artifacts/area.apk. The first build downloads the Android toolchain
   # (several GB); the next ones reuse the image cache. The container then stays
