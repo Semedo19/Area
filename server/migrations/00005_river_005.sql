@@ -1,6 +1,6 @@
 -- River v0.51.2, main migration 005 (ADR 0017): the output of
 -- `river migrate-get --version 5 --up`, unchanged. Only the goose
--- annotations are ours, and the grants at the end (ADR 0014).
+-- annotations are ours, and the note on grants at the end (ADR 0014).
 
 -- +goose Up
 
