@@ -3,13 +3,17 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
+    "generate:api": "node tool/generate-api.mjs",
+    "prestart": "npm run generate:api",
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "prebuild": "npm run generate:api",
+    "pretest": "npm run generate:api"
   },
   "private": true,
   "packageManager": "npm@10.9.8",
