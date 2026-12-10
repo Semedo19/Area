@@ -112,7 +112,9 @@ CREATE UNLOGGED TABLE river_leader(
 -- scheduler cannot change the state of a job.
 GRANT INSERT, SELECT ON river_job TO area_api, area_scheduler;
 GRANT UPDATE (kind) ON river_job TO area_api, area_scheduler;
--- The worker also deletes old jobs, and elects the leader that runs River's
--- maintenance (rescue of stuck jobs, cleanup).
+-- The worker works the jobs, and elects the leader that runs River's
+-- maintenance (rescue of stuck jobs, deletion of old ones). The leader also
+-- inserts the periodic job that takes back the runs lost by a worker
+-- (ADR 0013), hence INSERT and the id sequence.
 GRANT SELECT, INSERT, UPDATE, DELETE ON river_job, river_leader TO area_worker;
 GRANT USAGE ON SEQUENCE river_job_id_seq TO area_api, area_scheduler, area_worker;

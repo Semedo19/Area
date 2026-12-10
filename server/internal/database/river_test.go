@@ -38,6 +38,18 @@ type probeWorker struct {
 
 func (probeWorker) Work(context.Context, *river.Job[probeArgs]) error { return nil }
 
+// periodicArgs stands for the periodic job that takes back the runs lost by
+// a worker (ADR 0013): the leader inserts it, with the worker's role.
+type periodicArgs struct{}
+
+func (periodicArgs) Kind() string { return "periodic" }
+
+type periodicWorker struct {
+	river.WorkerDefaults[periodicArgs]
+}
+
+func (periodicWorker) Work(context.Context, *river.Job[periodicArgs]) error { return nil }
+
 func TestRiverSchemaGrants(t *testing.T) {
 	ctx, _, conn := migratedSchema(t)
 
@@ -180,8 +192,9 @@ func TestRiverRefusesJobsFromTheConnectors(t *testing.T) {
 
 // TestRiverWorkerRunsTheQueueAndItsMaintenance starts a River client as
 // area_worker: it is elected leader, works a job queued by the scheduler,
-// and runs River's maintenance, whose errors River only logs. Rows left by
-// a past run show that each maintenance service did its work.
+// inserts a periodic job, and runs River's maintenance, whose errors River
+// only logs. Rows left by a past run show that each maintenance service did
+// its work.
 //
 // The client is built with worker.RiverConfig, the configuration of
 // cmd/worker, reindexer off included.
@@ -218,7 +231,14 @@ func TestRiverWorkerRunsTheQueueAndItsMaintenance(t *testing.T) {
 	logs := &recordedLogs{}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &probeWorker{})
-	client, err := river.NewClient(riverpgxv5.New(workerPool), worker.RiverConfig(workers, 1, slog.New(logs)))
+	river.AddWorker(workers, &periodicWorker{})
+	config := worker.RiverConfig(workers, 1, slog.New(logs))
+	config.PeriodicJobs = []*river.PeriodicJob{river.NewPeriodicJob(
+		river.PeriodicInterval(time.Hour),
+		func() (river.JobArgs, *river.InsertOpts) { return periodicArgs{}, nil },
+		&river.PeriodicJobOpts{RunOnStart: true},
+	)}
+	client, err := river.NewClient(riverpgxv5.New(workerPool), config)
 	if err != nil {
 		t.Fatalf("new worker client: %v", err)
 	}
@@ -234,19 +254,24 @@ func TestRiverWorkerRunsTheQueueAndItsMaintenance(t *testing.T) {
 		_ = client.Stop(stopCtx)
 	})
 
-	select {
-	case event := <-completed:
-		if event.Job.ID != job.Job.ID {
-			t.Fatalf("completed job %d, want %d", event.Job.ID, job.Job.ID)
+	// The periodic job may complete first.
+	timeout := time.After(30 * time.Second)
+	for worked := false; !worked; {
+		select {
+		case event := <-completed:
+			worked = event.Job.ID == job.Job.ID
+		case <-timeout:
+			t.Fatal("the job was not worked within 30 s")
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("the job was not worked within 30 s")
 	}
 
 	waitFor(t, 30*time.Second, "the worker to be elected leader", func() bool {
 		var leaders int
 		err := migrator.QueryRow(ctx, "SELECT count(*) FROM river_leader").Scan(&leaders)
 		return err == nil && leaders == 1
+	})
+	waitFor(t, 30*time.Second, "the leader to insert the periodic job", func() bool {
+		return rowExists(ctx, migrator, "SELECT true FROM river_job WHERE kind = 'periodic'")
 	})
 	// The maintenance services start once the worker leads, and run at once.
 	waitFor(t, 30*time.Second, "the job cleaner to delete the expired job", func() bool {

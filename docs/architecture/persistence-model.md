@@ -223,7 +223,8 @@ Pour les tables de River :
   `river_job` (un `bigserial`, ADR 0014) ;
 - le worker exécute les tâches, élit le leader dans `river_leader` et tient `river_queue`. Leader, il fait aussi la
   maintenance de River : suppression des tâches terminées, reprise des tâches bloquées, suppression des files
-  inutilisées ;
+  inutilisées. Il insère aussi la tâche périodique qui rattrape les runs perdus par un worker (ADR 0013), d'où
+  `INSERT` sur `river_job` et `USAGE` sur sa séquence ;
 - `river_notification` ne sert à River que sous SQLite : aucun rôle n'y a de droit ;
 - le worker n'a pas `MAINTAIN` sur `river_job`, que demande le reindexer de River (`REINDEX`) : ce reindexer est
   désactivé dans la configuration River du worker, `worker.RiverConfig` (§6).
@@ -279,7 +280,7 @@ vide, puis :
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
-| `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, avec `worker.RiverConfig` (reindexer désactivé) : élu leader, tâche du planificateur exécutée, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |
+| `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, avec `worker.RiverConfig` (reindexer désactivé) : élu leader, tâche du planificateur exécutée, tâche périodique insérée par le leader, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |
 
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 
