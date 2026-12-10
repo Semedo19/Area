@@ -23,6 +23,10 @@ const (
 	envMigratorURL = "TEST_DATABASE_URL"
 	// envAPIURL connects as area_api, a service role that must not migrate.
 	envAPIURL = "TEST_API_DATABASE_URL"
+	// The other service roles, for the tests of the work queue.
+	envSchedulerURL  = "TEST_SCHEDULER_DATABASE_URL"
+	envWorkerURL     = "TEST_WORKER_DATABASE_URL"
+	envConnectorsURL = "TEST_CONNECTORS_DATABASE_URL"
 )
 
 // insufficientPrivilege is the PostgreSQL error code for "permission denied".

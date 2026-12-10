@@ -19,9 +19,10 @@ Tables présentes à ce jour :
 | Migration | Tables | Tâche |
 | --------- | ------ | ----- |
 | `00001_create_workflows.sql` | `user_account` (clé seule), `workflow`, `workflow_node` | #30 |
+| `00002_river_002.sql` à `00008_river_008.sql` | `river_job`, `river_leader`, `river_queue`, `river_notification` : la file de travail, reprise de River v0.51.2, une migration par version de son schéma (ADR 0017) | #45 |
 
 À venir, chacune par sa propre migration : les colonnes des comptes (#37), les Subscriptions, les surveillances
-(`watch`), les occurrences, les runs et leurs étapes, les tables de River (#45).
+(`watch`), les occurrences, les runs et leurs étapes.
 
 ```mermaid
 erDiagram
@@ -197,17 +198,36 @@ flowchart LR
 ## 5. Droits par service
 
 Chaque `GRANT` est écrit dans la migration qui crée la table (ADR 0014). Droits actuels, conformes au tableau de
-l'ADR 0010 :
+l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 
 | Table | `area_api` | `area_scheduler` | `area_worker` | `area_connectors` |
 | ----- | ---------- | ---------------- | ------------- | ----------------- |
 | `user_account` | — | — | — | — |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
+| `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
+| `river_leader`, `river_queue` | — | — | lecture, écriture | — |
+| `river_notification` | — | — | — | — |
 
 « Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. `area_api` n'a aucun droit sur `user_account`, et peut pourtant
 créer un workflow : PostgreSQL vérifie une clé étrangère avec les droits du propriétaire de la table, pas avec ceux du
 rôle qui écrit. Les droits sur `user_account` arrivent avec ses colonnes (#37).
+
+Pour les tables de River :
+- l'API (rejeu d'un run) et le planificateur (nouveaux runs) insèrent des tâches. L'insertion de River renvoie la
+  ligne insérée, d'où la lecture en plus d'`INSERT` (ADR 0017). Chaque insertion fait
+  `ON CONFLICT … DO UPDATE SET kind = river_job.kind`, et PostgreSQL vérifie `UPDATE` sur `kind` même sans conflit :
+  ces deux rôles n'ont `UPDATE` que sur cette colonne
+  (ADR 0014), et ne peuvent donc ni annuler ni terminer une tâche. Si une version de River change ce `SET`,
+  `TestRiverInsertsAsTheServicesThatQueueWork` échoue avec `permission denied`. Ces deux rôles et le worker ont aussi `USAGE` sur `river_job_id_seq`, la séquence de la clé de
+  `river_job` (un `bigserial`, ADR 0014) ;
+- le worker exécute les tâches, élit le leader dans `river_leader` et tient `river_queue`. Leader, il fait aussi la
+  maintenance de River : suppression des tâches terminées, reprise des tâches bloquées, suppression des files
+  inutilisées. Il insère aussi la tâche périodique qui rattrape les runs perdus par un worker (ADR 0013), d'où
+  `INSERT` sur `river_job` et `USAGE` sur sa séquence ;
+- `river_notification` ne sert à River que sous SQLite : aucun rôle n'y a de droit ;
+- le worker n'a pas `MAINTAIN` sur `river_job`, que demande le reindexer de River (`REINDEX`) : ce reindexer est
+  désactivé dans la configuration River du worker, `worker.RiverConfig` (§6).
 
 ## 6. Choix et coûts acceptés
 
@@ -225,6 +245,14 @@ rôle qui écrit. Les droits sur `user_account` arrivent avec ses colonnes (#37)
   activation comprise, et fait croire à tort que la définition avait changé. Coût : l'API doit écrire `updated_at`
   elle-même, dans la requête qui augmente `version`. Une écriture qui l'oublie laisse une date fausse, sans erreur.
   Le test de cette requête relève de #42.
+- **Reindexer de River désactivé, plutôt que `MAINTAIN` pour le worker.** Chaque nuit, le leader de River reconstruit
+  les index de `river_job` (`REINDEX INDEX CONCURRENTLY`), ce qui demande d'être propriétaire de la table ou d'avoir
+  `MAINTAIN` (PostgreSQL 17). `MAINTAIN` permettrait aussi `VACUUM`, `ANALYZE`, `CLUSTER` et `LOCK TABLE` sur
+  `river_job`, et un `REINDEX` interrompu laisserait un index que le worker ne peut pas supprimer. Le reindexer est
+  donc désactivé dans `worker.RiverConfig`, la configuration River du worker, que le test du worker utilise aussi
+  (§8). Coût : les index de `river_job` ne sont jamais reconstruits. Une tâche ne naît que pour un run, soit au plus
+  quelques centaines par jour à la démo, et River supprime les tâches terminées après 24 h : l'effet ne se mesure pas
+  à notre échelle. À revoir, avec `MAINTAIN`, si le volume de tâches devenait important.
 
 ## 7. Migrations
 
@@ -234,11 +262,17 @@ Les règles viennent de l'ADR 0017 :
 - les fichiers sont intégrés au binaire (`migrations.FS`, `//go:embed`), et joués dans l'ordre par
   `database.Migrate`, chacun dans sa transaction ;
 - une migration mergée ne se modifie plus : une correction passe par une nouvelle migration ;
-- pas de section `-- +goose Down` exigée.
+- pas de section `-- +goose Down` exigée ;
+- les migrations de River sont copiées, une par version (`NNNNN_river_VVV.sql`). `TestRiverMigrationsMatchRiver`
+  (`server/migrations/river_test.go`), sans base, compare chaque copie au SQL inclus dans la version de River du
+  `go.mod`, en ignorant les commentaires et nos `GRANT`. Il échoue si une ligne diffère, s'il manque la copie d'une
+  version de River, ou si une copie ne correspond à aucune version. C'est le garde-fou de la conséquence négative de
+  l'ADR 0017 : à chaque montée de version de River, il dit quelles migrations copier.
 
 ## 8. Preuve
 
-Les tests de `server/internal/database/schema_test.go` jouent les vraies migrations sur un schéma vide, puis :
+Les tests de `server/internal/database/schema_test.go` et `river_test.go` jouent les vraies migrations sur un schéma
+vide, puis :
 
 | Test | Résultat attendu | Résultat (09/12/2026) |
 | ---- | ---------------- | --------------------- |
@@ -248,6 +282,10 @@ Les tests de `server/internal/database/schema_test.go` jouent les vraies migrati
 | `TestWorkflowSchemaDeletesWorkflowsWithTheirAccount` | après suppression du compte : 0 workflow, 0 nœud | conforme |
 | `TestWorkflowSchemaGrants` | 4 rôles × 3 tables × 4 droits, comme au §5 | conforme |
 | `TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts` | en `area_api` : workflow créé ; lecture de `user_account` refusée | conforme |
+| `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
+| `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
+| `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
+| `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, avec `worker.RiverConfig` (reindexer désactivé) : élu leader, tâche du planificateur exécutée, tâche périodique insérée par le leader, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |
 
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 
@@ -255,5 +293,9 @@ Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
 export TEST_DATABASE_URL="postgres://area_migrator:<mot de passe>@127.0.0.1:5432/area"
 export TEST_API_DATABASE_URL="postgres://area_api:<mot de passe>@127.0.0.1:5432/area"
+# Rôles des autres services, pour les tests de la file River (river_test.go)
+export TEST_SCHEDULER_DATABASE_URL="postgres://area_scheduler:<mot de passe>@127.0.0.1:5432/area"
+export TEST_WORKER_DATABASE_URL="postgres://area_worker:<mot de passe>@127.0.0.1:5432/area"
+export TEST_CONNECTORS_DATABASE_URL="postgres://area_connectors:<mot de passe>@127.0.0.1:5432/area"
 cd server && go test -count=1 -v ./internal/database
 ```
