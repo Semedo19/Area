@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+
+	"area/server/internal/worker"
 )
 
 // These tests run a real River client against the migrations of
@@ -144,9 +146,8 @@ func TestRiverRefusesJobsFromTheConnectors(t *testing.T) {
 // and runs River's maintenance, whose errors River only logs. Rows left by
 // a past run show that each maintenance service did its work.
 //
-// The reindexer is off: REINDEX needs the table owner or the MAINTAIN
-// privilege, and area_worker has neither. At our volume of jobs, the indexes
-// of river_job never need it. cmd/worker must turn it off the same way (#46).
+// The client is built with worker.RiverConfig, the configuration of
+// cmd/worker, reindexer off included.
 func TestRiverWorkerRunsTheQueueAndItsMaintenance(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
 	scheduler := insertOnlyClient(t, rolePool(t, ctx, migrator, migratorConfig, envSchedulerURL, "area_scheduler"))
@@ -180,25 +181,20 @@ func TestRiverWorkerRunsTheQueueAndItsMaintenance(t *testing.T) {
 	logs := &recordedLogs{}
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &probeWorker{})
-	worker, err := river.NewClient(riverpgxv5.New(workerPool), &river.Config{
-		Logger:            slog.New(logs),
-		Queues:            map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 1}},
-		ReindexerSchedule: river.NeverSchedule(),
-		Workers:           workers,
-	})
+	client, err := river.NewClient(riverpgxv5.New(workerPool), worker.RiverConfig(workers, 1, slog.New(logs)))
 	if err != nil {
 		t.Fatalf("new worker client: %v", err)
 	}
-	completed, cancelSubscription := worker.Subscribe(river.EventKindJobCompleted)
+	completed, cancelSubscription := client.Subscribe(river.EventKindJobCompleted)
 	defer cancelSubscription()
 
-	if err := worker.Start(ctx); err != nil {
+	if err := client.Start(ctx); err != nil {
 		t.Fatalf("start the worker: %v", err)
 	}
 	t.Cleanup(func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = worker.Stop(stopCtx)
+		_ = client.Stop(stopCtx)
 	})
 
 	select {
@@ -228,7 +224,7 @@ func TestRiverWorkerRunsTheQueueAndItsMaintenance(t *testing.T) {
 
 	stopCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := worker.Stop(stopCtx); err != nil {
+	if err := client.Stop(stopCtx); err != nil {
 		t.Fatalf("stop the worker: %v", err)
 	}
 	for _, record := range logs.atLeast(slog.LevelWarn) {

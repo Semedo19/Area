@@ -223,8 +223,7 @@ Pour les tables de River :
   inutilisées ;
 - `river_notification` ne sert à River que sous SQLite : aucun rôle n'y a de droit ;
 - le worker n'a pas `MAINTAIN` sur `river_job`, que demande le reindexer de River (`REINDEX`) : ce reindexer est
-  désactivé dans le worker (#46). À notre volume de tâches, les index de `river_job` n'ont pas besoin d'être
-  reconstruits.
+  désactivé dans la configuration River du worker, `worker.RiverConfig` (§6).
 
 ## 6. Choix et coûts acceptés
 
@@ -242,6 +241,14 @@ Pour les tables de River :
   activation comprise, et fait croire à tort que la définition avait changé. Coût : l'API doit écrire `updated_at`
   elle-même, dans la requête qui augmente `version`. Une écriture qui l'oublie laisse une date fausse, sans erreur.
   Le test de cette requête relève de #42.
+- **Reindexer de River désactivé, plutôt que `MAINTAIN` pour le worker.** Chaque nuit, le leader de River reconstruit
+  les index de `river_job` (`REINDEX INDEX CONCURRENTLY`), ce qui demande d'être propriétaire de la table ou d'avoir
+  `MAINTAIN` (PostgreSQL 17). `MAINTAIN` permettrait aussi `VACUUM`, `ANALYZE`, `CLUSTER` et `LOCK TABLE` sur
+  `river_job`, et un `REINDEX` interrompu laisserait un index que le worker ne peut pas supprimer. Le reindexer est
+  donc désactivé dans `worker.RiverConfig`, la configuration River du worker, que le test du worker utilise aussi
+  (§8). Coût : les index de `river_job` ne sont jamais reconstruits. Une tâche ne naît que pour un run, soit au plus
+  quelques centaines par jour à la démo, et River supprime les tâches terminées après 24 h : l'effet ne se mesure pas
+  à notre échelle. À revoir, avec `MAINTAIN`, si le volume de tâches devenait important.
 
 ## 7. Migrations
 
@@ -269,7 +276,7 @@ vide, puis :
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
-| `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, reindexer désactivé : élu leader, tâche du planificateur exécutée, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |
+| `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, avec `worker.RiverConfig` (reindexer désactivé) : élu leader, tâche du planificateur exécutée, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |
 
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 
