@@ -1,16 +1,17 @@
 # Client web AREA
 
-Application Angular 22 (monopage, sans SSR), voir `docs/adr/0003-web-stack.md`. Node 22 (`.nvmrc`), ou une
-version acceptée par `engines` dans `package.json`.
+Application Angular 22 (monopage, sans SSR), voir `docs/adr/0003-web-stack.md`. Prérequis : Node 22 (`.nvmrc`), ou
+une version acceptée par `engines` dans `package.json`, et Docker, qui génère le client de l'API.
 
-| Action          | Commande                                                       |
-| --------------- | -------------------------------------------------------------- |
-| Installer       | `npm ci`                                                       |
-| Lancer en local | `npm start`, puis http://localhost:4200                        |
-| Tests           | `npm test -- --watch=false`                                    |
-| Lint            | `npx ng lint`                                                  |
-| Format          | `npm run format:check` (vérifier), `npm run format` (corriger) |
-| Build           | `npm run build`                                                |
+| Action                     | Commande                                                       |
+| -------------------------- | -------------------------------------------------------------- |
+| Installer                  | `npm ci`                                                       |
+| Générer le client de l'API | `npm run generate:api` (Docker requis)                         |
+| Lancer en local            | `npm start`, puis http://localhost:4200                        |
+| Tests                      | `npm test -- --watch=false`                                    |
+| Lint                       | `npx ng lint`                                                  |
+| Format                     | `npm run format:check` (vérifier), `npm run format` (corriger) |
+| Build                      | `npm run build`                                                |
 
 Les textes de l'interface sont dans `public/i18n/fr.json` et `public/i18n/en.json`. Aucune chaîne n'est écrite en dur
 dans les composants.
@@ -18,14 +19,20 @@ dans les composants.
 ## Client de l'API
 
 Le client HTTP est généré depuis le contrat `../contracts/openapi.yaml` par `openapi-generator` 7.28.0, lancé par
-Docker (ADR 0006 et 0011). Il est écrit dans `src/generated/api/`, jamais commité ni modifié à la main, et s'importe
-par l'alias `@api` :
+Docker et figé par son empreinte (ADR 0006 et 0011, SEC-DEPS). Il est écrit dans `src/generated/api/`, jamais commité
+ni modifié à la main, et s'importe par l'alias `@api` :
 
 ```ts
 import { WorkflowsService } from '@api';
 ```
 
-Après un clone, ou quand le contrat change, lancer `npm run generate:api`. Docker est nécessaire.
+`npm start`, `npm test` et `npm run build` le régénèrent seuls. Lancer `npm run generate:api` à la main sert pour
+l'éditeur juste après un clone, et pour les commandes `ng` lancées directement (`ng serve`, `ng test`,
+`npm run watch`).
 
-En local, `npm start` transmet les appels `/api` à l'API sur http://localhost:8080 (`proxy.conf.json`) : le web et
-l'API restent sur la même origine, comme le demande le cookie de session (ADR 0008).
+Le script (`tool/generate-api.mjs`) marche sous Linux, macOS et Windows. Si Docker ne répond pas, il échoue en gardant
+le client déjà généré. Il passe à l'outil la version d'Angular installée : rien à changer lors d'une montée de version.
+
+Le chemin de base `/api` vient du contrat (`servers`) : le client généré l'utilise sans configuration. En local,
+`npm start` transmet les appels `/api` à l'API sur http://localhost:8080 (`proxy.conf.json`) : le web et l'API restent
+sur la même origine, comme le demande le cookie de session (ADR 0008).
