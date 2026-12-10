@@ -105,9 +105,13 @@ CREATE UNLOGGED TABLE river_leader(
 );
 
 -- Grants per service (ADR 0010, corrected by ADR 0017). Not from River.
--- Inserting a job returns the row and updates a unique job already there,
--- hence SELECT and UPDATE next to INSERT, and the id sequence (bigserial).
-GRANT INSERT, SELECT, UPDATE ON river_job TO area_api, area_scheduler;
+-- Inserting a job returns the row, hence SELECT next to INSERT, and the id
+-- sequence (bigserial). Every insert of River runs ON CONFLICT … DO UPDATE
+-- SET kind = river_job.kind, and PostgreSQL checks UPDATE on kind even
+-- without a conflict: UPDATE on that column only, so that the API and the
+-- scheduler cannot change the state of a job.
+GRANT INSERT, SELECT ON river_job TO area_api, area_scheduler;
+GRANT UPDATE (kind) ON river_job TO area_api, area_scheduler;
 -- The worker also deletes old jobs, and elects the leader that runs River's
 -- maintenance (rescue of stuck jobs, cleanup).
 GRANT SELECT, INSERT, UPDATE, DELETE ON river_job, river_leader TO area_worker;

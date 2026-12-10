@@ -42,10 +42,12 @@ func TestRiverSchemaGrants(t *testing.T) {
 	ctx, _, conn := migratedSchema(t)
 
 	all := []string{"SELECT", "INSERT", "UPDATE", "DELETE"}
-	// Inserting a job returns the row and updates a unique job already there.
-	insert := []string{"SELECT", "INSERT", "UPDATE"}
-	// Rights of each service role. A table or a privilege left out must be
-	// refused. river_notification is only used by River under SQLite.
+	// Inserting a job returns the row. The UPDATE of a unique job already
+	// there is a column privilege, checked below.
+	insert := []string{"SELECT", "INSERT"}
+	// Rights of each service role on whole tables. A table or a privilege
+	// left out must be refused. river_notification is only used by River
+	// under SQLite.
 	want := map[string]map[string][]string{
 		"area_api":        {"river_job": insert},
 		"area_scheduler":  {"river_job": insert},
@@ -65,6 +67,38 @@ func TestRiverSchemaGrants(t *testing.T) {
 				if expected := slices.Contains(granted[table], privilege); got != expected {
 					t.Errorf("%s %s on %s: got %t, want %t", role, privilege, table, got, expected)
 				}
+			}
+		}
+	}
+
+	// UPDATE on the columns of river_job: the roles that only insert jobs
+	// may update kind, which River's ON CONFLICT … DO UPDATE sets, and no
+	// other column, so that they cannot change the state of a job.
+	rows, err := conn.Query(ctx, `SELECT attname FROM pg_attribute
+		WHERE attrelid = 'river_job'::regclass AND attnum > 0 AND NOT attisdropped`)
+	if err != nil {
+		t.Fatalf("list the columns of river_job: %v", err)
+	}
+	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("list the columns of river_job: %v", err)
+	}
+	wantUpdate := map[string]func(column string) bool{
+		"area_api":        func(column string) bool { return column == "kind" },
+		"area_scheduler":  func(column string) bool { return column == "kind" },
+		"area_worker":     func(string) bool { return true },
+		"area_connectors": func(string) bool { return false },
+	}
+	for role, updates := range wantUpdate {
+		for _, column := range columns {
+			var got bool
+			err := conn.QueryRow(ctx, "SELECT has_column_privilege($1, 'river_job', $2, 'UPDATE')",
+				role, column).Scan(&got)
+			if err != nil {
+				t.Fatalf("has_column_privilege(%s, river_job, %s): %v", role, column, err)
+			}
+			if expected := updates(column); got != expected {
+				t.Errorf("%s UPDATE on river_job.%s: got %t, want %t", role, column, got, expected)
 			}
 		}
 	}
@@ -107,6 +141,9 @@ func TestRiverInsertsAsTheServicesThatQueueWork(t *testing.T) {
 			if err != nil {
 				t.Fatalf("begin: %v", err)
 			}
+			// Gives the connection back to the pool when an insert fails,
+			// otherwise the pool waits for it forever when the test closes it.
+			defer func() { _ = tx.Rollback(ctx) }()
 			if _, err := client.InsertTx(ctx, tx, probeArgs{RunID: role + "-tx"}, nil); err != nil {
 				t.Fatalf("insert in a transaction: %v", err)
 			}

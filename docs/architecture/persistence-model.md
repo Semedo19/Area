@@ -205,7 +205,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `user_account` | — | — | — | — |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
-| `river_job` | lecture, `INSERT`, `UPDATE` | lecture, `INSERT`, `UPDATE` | lecture, écriture | — |
+| `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
 | `river_leader`, `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
 
@@ -215,8 +215,11 @@ rôle qui écrit. Les droits sur `user_account` arrivent avec ses colonnes (#37)
 
 Pour les tables de River :
 - l'API (rejeu d'un run) et le planificateur (nouveaux runs) insèrent des tâches. L'insertion de River renvoie la
-  ligne insérée et met à jour une tâche unique déjà présente, d'où la lecture et `UPDATE` en plus d'`INSERT`
-  (ADR 0017). Ces deux rôles et le worker ont aussi `USAGE` sur `river_job_id_seq`, la séquence de la clé de
+  ligne insérée, d'où la lecture en plus d'`INSERT` (ADR 0017). Chaque insertion fait
+  `ON CONFLICT … DO UPDATE SET kind = river_job.kind`, et PostgreSQL vérifie `UPDATE` sur `kind` même sans conflit :
+  ces deux rôles n'ont `UPDATE` que sur cette colonne
+  (ADR 0014), et ne peuvent donc ni annuler ni terminer une tâche. Si une version de River change ce `SET`,
+  `TestRiverInsertsAsTheServicesThatQueueWork` échoue avec `permission denied`. Ces deux rôles et le worker ont aussi `USAGE` sur `river_job_id_seq`, la séquence de la clé de
   `river_job` (un `bigserial`, ADR 0014) ;
 - le worker exécute les tâches, élit le leader dans `river_leader` et tient `river_queue`. Leader, il fait aussi la
   maintenance de River : suppression des tâches terminées, reprise des tâches bloquées, suppression des files
@@ -273,7 +276,7 @@ vide, puis :
 | `TestWorkflowSchemaDeletesWorkflowsWithTheirAccount` | après suppression du compte : 0 workflow, 0 nœud | conforme |
 | `TestWorkflowSchemaGrants` | 4 rôles × 3 tables × 4 droits, comme au §5 | conforme |
 | `TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts` | en `area_api` : workflow créé ; lecture de `user_account` refusée | conforme |
-| `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
+| `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
 | `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, avec `worker.RiverConfig` (reindexer désactivé) : élu leader, tâche du planificateur exécutée, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |

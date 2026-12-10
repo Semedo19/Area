@@ -116,9 +116,12 @@ Mise en œuvre :
   repris sans changement, avec seulement les annotations goose (`Up`, `StatementBegin` et `StatementEnd`). La version
   de River est notée en tête de chaque fichier. Les fichiers et leurs `GRANT` rôle par rôle sont écrits par #45 ;
 - **droits des tâches River** : l'insertion de River renvoie la ligne insérée (`RETURNING`) et met à jour une tâche
-  unique déjà présente (`ON CONFLICT … DO UPDATE`). Un rôle qui insère des tâches a donc besoin de `INSERT`, `SELECT`
-  et `UPDATE` sur `river_job`, plus `USAGE` sur sa séquence, et pas seulement de l'« insertion » du tableau de l'ADR
-  0010. #45 vérifie la liste exacte avec les rôles du compose.
+  unique déjà présente (`ON CONFLICT … DO UPDATE SET kind = river_job.kind`). Un rôle qui insère des tâches a donc
+  besoin de `INSERT` et `SELECT` sur `river_job`, d'`UPDATE` sur sa seule colonne `kind` (droit par colonne, ADR
+  0014), que PostgreSQL vérifie à chaque insertion, même sans conflit, plus `USAGE` sur sa séquence, et pas seulement de l'« insertion » du tableau de l'ADR 0010. #45 a vérifié
+  cette liste avec les rôles du compose : un `UPDATE` sur toute la table laisserait l'API et le planificateur annuler
+  ou terminer n'importe quelle tâche. Coût : ce droit dépend du SQL d'insertion de River, et une version qui changerait
+  ce `SET` ferait échouer les insertions. Le test d'insertion de #45 le verrait à la montée de version.
 
 Options écartées, pour ce projet :
 
