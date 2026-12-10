@@ -30,8 +30,9 @@ import { WorkflowsService } from '@api';
 l'éditeur juste après un clone, et pour les commandes `ng` lancées directement (`ng serve`, `ng test`,
 `npm run watch`).
 
-Le script (`tool/generate-api.mjs`) marche sous Linux, macOS et Windows. Si Docker ne répond pas, il échoue en gardant
-le client déjà généré. Il passe à l'outil la version d'Angular installée : rien à changer lors d'une montée de version.
+Le script (`tool/generate-api.mjs`) marche sous Linux et macOS. Il est prévu pour Windows (aucune commande POSIX), mais n'y a
+pas été testé. Il prépare le client dans `node_modules/.cache/` : si Docker ne répond pas, si le contrat est refusé ou si la
+génération est interrompue, il échoue en gardant le client déjà généré, et rien n'apparaît dans `git status`. Il passe à l'outil la version d'Angular installée : rien à changer lors d'une montée de version.
 
 Le chemin de base `/api` vient du contrat (`servers`) : le client généré l'utilise sans configuration. En local,
 `npm start` transmet les appels `/api` à l'API sur http://localhost:8080 (`proxy.conf.json`) : le web et l'API restent
