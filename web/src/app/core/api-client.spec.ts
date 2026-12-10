@@ -2,7 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { About, CatalogueService, WorkflowsService } from '@api';
+import { About, ApiError, CatalogueService, WorkflowsService } from '@api';
 import { authInterceptor } from './auth.interceptor';
 
 describe('generated API client', () => {
@@ -47,10 +47,10 @@ describe('generated API client', () => {
       .subscribe({ error: () => (failed = true) });
     backend
       .expectOne('/api/workflows')
-      .flush(
-        { code: 'unauthenticated', message: 'no session' },
-        { status: 401, statusText: 'Unauthorized' },
-      );
+      .flush({ code: 'unauthenticated', message: 'no session' } satisfies ApiError, {
+        status: 401,
+        statusText: 'Unauthorized',
+      });
     expect(router.navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/' } });
     expect(failed).toBe(true);
   });
