@@ -15,18 +15,19 @@ docker compose up -d --wait
 `--wait` rend la main quand chaque service est prêt (healthcheck au vert). S'il manque une variable dans `.env`,
 `docker compose` refuse de démarrer et la nomme.
 
-Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et construit l'APK Android du
-client mobile.
+Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et le client web, et construit
+l'APK Android du client mobile.
 
 | Service | Résultat |
 | ------- | -------- |
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
 | `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
+| `web` | le client web sur `http://localhost:4200`, servi par nginx, qui transmet `/api/` à l'API sur la même origine, comme le demande le cookie de session (ADR 0008 ; voir `web/README.md`) |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
-suivantes réutilisent le cache de Docker. Le port 8080 de la machine doit être libre.
+suivantes réutilisent le cache de Docker. Les ports 8080 (API) et 4200 (client web) de la machine doivent être libres.
 
 Si une migration échoue, `docker compose up` sort en erreur et l'API reste arrêtée. La cause est dans
 `docker compose logs migrate`.
