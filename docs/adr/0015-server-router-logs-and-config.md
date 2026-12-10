@@ -1,6 +1,7 @@
 # 0015. Routeur, journalisation et configuration du serveur
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; complété par l'ADR 0017 sur un point : les variables de la base, dont quatre sans valeur
+  par défaut
 - **Date :** 2026-12-07
 - **Décideurs :** Orion (serveur, proposition), à valider par Thiago (serveur, CI) et Lucas (code généré, #36)
 - **Pourquoi un ADR :** l'ADR 0001 laisse le routeur « à trancher ». Ce choix fixe le mode de génération
@@ -75,7 +76,11 @@ Règles :
 - **configuration** : `config.Load` lit les variables, avec une valeur par défaut quand elles sont absentes ou vides.
   Une valeur invalide arrête le service au démarrage, avec toutes les erreurs dans le même message. Les premières
   variables sont `PORT` (8080 par défaut) et `LOG_LEVEL` (`debug`, `info`, `warn` ou `error`, `info` par défaut).
-  Toute nouvelle variable est ajoutée à `config.Load`, à `.env.example` et au README ;
+  L'ADR 0017 y ajoute les variables de la base : `DB_PORT` (5432 par défaut), et `DB_HOST`, `DB_NAME`, `DB_USER` et
+  `DB_PASSWORD`, sans valeur par défaut, `DB_PASSWORD` en `secret.Value`. Absente ou vide, l'une de ces quatre
+  arrête le service avec une erreur qui la nomme.
+  Toute nouvelle variable est ajoutée à `config.Load`, à `.env.example` et au README, sauf les `DB_*` : le compose
+  les fixe pour chaque service à partir des `DB_<ROLE>_PASSWORD` (ADR 0017) ;
 - **secrets** : toute valeur secrète lue dans la configuration est un `secret.Value`. `fmt`, `encoding/json` et
   `log/slog` l'affichent `[REDACTED]`. Seul `Reveal()` rend la valeur, à l'endroit où elle sert (ouvrir une
   connexion), jamais pour l'afficher. Une erreur de configuration ne répète jamais une valeur secrète ;

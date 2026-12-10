@@ -1,6 +1,7 @@
 # 0011. Arborescence du monorepo, lint, format et tests par zone
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; précisé par l'ADR 0014 (migrations jouées avec le rôle `area_migrator`) et par l'ADR 0017
+  (`cmd/migrate` et goose retenus)
 - **Date :** 2026-12-06
 - **Décideurs :** Thiago (proposition), à valider par Orion (serveur), Guillaume (client web) et Lucas (client mobile)
 - **Pourquoi un ADR :** l'arborescence fixe les chemins utilisés par les Dockerfiles, le Docker Compose, la CI, les
@@ -11,7 +12,8 @@
 
 - Le serveur est en Go (ADR 0001), découpé en quatre services (API, planificateur, worker, connecteurs) dans **un seul
   module Go**, avec un exécutable par service (ADR 0005). Toutes les migrations sont au même endroit, et elles passent
-  par un compte administrateur, chaque service n'ayant qu'un rôle limité (ADR 0005).
+  par un compte dédié, chaque service n'ayant qu'un rôle limité (ADR 0005). Ce compte est le rôle `area_migrator`, et
+  non un administrateur (ADR 0014).
 - Le client web est en Angular (ADR 0003), le client mobile en Flutter, donc en Dart (ADR 0004).
 - Le contrat OpenAPI est écrit en premier. Le serveur en est généré par `oapi-codegen`, les clients par
   `openapi-generator`, et le code généré n'est jamais modifié à la main (ADR 0006). Il y a deux contrats : le contrat
@@ -141,8 +143,9 @@ Règles :
   soit rangé dans le serveur : PR dédiée avant le code, lint, relecture. Le serveur sert le contrat public tel
   qu'`oapi-codegen` l'inclut dans le code généré (option `embedded-spec`) ;
 - **migrations** : incluses dans le binaire par `//go:embed`. Aucun service ne pouvant modifier le schéma avec son
-  rôle limité, un exécutable dédié (`cmd/migrate`), lancé avec le compte administrateur avant les autres services, est
-  une piste pour #29, qui choisira aussi l'outil de migration ;
+  rôle limité, un exécutable dédié, `cmd/migrate`, les joue avec le rôle `area_migrator` avant les autres services.
+  L'ADR 0017 a retenu cette piste, avec goose comme outil de migration, et l'ADR 0014 a créé le rôle
+  `area_migrator` ;
 - **`server/internal/`** : un paquet par service (`api`, `scheduler`, `worker`, `connectors`, avec un sous-paquet par
   service tiers), et un paquet par domaine pour le code partagé par plusieurs services (par exemple `config`, `store`,
   `workflow`). Pas de paquet `utils` ni `common` : chaque paquet porte le nom d'un domaine. Les paquets sont créés par

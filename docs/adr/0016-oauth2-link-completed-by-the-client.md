@@ -81,6 +81,8 @@ Reconnecter une Subscription suit le même déroulé.
 
 - **ADR 0008, modifié** sur un point : l'API reçoit toujours le callback, mais c'est `complete` qui transmet le code
   aux connecteurs, après avoir vérifié la session. Son statut renvoie vers cet ADR.
+- **ADR 0005, modifié** sur la phrase qui résume ce flux : le retour OAuth2 redirige vers le client, qui termine la
+  liaison. Son statut renvoie vers cet ADR.
 
 ### Raisons qui ont tranché
 

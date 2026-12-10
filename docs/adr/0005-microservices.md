@@ -1,6 +1,7 @@
 # 0005. Découpage du serveur en microservices et accès à la base
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; modifié par l'ADR 0010 (droits en base : le planificateur crée aussi les runs) et par
+  l'ADR 0016 (le client termine la liaison OAuth2) ; droits précisés par les ADR 0013, 0014 et 0017
 - **Date :** 2026-12-03
 - **Décideurs :** Guillaume (proposition), à valider par Orion et Thiago (backend), et Orion et Lucas (base de données)
 - **Pourquoi un ADR :** le découpage fixe les programmes à développer, les échanges entre eux, les droits en base, le
@@ -43,15 +44,22 @@
 
 | Service | Responsabilité | Données en base | Exemplaires |
 | ------- | -------------- | --------------- | ----------- |
-| **API** | seul point d'entrée des clients : comptes, workflows, administration, `about.json`, OpenAPI | comptes et workflows en lecture et écriture ; runs et abonnements en lecture, **sans les jetons** | un ou plusieurs |
-| **Planificateur** | interroge les Actions à intervalle régulier et enregistre les nouvelles occurrences | workflows actifs en lecture ; occurrences en lecture et écriture | un seul |
-| **Worker** | exécute les workflows : condition, key paths, réactions | workflows et occurrences en lecture ; runs en lecture et écriture | un ou plusieurs |
+| **API** | seul point d'entrée des clients : comptes, workflows, administration, `about.json`, OpenAPI | comptes et workflows en lecture et écriture ; runs en lecture, et leur statut quand l'utilisateur en rejoue un ; tâches River en insertion, pour le rejeu ; abonnements en lecture, **sans les jetons** | un ou plusieurs |
+| **Planificateur** | interroge les Actions à intervalle régulier et enregistre les nouvelles occurrences | workflows actifs en lecture ; surveillances et occurrences en lecture et écriture ; création des runs, et statut des runs en attente ; tâches River en insertion ; état des abonnements en lecture, **sans les jetons** | un seul |
+| **Worker** | exécute les workflows : condition, key paths, réactions | workflows en lecture ; runs en lecture et écriture ; tâches River en lecture et écriture | un ou plusieurs |
 | **Connecteurs** | parle aux services tiers, déclare le catalogue, échange et renouvelle les jetons OAuth2 | abonnements et jetons en lecture et écriture | un ou plusieurs |
+
+La colonne « Données en base » suit l'ADR 0010, qui a modifié ce tableau : le planificateur crée les runs et leurs
+tâches River dans la même transaction que les occurrences, et le worker n'a plus besoin de lire les occurrences.
+L'ADR 0013 ajoute le statut des runs rejoués par l'API. Les droits exacts, table par table, sont dans le tableau de
+l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River (`INSERT`, `SELECT`, `UPDATE` et la séquence).
 
 Échanges :
 - l'API, le planificateur et le worker appellent les connecteurs en HTTP sur le réseau interne du Docker Compose ;
-- le travail passe du planificateur au worker par la file choisie dans l'ADR sur les hooks (#22) ;
-- seule l'API sert les clients : elle reçoit le retour OAuth2, puis transmet le code aux connecteurs ;
+- le travail passe du planificateur au worker par la file River, stockée dans PostgreSQL (ADR 0010) ;
+- seule l'API sert les clients. L'API reçoit le retour OAuth2 et redirige vers le client, qui termine la liaison
+  auprès de l'API avec sa propre session ; l'API transmet alors le code et le vérificateur PKCE aux connecteurs
+  (ADR 0016) ;
 - seuls les connecteurs reçoivent la clé de chiffrement des jetons, et ils ne renvoient jamais de jeton.
 
 Raisons qui ont tranché :
@@ -96,14 +104,16 @@ Le PoC appuie le choix de la base partagée et des rôles. Il ne prouve pas le d
     tous indépendamment. Les migrations restent au même endroit, une par PR, relues par les zones concernées.
   - **point de panne commun** : si la base s'arrête, les quatre services sont dégradés. SYS-HEALTH doit le signaler.
   - **panne réseau interne** : si les connecteurs s'arrêtent, plus aucune Action ni REAction ne fonctionne. Les appels
-    ont un délai maximal, et l'échec suit la sémantique de l'ADR #25. Après un délai dépassé, une REAction a pu
+    ont un délai maximal, et l'échec suit la sémantique de l'ADR 0013. Après un délai dépassé, une REAction a pu
     aboutir quand même.
   - **isolation partielle** : un attaquant dans l'API ou le worker peut encore demander une opération aux connecteurs.
     Il ne récupère pas les jetons, mais peut agir à travers eux.
   - **plus de travail que le plan** : deux images étaient prévues (#34). Nous gardons un seul module Go, avec un
     exécutable par service, pour partager l'outillage.
 - **Neutres :**
-  - le script d'init crée quatre rôles au lieu d'un utilisateur applicatif unique (ADR 0002, #28) ;
-  - l'API interne des connecteurs est à décrire dans un contrat séparé de l'API publique ;
+  - le script d'init crée un rôle par service, plus `area_migrator` pour les migrations (ADR 0014), au lieu d'un
+    utilisateur applicatif unique (ADR 0002, #28) ;
+  - l'API interne des connecteurs est décrite dans un contrat séparé de l'API publique,
+    `server/contracts/connectors.yaml` (ADR 0011) ;
   - l'authentification des appels internes reste à choisir ;
-  - si le planificateur est lancé deux fois par erreur, la contrainte `UNIQUE` de l'ADR 0002 refuse les doublons.
+  - si le planificateur est lancé deux fois par erreur, les contraintes `UNIQUE` de l'ADR 0010 refusent les doublons.

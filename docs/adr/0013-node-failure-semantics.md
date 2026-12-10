@@ -1,6 +1,7 @@
 # 0013. Échec d'un nœud en cours de run : nouvel essai, arrêt et rejeu
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; complété par l'ADR 0009 (complément du 2026-12-09) : un key path hors déclaration à
+  l'exécution fait échouer le nœud en `invalid_params`, définitif
 - **Date :** 2026-12-06
 - **Décideurs :** Thiago (proposition), à valider par Orion (modèle de workflow, valeur manquante, jetons délégués),
   Lucas (connecteurs, contrat v0) et Guillaume (ADR 0005)
@@ -119,6 +120,7 @@ Table par défaut, commune à tous les connecteurs, que chacun peut surcharger p
 | Délai dépassé | temporaire |
 | Connecteurs injoignables, vu par le worker (ADR 0005) | temporaire |
 | `missing_value`, réponse non conforme (ADR 0009) | définitif |
+| `invalid_params` : key path hors déclaration à l'exécution, vérifié avant tout appel au service (ADR 0009) | définitif |
 | Autres `4xx` : `400`, `403`, `404`, `422` | définitif |
 | `401` sur un jeton renouvelable | traité dans le connecteur (ADR 0008) : un renouvellement et un seul nouvel essai |
 | Jeton refusé : `invalid_grant`, `401` qui revient après le renouvellement, `401` sur un jeton qu'on ne peut pas renouveler (GitHub OAuth App), ou Subscription déjà « à reconnecter » | à part : Subscription « à reconnecter », run en attente ; sans appel au fournisseur dans le dernier cas |
@@ -181,9 +183,11 @@ dead letter. Sa période est une valeur de configuration (#135).
 - Le rejeu reprend au premier nœud non réussi du chemin, avec la **définition actuelle** : paramètres actuels, nœuds
   ajoutés avant le nœud en échec compris, puis les nœuds qui le suivent aujourd'hui. Le nœud en échec est retrouvé
   par son identifiant stable (ADR 0007).
-- Si un nœud déjà exécuté (le trigger, ou une réaction réussie) a été modifié, une clé que sa définition actuelle
-  déclare peut manquer dans les résultats enregistrés avec l'ancienne. Un nœud qui la référence la traite comme une
-  valeur manquante, selon l'ADR 0009.
+- Les résultats enregistrés d'un nœud déjà exécuté (le trigger, ou une réaction réussie) peuvent suivre une
+  déclaration plus ancienne que l'actuelle : le nœud a été modifié depuis, ou son type a publié une nouvelle clé
+  (changement compatible, ADR 0012). Une clé de la déclaration actuelle qui en est absente, ou qui y a un autre type,
+  compte comme une valeur manquante pour un nœud qui la référence. Une clé que la déclaration actuelle ne publie
+  pas reste un `invalid_params`. Règle complète : ADR 0009, complément du 2026-12-09.
 - Le rejeu est **refusé** si le workflow est désactivé ou en pause, ou si le nœud en échec a été supprimé ou n'est
   plus dans la branche que le run avait prise.
 - Parcours de correction : le run part en dead letter, l'utilisateur désactive le workflow, corrige, réactive, puis
@@ -226,7 +230,7 @@ l'est pas.
   écritures tiennent dans les droits existants : le worker écrit les runs et lit les tâches River, et le
   planificateur écrit le statut des runs en attente.
 
-Chacun de ces ADR reçoit un renvoi vers celui-ci après le merge.
+Chacun de ces ADR renvoie vers celui-ci dans son statut.
 
 ### Raisons qui ont tranché
 

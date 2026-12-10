@@ -1,6 +1,7 @@
 # 0001. Langage du serveur d'application
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; ses trois points laissés ouverts sont tranchés par l'ADR 0006 (contrat écrit en premier),
+  l'ADR 0015 (routeur) et l'ADR 0017 (pilote PostgreSQL)
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
 - **Pourquoi un ADR :** le langage du serveur conditionne tous les services, les bibliothèques (OAuth2, OIDC,
@@ -10,9 +11,8 @@
 
 - Le serveur d'application porte toute la logique métier : comptes, OAuth2 et OIDC, moteur de workflow, hooks qui
   tournent sans client ouvert, description OpenAPI servie.
-- Architecture en **microservices**, retenue par l'équipe. Elle sera justifiée dans un ADR dédié, numéroté à partir
-  de 0005 (voir #44). Chaque service est un conteneur de plus dans le Docker Compose, et une étape de plus dans la
-  CI.
+- Architecture en **microservices**, retenue par l'équipe et justifiée par l'ADR 0005. Chaque service est un
+  conteneur de plus dans le Docker Compose, et une étape de plus dans la CI.
 - Fonctionnalités additionnelles retenues qui touchent le serveur : ENG-ASYNC (worker séparé), ENG-EXT,
   SEC-CRYPTO, SEC-DEPS, SYS-HEALTH (voir `planning/moscow-features.md`).
 - Équipe de 4, tous débutants sur les technos comparées. Environ 7 semaines entre M1 (30/11) et M3 (18/01).
@@ -64,7 +64,6 @@ Options écartées, pour ce projet :
   - **pas de framework complet** pour l'authentification ni pour l'OpenAPI : plus de code à écrire et à relire.
     Nous utilisons `golang.org/x/oauth2`, `go-oidc` et un code serveur généré depuis le contrat (`oapi-codegen`).
 - **Neutres :**
-  - choix du routeur : bibliothèque standard (`net/http`, motifs de méthode de Go 1.22) ou routeur tiers, à
-    trancher ;
-  - contrat OpenAPI écrit en premier (spec-first), à confirmer dans l'ADR du contrat API (#44) ;
-  - bibliothèque d'accès à PostgreSQL, à choisir avec l'ADR 0002 (persistance).
+  - routeur : le `http.ServeMux` de la bibliothèque standard, retenu par l'ADR 0015 ;
+  - contrat OpenAPI écrit en premier (spec-first), confirmé par l'ADR 0006 ;
+  - accès à PostgreSQL : le pilote `pgx` v5, retenu par l'ADR 0017.
