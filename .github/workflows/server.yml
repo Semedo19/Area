@@ -1,0 +1,267 @@
+name: Server CI
+
+# Runs when the server, what it is generated from or tested against, or this
+# workflow changes: the public contract (go generate), the database init and
+# the compose that starts it for the tests, and .env.example, which gives the
+# tests their placeholder passwords. Keep these paths identical to the
+# pattern of mirror.yml.
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - "contracts/openapi.yaml"
+      - "deploy/postgres/**"
+      - "compose.yaml"
+      - "compose.dev.yaml"
+      - ".env.example"
+      - ".github/workflows/server.yml"
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "contracts/openapi.yaml"
+      - "deploy/postgres/**"
+      - "compose.yaml"
+      - "compose.dev.yaml"
+      - ".env.example"
+      - ".github/workflows/server.yml"
+  # Every Monday, govulncheck alone on main: a vulnerability published after
+  # the last merge shows up without waiting for a pull request (SEC-DEPS).
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# On a pull request, a new push cancels the run still in progress. On main,
+# every merge gets its own complete run, and the weekly run its own group.
+concurrency:
+  group: server-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: server
+    # -o pipefail: a failing command in a pipe fails the step.
+    shell: bash
+
+jobs:
+  lint:
+    name: Vet and lint
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go (version from server/go.mod)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # Modules and build cache, keyed on go.sum: a run downloads only
+          # what changed since the last saved cache.
+          cache: true
+          cache-dependency-path: server/go.sum
+
+      # The API code is generated from the contracts and never committed
+      # (ADR 0011): without it, nothing compiles.
+      - name: Generate
+        run: go generate ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      # The linter version is pinned here (ADR 0011). The action runs
+      # golangci-lint run and keeps its analysis cache between runs.
+      - name: Lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+          working-directory: server
+
+      # The binary the action installed, on the PATH.
+      - name: Format
+        run: golangci-lint fmt --diff
+
+  test:
+    name: Tests with the race detector
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go (version from server/go.mod)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # Modules and build cache, keyed on go.sum: a run downloads only
+          # what changed since the last saved cache.
+          cache: true
+          cache-dependency-path: server/go.sum
+
+      # The database of the compose, with the roles and grants of
+      # deploy/postgres/initdb, started as in local development. Its
+      # passwords are the harmless placeholders of .env.example.
+      - name: Find the PostgreSQL image
+        id: db
+        working-directory: .
+        run: |
+          cp .env.example .env
+          echo "image=$(docker compose config --images db)" >> "$GITHUB_OUTPUT"
+
+      # The image is kept in the Actions cache, under its own name: Docker Hub
+      # limits anonymous pulls, so it is pulled only when compose.yaml
+      # changes it.
+      - name: Cache the PostgreSQL image
+        id: db-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/db-image.tar
+          key: docker-image-${{ steps.db.outputs.image }}
+
+      - name: Load the cached image
+        if: steps.db-cache.outputs.cache-hit == 'true'
+        working-directory: .
+        run: docker load --input "$RUNNER_TEMP/db-image.tar"
+
+      - name: Start PostgreSQL
+        working-directory: .
+        run: docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
+
+      # Saved at the end of the job by actions/cache, on a cache miss only.
+      - name: Keep the image for the next runs
+        if: steps.db-cache.outputs.cache-hit != 'true'
+        working-directory: .
+        run: docker save --output "$RUNNER_TEMP/db-image.tar" "${{ steps.db.outputs.image }}"
+
+      # One URL per role: the tests of internal/database and internal/auth
+      # connect as each service (ADR 0014).
+      - name: Point the tests at the database
+        working-directory: .
+        run: |
+          set -a; . ./.env; set +a
+          url() { printf 'postgres://%s:%s@127.0.0.1:5432/%s' "$1" "$2" "$POSTGRES_DB"; }
+          {
+            echo "TEST_DATABASE_URL=$(url area_migrator "$DB_MIGRATOR_PASSWORD")"
+            echo "TEST_API_DATABASE_URL=$(url area_api "$DB_API_PASSWORD")"
+            echo "TEST_SCHEDULER_DATABASE_URL=$(url area_scheduler "$DB_SCHEDULER_PASSWORD")"
+            echo "TEST_WORKER_DATABASE_URL=$(url area_worker "$DB_WORKER_PASSWORD")"
+            echo "TEST_CONNECTORS_DATABASE_URL=$(url area_connectors "$DB_CONNECTORS_PASSWORD")"
+          } >> "$GITHUB_ENV"
+
+      - name: Generate
+        run: go generate ./...
+
+      # A database test without its URL is skipped, not failed: the last
+      # check makes sure that none was skipped here.
+      - name: Tests
+        run: |
+          go test -race -count=1 -v ./... 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep -q 'no database to test' "$RUNNER_TEMP/test.log"; then
+            echo "::error::database tests were skipped"
+            exit 1
+          fi
+
+      - name: Database logs on failure
+        if: failure()
+        working-directory: .
+        run: docker compose logs db
+
+  vulnerabilities:
+    name: Known vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go (version from server/go.mod)
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # Modules and build cache, keyed on go.sum: a run downloads only
+          # what changed since the last saved cache.
+          cache: true
+          cache-dependency-path: server/go.sum
+
+      - name: Generate
+        run: go generate ./...
+
+      # Fails only when the code calls a vulnerable function, in a dependency
+      # or in the standard library of the Go version of go.mod (SEC-DEPS).
+      # The version is pinned: go run checks it against the checksum
+      # database.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  images:
+    name: Build the server images
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # BuildKit keeps its layers in the Actions cache: when the server did
+      # not change, nothing is built and nothing is pulled, neither the
+      # golang image from Docker Hub, which limits anonymous pulls, nor the
+      # Go modules.
+      # On a cache miss, the images of Docker Hub (the golang image, the
+      # Dockerfile frontend) come through mirror.gcr.io, Google's public
+      # cache of Docker Hub; BuildKit falls back to Docker Hub when the
+      # mirror does not have them.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+
+      # One build per target of server/Dockerfile, as compose.yaml builds
+      # them: a go generate that needs a tool missing from the golang image
+      # fails here, not on the next docker compose up. The targets share
+      # their build stage: the first build makes it and writes the cache, the
+      # others reuse it from the same builder.
+      - name: Build migrate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          build-contexts: contracts=contracts
+          target: migrate
+          push: false
+          cache-from: type=gha,scope=server-images
+          cache-to: type=gha,scope=server-images,mode=max
+
+      - name: Build scheduler
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          build-contexts: contracts=contracts
+          target: scheduler
+          push: false
+
+      - name: Build worker
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          build-contexts: contracts=contracts
+          target: worker
+          push: false
+
+      - name: Build connectors
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          build-contexts: contracts=contracts
+          target: connectors
+          push: false
+
+      - name: Build api
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          build-contexts: contracts=contracts
+          target: api
+          push: false
