@@ -31,7 +31,7 @@ const (
 
 // newServer returns the operations of the API on an empty in-memory store.
 func newServer() *api.Server {
-	return api.NewServer(auth.NewService(authtest.NewStore()), webOrigin)
+	return api.NewServer(auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler)), webOrigin)
 }
 
 // client sends requests to one router, so that they share its accounts and
@@ -250,7 +250,7 @@ func TestWebLoginNeedsTheOriginOfTheWebClient(t *testing.T) {
 
 func TestWebLoginIsRefusedWithoutAConfiguredWebOrigin(t *testing.T) {
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo),
-		api.NewServer(auth.NewService(authtest.NewStore()), ""))
+		api.NewServer(auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler)), ""))
 	c := &client{t: t, router: router}
 	c.register(email, password)
 

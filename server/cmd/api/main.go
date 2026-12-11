@@ -47,7 +47,7 @@ func run() int {
 	if cfg.WebOrigin == "" {
 		logger.Warn("WEB_ORIGIN is unset: the web client can neither log in nor change data")
 	}
-	accounts := auth.NewService(auth.NewPostgresStore(pool))
+	accounts := auth.NewService(auth.NewPostgresStore(pool), logger)
 
 	if err := api.Run(ctx, cfg.Port, api.NewServer(accounts, cfg.WebOrigin), logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))

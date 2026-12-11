@@ -1,8 +1,10 @@
 package auth_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +24,13 @@ type clock struct{ now time.Time }
 func (c *clock) Now() time.Time           { return c.now }
 func (c *clock) Advance(by time.Duration) { c.now = c.now.Add(by) }
 
+// discard drops the logs of the tests that do not look at them.
+var discard = slog.New(slog.DiscardHandler)
+
 // newService returns a service on an empty in-memory store, with its clock.
 func newService() (*auth.Service, *authtest.Store, *clock) {
 	store := authtest.NewStore()
-	service := auth.NewService(store)
+	service := auth.NewService(store, discard)
 	c := &clock{now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
 	service.SetClock(c.Now)
 	return service, store, c
@@ -100,7 +105,7 @@ func (unreachableStore) Credentials(context.Context, string) (auth.Account, stri
 }
 
 func TestLoginRefusesAnInvalidAddressWithoutLookingItUp(t *testing.T) {
-	service := auth.NewService(unreachableStore{authtest.NewStore()})
+	service := auth.NewService(unreachableStore{authtest.NewStore()}, discard)
 
 	for _, address := range []string{"alice\x00@example.com", "alice", strings.Repeat("a", 250) + "@example.com"} {
 		if _, err := service.Login(t.Context(), address, password); !errors.Is(err, auth.ErrInvalidCredentials) {
@@ -251,4 +256,75 @@ func TestLogoutEndsTheSession(t *testing.T) {
 	if _, err := service.Authenticate(t.Context(), token); !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Fatalf("after logout: got %v, want ErrUnauthenticated", err)
 	}
+}
+
+// failingWrites keeps accounts and sessions like authtest.Store, but fails to
+// touch or delete a session, as PostgreSQL does when the connection drops.
+type failingWrites struct{ *authtest.Store }
+
+var errConnectionLost = errors.New("connection lost")
+
+func (failingWrites) TouchSession(context.Context, auth.TokenHash, time.Time) error {
+	return errConnectionLost
+}
+
+func (failingWrites) DeleteSession(context.Context, auth.TokenHash) error {
+	return errConnectionLost
+}
+
+// loggedIn returns a service on failingWrites, with its clock, the text of
+// its logs, and the token of a session of the account of email.
+func loggedIn(t *testing.T) (*auth.Service, *clock, *bytes.Buffer, string) {
+	t.Helper()
+	logs := &bytes.Buffer{}
+	service := auth.NewService(failingWrites{authtest.NewStore()}, slog.New(slog.NewTextHandler(logs, nil)))
+	c := &clock{now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
+	service.SetClock(c.Now)
+	if _, err := service.Register(t.Context(), email, password); err != nil {
+		t.Fatalf("Register: %v", err)
+	}
+	token, err := service.Login(t.Context(), email, password)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	return service, c, logs, token
+}
+
+// wantWarning fails unless logs hold message as a warning, with the error of
+// the store and without the token.
+func wantWarning(t *testing.T, logs *bytes.Buffer, message, token string) {
+	t.Helper()
+	text := logs.String()
+	if !strings.Contains(text, "level=WARN") || !strings.Contains(text, message) ||
+		!strings.Contains(text, errConnectionLost.Error()) {
+		t.Fatalf("logs = %q, want a warning %q with the error", text, message)
+	}
+	if strings.Contains(text, token) {
+		t.Fatalf("logs hold the token: %q", text)
+	}
+}
+
+func TestSessionStaysValidWhenItsUseCannotBeRecorded(t *testing.T) {
+	service, c, logs, token := loggedIn(t)
+	opened := c.Now()
+
+	c.Advance(auth.TouchInterval + time.Minute)
+	session, err := service.Authenticate(t.Context(), token)
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if !session.LastSeenAt.Equal(opened) {
+		t.Fatalf("last use = %v, want %v: it was not recorded", session.LastSeenAt, opened)
+	}
+	wantWarning(t, logs, "cannot record the use of a session", token)
+}
+
+func TestExpiredSessionIsRefusedEvenWhenItCannotBeDeleted(t *testing.T) {
+	service, c, logs, token := loggedIn(t)
+
+	c.Advance(auth.IdleTimeout)
+	if _, err := service.Authenticate(t.Context(), token); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("got %v, want ErrUnauthenticated", err)
+	}
+	wantWarning(t, logs, "cannot delete an expired session", token)
 }

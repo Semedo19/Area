@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"sync"
 	"time"
@@ -30,23 +31,26 @@ var dummyHash = sync.OnceValues(func() (string, error) {
 
 // Service registers accounts and opens, checks and closes sessions.
 type Service struct {
-	store Store
-	now   func() time.Time
+	store  Store
+	logger *slog.Logger
+	now    func() time.Time
 	// hashing holds one slot per password being hashed. Each hash takes
 	// argonMemoryKiB: without a bound, a burst of logins could exhaust the
 	// memory of the service (ADR 0020).
 	hashing chan struct{}
 }
 
-// NewService returns a Service that keeps its data in store. It hashes at
-// most one password per CPU at a time.
-func NewService(store Store) *Service {
+// NewService returns a Service that keeps its data in store, and reports to
+// logger the writes it fails without failing the request. It hashes at most
+// one password per CPU at a time.
+func NewService(store Store, logger *slog.Logger) *Service {
 	// Computed now rather than on the first login with an unknown address,
 	// which would otherwise take twice as long as the others. An error is
 	// kept, and returned by that login.
 	_, _ = dummyHash()
 	return &Service{
 		store:   store,
+		logger:  logger,
 		now:     time.Now,
 		hashing: make(chan struct{}, runtime.GOMAXPROCS(0)),
 	}
@@ -154,6 +158,10 @@ func (s *Service) openSession(ctx context.Context, account Account) (string, err
 // Authenticate returns the session of a token sent by a client, and records
 // its use. It returns ErrUnauthenticated when the token is malformed,
 // unknown or expired; an expired session is deleted on the way.
+//
+// Once the session is read, the answer no longer depends on a write: failing
+// to delete an expired session, or to record a use, is logged and the request
+// goes on. A use not recorded can only make the session expire sooner.
 func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
 	hash, ok := hashToken(token)
 	if !ok {
@@ -170,7 +178,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 	now := s.now()
 	if expired(session, now) {
 		if err := s.store.DeleteSession(ctx, hash); err != nil {
-			return Session{}, fmt.Errorf("delete expired session: %w", err)
+			s.logger.WarnContext(ctx, "cannot delete an expired session", slog.Any("error", err))
 		}
 		return Session{}, ErrUnauthenticated
 	}
@@ -178,7 +186,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 		return session, nil
 	}
 	if err := s.store.TouchSession(ctx, hash, now); err != nil {
-		return Session{}, fmt.Errorf("touch session: %w", err)
+		s.logger.WarnContext(ctx, "cannot record the use of a session", slog.Any("error", err))
+		return session, nil
 	}
 	touched := session
 	touched.LastSeenAt = now
