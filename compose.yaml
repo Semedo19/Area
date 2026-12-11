@@ -64,6 +64,29 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # Polls the Actions every SCHEDULER_INTERVAL, records the new items once and
+  # creates their runs (ADR 0010). A single instance (ADR 0005). Until the
+  # connectors service exists, every poll fails and is logged.
+  scheduler:
+    build:
+      context: ./server
+      target: scheduler
+      additional_contexts:
+        contracts: ./contracts
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: area_scheduler
+      DB_PASSWORD: ${DB_SCHEDULER_PASSWORD:?set DB_SCHEDULER_PASSWORD in .env}
+      SCHEDULER_INTERVAL: ${SCHEDULER_INTERVAL:?set SCHEDULER_INTERVAL in .env}
+      SCHEDULER_POLL_MARGIN: ${SCHEDULER_POLL_MARGIN:-}
+      OCCURRENCE_RETENTION: ${OCCURRENCE_RETENTION:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   # Executes the workflow runs queued in River (ADR 0010), at most
   # WORKER_MAX_RUNS at a time. On docker compose stop, it lets the runs in
   # progress finish for 8 s (stopTimeout in server/internal/worker/run.go),
