@@ -13,3 +13,68 @@ a {
   outline: 3px solid #0550ae;
   outline-offset: 2px;
 }
+
+.auth-form {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 24rem;
+}
+
+.auth-form label {
+  font-weight: 600;
+  margin-top: 0.5rem;
+}
+
+input {
+  font: inherit;
+  padding: 0.5rem;
+  border: 1px solid #57606a;
+  border-radius: 4px;
+}
+
+input[aria-invalid='true'] {
+  border-color: #b42318;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.auth-form button {
+  margin-top: 1rem;
+  justify-self: start;
+}
+
+.hint {
+  margin: 0;
+  color: #57606a;
+  font-size: 0.9rem;
+}
+
+.field-error,
+.form-error {
+  margin: 0;
+  color: #b42318;
+}
+
+.form-error {
+  padding: 0.75rem;
+  border: 1px solid #b42318;
+  border-radius: 4px;
+}
+
+.form-success {
+  padding: 0.75rem;
+  border: 1px solid #1a7f37;
+  border-radius: 4px;
+}
+
+.resend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
