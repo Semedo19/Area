@@ -1,14 +1,14 @@
 name: Push mirror to epitech
 
-# main reaches the Epitech repository only while the mobile CI is green on it.
-# The mobile CI runs only when the mobile paths change, hence two triggers: a
-# push that does not touch them mirrors right away, the others are mirrored
-# once their mobile CI succeeds (workflow_run).
+# main reaches the Epitech repository only while the mobile and server CIs are
+# green on it. Each CI runs only when its paths change, hence two triggers: a
+# push that touches neither mirrors right away, the others are mirrored once
+# their CI succeeds (workflow_run).
 on:
   push:
     branches: [main]
   workflow_run:
-    workflows: ["Mobile CI"]
+    workflows: ["Mobile CI", "Server CI"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -21,7 +21,7 @@ concurrency:
 jobs:
   mirror:
     runs-on: ubuntu-latest
-    # On workflow_run, only a successful mobile CI started by a push: the
+    # On workflow_run, only a successful CI started by a push: the
     # branches filter also matches a fork pull request from a branch named main.
     if: >-
       github.repository == 'Semedo19/Area' &&
@@ -39,9 +39,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Keep the pattern identical to the paths of mobile.yml. Such a push
-      # starts the mobile CI, whose success runs this workflow again.
-      - name: Leave mobile changes to the mobile CI
+      # Keep each pattern identical to the paths of mobile.yml and server.yml.
+      # Such a push starts that CI, whose success runs this workflow again.
+      - name: Leave mobile and server changes to their CI
         id: paths
         if: github.event_name == 'push'
         env:
@@ -49,33 +49,41 @@ jobs:
           AFTER: ${{ github.sha }}
         run: |
           changed=$(git diff --name-only "$BEFORE" "$AFTER")
-          if grep -qE '^(mobile/|contracts/openapi\.yaml$|\.github/workflows/mobile\.yml$)' <<<"$changed"; then
-            echo "Mobile paths changed: mirrored once the mobile CI succeeds"
+          mobile='^(mobile/|contracts/openapi\.yaml$|\.github/workflows/mobile\.yml$)'
+          server='^(server/|contracts/openapi\.yaml$|deploy/postgres/|compose\.yaml$|compose\.dev\.yaml$|\.env\.example$|\.github/workflows/server\.yml$)'
+          if grep -qE "$mobile" <<<"$changed" || grep -qE "$server" <<<"$changed"; then
+            echo "Mobile or server paths changed: mirrored once their CI succeeds"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
 
-      # The last mobile CI on main, not the one that triggered this run: a push
-      # that does not touch mobile/ must not ship a mobile change that failed.
-      - name: Require a green mobile CI on main
+      # The last mobile and server CIs on main, not the one that triggered this
+      # run: a push that does not touch mobile/ must not ship a mobile change
+      # that failed, and the same for the server. When both CIs run for one
+      # push, the first to succeed finds the other running and skips; the
+      # second mirrors.
+      - name: Require green mobile and server CIs on main
         id: ci
         if: steps.paths.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list --repo "$GITHUB_REPOSITORY" \
-            --workflow mobile.yml --branch main --event push --limit 1 \
-            --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
-          read -r status conclusion <<<"$run"
-          echo "Last mobile CI on main: $status $conclusion"
-          case "$status" in
-            completed)
-              test "$conclusion" = "success" ;;
-            queued|in_progress|waiting|requested|pending)
-              echo "Mobile CI still running: mirrored once it succeeds"
-              echo "skip=true" >> "$GITHUB_OUTPUT" ;;
-            *)
-              exit 1 ;;
-          esac
+          for workflow in mobile.yml server.yml; do
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" \
+              --workflow "$workflow" --branch main --event push --limit 1 \
+              --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            read -r status conclusion <<<"$run"
+            echo "Last $workflow on main: $status $conclusion"
+            case "$status" in
+              completed)
+                test "$conclusion" = "success" ;;
+              queued|in_progress|waiting|requested|pending)
+                echo "$workflow still running: mirrored once it succeeds"
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                exit 0 ;;
+              *)
+                exit 1 ;;
+            esac
+          done
 
       - name: Push to epitech
         if: steps.paths.outputs.skip != 'true' && steps.ci.outputs.skip != 'true'
