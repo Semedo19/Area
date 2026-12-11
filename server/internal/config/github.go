@@ -14,7 +14,8 @@ const (
 
 // GitHub holds the credentials of the OAuth App through which users link
 // GitHub. The connectors service exchanges the code of the link flow with
-// them (ADR 0005, ADR 0016).
+// the secret (ADR 0005, ADR 0016); which service reads the id, to build the
+// consent address, is decided with #39.
 type GitHub struct {
 	ClientID     string
 	ClientSecret secret.Value

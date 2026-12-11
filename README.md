@@ -186,12 +186,17 @@ dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `time
 jeton (ADR 0008) ne dure pas plus. Une réponse de plus de 5 Mio est refusée (`invalid_response`), pour qu'un service
 ne puisse pas épuiser la mémoire.
 
-GitHub se relie par une OAuth App qui ne demande que le scope `public_repo` (ADR 0019) : le jeton lit et commente les
-issues des dépôts publics, jamais d'un dépôt privé. Pour la créer : sur GitHub, *Settings > Developer settings > OAuth
-Apps > New OAuth App*, avec comme adresse de retour (*Authorization callback URL*)
-`http://localhost:8080/api/subscriptions/github/callback` en local, ou `<adresse publique>/api/subscriptions/github/callback`.
-Ses deux valeurs vont dans `.env`. Comme les délais ci-dessus, elles ne servent qu'au service des connecteurs, et ne
-s'appliquent pour l'instant qu'avec `go run`.
+GitHub se relie par une OAuth App qui ne demande que le scope `public_repo` (ADR 0019). Le jeton peut lire et écrire
+dans tous les dépôts publics de l'utilisateur, code compris, et jamais dans un dépôt privé ; nos nœuds ne font que lire
+et commenter des issues. L'app de l'équipe, « AREA (local) », appartient pour l'instant au compte `Zerrias0`.
+
+Pour en créer une : sur GitHub, *Settings > Developer settings > OAuth Apps > New OAuth App*, avec l'adresse de retour
+(*Redirect URI*) `http://localhost:8080/api/subscriptions/github/callback`. Une app accepte jusqu'à 10 adresses de
+retour : celle du déploiement, `<adresse publique>/api/subscriptions/github/callback`, s'ajoute à la même app. Laisser
+décochées *Allow wildcard matching*, qui enverrait le code à d'autres adresses, et *Expire user access tokens* : l'ADR
+0019 compte sur un jeton qui n'expire pas. Les deux valeurs vont dans `.env`, et ne s'appliquent pour l'instant qu'avec
+`go run`. Le secret ne sert qu'au service des connecteurs, qui échange le code de la liaison (ADR 0016) ; qui lit
+l'identifiant pour construire l'adresse de consentement se décide avec #39.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |

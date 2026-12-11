@@ -54,7 +54,7 @@ type Config struct {
 	// service makes such calls.
 	Outbound outbound.Timeouts
 	// GitHub is the OAuth App through which users link GitHub; unset, they
-	// cannot. Only the connectors service uses it.
+	// cannot. Only the connectors service uses the secret (ADR 0016).
 	GitHub GitHub
 }
 
