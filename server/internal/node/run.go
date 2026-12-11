@@ -3,7 +3,6 @@ package node
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 )
@@ -15,14 +14,14 @@ import (
 // missing_value (ADR 0009). Here a null optional parameter is simply absent.
 //
 // Execute checks the params against the declaration and the node's own
-// rules, calls the node, then checks the published keys against the
-// declaration (ADR 0009) and returns them in canonical form.
+// rules, calls the node with call (see Call), then checks the published keys
+// against the declaration (ADR 0009) and returns them in canonical form.
 //
 // The registry's own errors are permanent *Error values. The node's errors
 // are returned wrapped, for the caller to classify (ADR 0013): one that is
 // not a *Error may quote a URL holding a secret, such as a Discord webhook,
 // so the caller never forwards nor logs its text.
-func (r *Registry) Execute(ctx context.Context, typeID string, params map[string]any, client *http.Client) (Values, error) {
+func (r *Registry) Execute(ctx context.Context, typeID string, params map[string]any, call Call) (Values, error) {
 	e, ok := r.find(KindReaction, typeID)
 	if !ok {
 		return nil, Permanent(CodeUnknownNodeType, fmt.Sprintf("no reaction %q", typeID))
@@ -31,7 +30,7 @@ func (r *Registry) Execute(ctx context.Context, typeID string, params map[string
 	if err != nil {
 		return nil, err
 	}
-	out, err := e.reaction.Execute(ctx, ExecInput{Params: known, HTTP: client})
+	out, err := e.reaction.Execute(ctx, ExecInput{Params: known, Call: call})
 	if err != nil {
 		return nil, fmt.Errorf("reaction %s: %w", typeID, err)
 	}
@@ -62,7 +61,7 @@ type Rejection struct {
 // an answer is a permanent failure (ADR 0009, ADR 0013), so retrying would
 // repeat it, and it must not hold back the valid occurrences of the same
 // poll. The caller logs the rejections.
-func (r *Registry) Poll(ctx context.Context, typeID string, params map[string]any, since time.Time, client *http.Client) (PollResult, error) {
+func (r *Registry) Poll(ctx context.Context, typeID string, params map[string]any, since time.Time, call Call) (PollResult, error) {
 	e, ok := r.find(KindAction, typeID)
 	if !ok {
 		return PollResult{}, Permanent(CodeUnknownNodeType, fmt.Sprintf("no action %q", typeID))
@@ -71,7 +70,7 @@ func (r *Registry) Poll(ctx context.Context, typeID string, params map[string]an
 	if err != nil {
 		return PollResult{}, err
 	}
-	found, err := e.action.Poll(ctx, PollInput{Params: known, Since: since, HTTP: client})
+	found, err := e.action.Poll(ctx, PollInput{Params: known, Since: since, Call: call})
 	if err != nil {
 		return PollResult{}, fmt.Errorf("action %s: %w", typeID, err)
 	}

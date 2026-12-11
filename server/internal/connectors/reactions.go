@@ -25,7 +25,7 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 		slog.String("run_id", call.RunId.String()), slog.String("node_id", call.NodeId),
 		slog.String("node_type", call.NodeType),
 	}
-	out, err := s.registry.Execute(ctx, call.NodeType, call.Params, s.client)
+	out, err := s.registry.Execute(ctx, call.NodeType, call.Params, node.Call{HTTP: s.client})
 	if err == nil {
 		return connectorsapi.ExecuteReaction200JSONResponse{Outputs: out}, nil
 	}
