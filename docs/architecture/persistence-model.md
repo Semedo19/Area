@@ -27,9 +27,10 @@ Tables présentes à ce jour :
 | `00010_create_subscriptions.sql` | `subscription`, sans les colonnes des jetons | #49 |
 | `00011_create_watches.sql` | `watch` | #49 |
 | `00012_create_occurrences.sql` | `occurrence` | #49 |
+| `00013_create_runs.sql` | `run`, sans les étapes | #49 |
 
 À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39), leur
-chiffrement (#75), les runs et leurs étapes.
+chiffrement (#75) et les étapes des runs (#48).
 
 ```mermaid
 erDiagram
@@ -39,6 +40,8 @@ erDiagram
   workflow ||--|{ workflow_node : "contient (cascade)"
   subscription ||--o{ watch : "surveillée par (cascade)"
   watch ||--o{ occurrence : "a vu (cascade)"
+  workflow ||--o{ run : "historique (cascade)"
+  occurrence |o--o{ run : "déclenche (SET NULL)"
   user_account {
     uuid id PK
     text email
@@ -82,6 +85,17 @@ erDiagram
     uuid watch_id FK
     text external_id
     timestamptz occurred_at
+  }
+  run {
+    uuid id PK
+    uuid workflow_id FK
+    uuid occurrence_id FK
+    text status
+    text trigger_type
+    jsonb trigger_outputs
+    timestamptz occurred_at
+    timestamptz created_at
+    timestamptz finished_at
   }
   workflow_node {
     uuid workflow_id PK, FK
@@ -262,6 +276,31 @@ interrogations le renvoient : c'est la déduplication des hooks. Elle ne garde q
   défaut), par l'index `occurrence_occurred_at_idx`. Un élément plus ancien que la fenêtre est ignoré à
   l'interrogation, pour qu'une occurrence purgée ne revienne pas comme nouvelle.
 
+### `run`
+
+Un run d'un workflow (ADR 0007, ADR 0013), créé par le planificateur pour une occurrence. Il porte les données publiées
+par le trigger, comme le `Run` du contrat (`trigger_type`, `trigger_outputs`) : les données personnelles venues d'un
+service ne sont que dans `run`. Les étapes des autres nœuds viendront avec l'exécuteur (#48).
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `id` | `uuid` | `gen_random_uuid()` | clé primaire ; seule donnée de la tâche River | ADR 0010 |
+| `workflow_id` | `uuid` | | workflow existant ; supprimé avec lui | contrat |
+| `occurrence_id` | `uuid` | | occurrence qui l'a déclenché ; vide une fois l'occurrence purgée | ADR 0010 |
+| `status` | `text` | | `queued`, `running`, `retrying`, `succeeded`, `failed`, `held` ou `ignored` | contrat, `RunStatus` |
+| `trigger_type` | `text` | | Action qui a déclenché le run, `service.nom` | contrat |
+| `trigger_outputs` | `jsonb` | `'{}'` | un objet JSON : les clés publiées par le trigger | contrat |
+| `occurred_at` | `timestamptz` | | non nul ; date de l'élément, gardée après la purge de l'occurrence | ADR 0010 |
+| `created_at` | `timestamptz` | `now()` | non nul | contrat |
+| `finished_at` | `timestamptz` | | rempli si et seulement si le run est terminé (`succeeded`, `failed`, `ignored`) | contrat |
+
+- `UNIQUE (workflow_id, occurrence_id)` : un élément relu ne crée pas de second run. Son index commence par
+  `workflow_id` et sert aussi l'historique d'un workflow. PostgreSQL tient les `NULL` pour distincts : les runs dont
+  l'occurrence a été purgée ne se gênent pas.
+- `occurred_at` sert à la rétention d'un run `held` : plus ancien que la fenêtre, il est ignoré, même réglé sur
+  « traiter ». La date reste là quand l'occurrence est purgée.
+- Un run `held` n'a pas de tâche River. Le planificateur la crée quand il le relâche.
+
 ## 3. Ce que la base garantit
 
 Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le donne (`ConstraintName` dans pgx) :
@@ -300,6 +339,12 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `occurrence_watch_id_external_id_key` | deux occurrences du même élément pour une surveillance : la déduplication |
 | `occurrence_external_id_check` | un identifiant vide ou de plus de 512 caractères |
 | `occurrence_watch_id_fkey` | une occurrence d'une surveillance qui n'existe pas |
+| `run_workflow_id_occurrence_id_key` | deux runs d'un workflow pour la même occurrence |
+| `run_status_check` | un statut hors de `RunStatus` |
+| `finished_when_over` | un run terminé sans `finished_at`, ou un run en cours avec |
+| `run_trigger_type_check` | un type de trigger qui n'est pas de la forme `service.nom` |
+| `run_trigger_outputs_check` | des données du trigger qui ne sont pas un objet JSON |
+| `run_workflow_id_fkey` | un run d'un workflow qui n'existe pas |
 | `subscription_user_id_service_key` | deux Subscriptions d'un compte au même service |
 | `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
 | `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
@@ -336,14 +381,16 @@ flowchart LR
   a["DELETE user_account"] -->|"ON DELETE CASCADE"| w["ses workflows"] -->|"ON DELETE CASCADE"| n["leurs nœuds"]
   a -->|"ON DELETE CASCADE"| s["ses sessions"]
   a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"] -->|"ON DELETE CASCADE"| wa["leurs surveillances"] -->|"ON DELETE CASCADE"| o["leurs occurrences"]
+  w -->|"ON DELETE CASCADE"| r["leurs runs"]
+  o -.->|"ON DELETE SET NULL"| r
 ```
 
 - Supprimer un compte supprime ses sessions, ses Subscriptions, ses workflows et leurs nœuds, dans la même
   instruction (ADR 0005, ADR 0008, SEC-GDPR). La révocation des jetons auprès des fournisseurs, avant cette
   suppression, relève des connecteurs (#128).
-- Supprimer un workflow supprime ses nœuds. L'historique de ses runs suivra la même règle quand la table des runs
-  existera.
-- Supprimer une Subscription supprime ses surveillances et leurs occurrences.
+- Supprimer un workflow supprime ses nœuds et ses runs.
+- Supprimer une Subscription supprime ses surveillances et leurs occurrences. Les runs restent : leur
+  `occurrence_id` passe à `NULL`, comme lors de la purge des occurrences.
 - **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
   lignes de nœuds dans une transaction (ADR 0007). Une clé étrangère vers `workflow_node` aurait donc deux effets,
   aussi mauvais l'un que l'autre :
@@ -367,6 +414,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `watch` | — | lecture, écriture | — | — |
 | `occurrence` | — | lecture, `INSERT`, `DELETE` | — | — |
+| `run` | lecture | lecture, `INSERT`, `UPDATE (status, finished_at)` | lecture, `UPDATE (status, finished_at)` | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
 | `river_leader`, `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
@@ -401,6 +449,11 @@ Pour les tables de River :
 Pour les tables des hooks (ADR 0010) :
 - le planificateur seul tient les surveillances et les occurrences. Il ne modifie jamais une occurrence : il
   l'enregistre, puis la purge ;
+- le planificateur crée les runs, et ne change que le statut des runs en attente ; le worker lit les runs et écrit
+  leur statut (#48). L'ADR 0010 donne au worker « lecture, écriture » : il n'a ici que `UPDATE` sur `status` et
+  `finished_at`, ce dont l'exécuteur a besoin pour l'instant. L'exécuteur (#48) et le rejeu (#135) ajouteront leurs
+  droits avec leur tâche ;
+- l'API lit l'historique des runs (#73).
 
 ## 6. Choix et coûts acceptés
 
@@ -466,6 +519,10 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestOccurrenceSchemaRejectsInvalidRows` | 3 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
 | `TestOccurrenceSchemaDeletesOccurrencesWithTheirWatch` | après suppression de la Subscription : 0 occurrence | conforme (11/12/2026) |
 | `TestOccurrenceSchemaGrants` | 4 rôles × 5 droits de table, comme au §5 | conforme (11/12/2026) |
+| `TestRunSchemaRejectsInvalidRows` | 7 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
+| `TestRunSchemaAcceptsRunsWithoutOccurrence` | deux runs d'un workflow sans occurrence acceptés | conforme (11/12/2026) |
+| `TestRunSchemaCascades` | occurrence purgée ou Subscription supprimée : run gardé, `occurrence_id` vide ; workflow supprimé : ses runs avec lui | conforme (11/12/2026) |
+| `TestRunSchemaGrants` | 4 rôles × 5 droits de table, et `UPDATE` sur 5 colonnes pour 4 rôles, comme au §5 | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
