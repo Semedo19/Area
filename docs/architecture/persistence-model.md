@@ -1,10 +1,10 @@
 # Modèle de persistance
 
-Version 1, du 10/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
+Version 2, du 11/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
 contraintes, leurs cascades et les droits de chaque service. Elle suit les ADR 0002 (PostgreSQL), 0007 (modèle de
-workflow), 0008 (sessions), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`), 0017 (pilote et migrations)
-et 0020 (hachage des mots de passe). La forme d'un
-workflow et ses règles sont expliquées dans [le modèle de workflow](workflow-model.md).
+workflow), 0008 (sessions et Subscriptions), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`), 0017 (pilote
+et migrations) et 0020 (hachage des mots de passe). La forme d'un workflow et ses règles sont expliquées dans [le
+modèle de workflow](workflow-model.md).
 
 ## 1. En bref
 
@@ -24,14 +24,16 @@ Tables présentes à ce jour :
 | `00001_create_workflows.sql` | `user_account` (clé seule), `workflow`, `workflow_node` | #30 |
 | `00002_river_002.sql` à `00008_river_008.sql` | `river_job`, `river_leader`, `river_queue`, `river_notification` : la file de travail, reprise de River v0.51.2, une migration par version de son schéma (ADR 0017) | #45 |
 | `00009_create_accounts_and_sessions.sql` | colonnes de `user_account`, `user_session` | #37 |
+| `00010_create_subscriptions.sql` | `subscription`, sans les colonnes des jetons | #49 |
 
-À venir, chacune par sa propre migration : la confirmation des comptes (#79), les Subscriptions, les surveillances
-(`watch`), les occurrences, les runs et leurs étapes.
+À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39),
+les surveillances (`watch`), les occurrences, les runs et leurs étapes.
 
 ```mermaid
 erDiagram
   user_account ||--o{ workflow : "possède (cascade)"
   user_account ||--o{ user_session : "ouvre (cascade)"
+  user_account ||--o{ subscription : "relie (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   user_account {
     uuid id PK
@@ -44,6 +46,13 @@ erDiagram
     uuid user_id FK
     timestamptz created_at
     timestamptz last_seen_at
+  }
+  subscription {
+    uuid id PK
+    uuid user_id FK
+    text service
+    text state
+    timestamptz reconnected_at
   }
   workflow {
     uuid id PK
@@ -111,6 +120,29 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
   une session expirée ou remplacée supprimée, l'API le journalise et la requête continue.
 - Un index `user_session_user_id_idx` sert la cascade à la suppression d'un compte, et la suppression de toutes ses
   sessions quand il est désactivé (ENG-ADMIN).
+
+### `subscription`
+
+Le lien d'un utilisateur à un service (ADR 0008) : une Subscription par utilisateur et par service, donc deux pour
+Gmail et Calendar. Cette migration ne crée que les colonnes que l'API et le planificateur lisent. Les connecteurs
+ajouteront les jetons chiffrés par leur propre migration (#39, #75).
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `id` | `uuid` | `gen_random_uuid()` | clé primaire ; référencée par les surveillances (`watch`) | ADR 0010 |
+| `user_id` | `uuid` | | non nul ; compte existant ; supprimée avec lui | ADR 0008 |
+| `service` | `text` | | non nul ; identifiant du catalogue, `^[a-z][a-z0-9_]*$` | contrat, `ServiceId` |
+| `state` | `text` | `'active'` | `active` ou `needs_reconnect` | contrat, `SubscriptionState` |
+| `reconnected_at` | `timestamptz` | | vide tant qu'il n'y a pas eu de reconnexion | ADR 0010 |
+
+- `UNIQUE (user_id, service)` impose la règle « une par utilisateur et par service ». Son index commence par
+  `user_id` : il sert aussi la cascade à la suppression d'un compte et la liste des Subscriptions d'un utilisateur,
+  sans index de plus.
+- `needs_reconnect` met en pause tous les workflows qui utilisent le service, sans changer leur état (ADR 0008). Le
+  planificateur le lit pour ne plus interroger une surveillance, ou pour créer des runs en attente (ADR 0010).
+- `reconnected_at` est écrit par les connecteurs quand ils remettent `state` à `active`. Pour un workflow réglé sur
+  `ignore`, le planificateur prend comme seuil `GREATEST(workflow.activated_at, subscription.reconnected_at)` :
+  `GREATEST` ignore le `NULL` d'une Subscription jamais reconnectée.
 
 ### `workflow`
 
@@ -203,6 +235,10 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `user_session_pkey` | deux sessions de même jeton |
 | `user_session_token_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `user_session_user_id_fkey` | une session d'un compte qui n'existe pas |
+| `subscription_user_id_service_key` | deux Subscriptions d'un compte au même service |
+| `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
+| `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
+| `subscription_user_id_fkey` | une Subscription d'un compte qui n'existe pas |
 
 Quand une ligne viole plusieurs contraintes, PostgreSQL rapporte la première dans cet ordre :
 1. les `NOT NULL` ;
@@ -234,10 +270,12 @@ qui dépendent du catalogue (types existants, paramètres, key paths) relèvent 
 flowchart LR
   a["DELETE user_account"] -->|"ON DELETE CASCADE"| w["ses workflows"] -->|"ON DELETE CASCADE"| n["leurs nœuds"]
   a -->|"ON DELETE CASCADE"| s["ses sessions"]
+  a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"]
 ```
 
-- Supprimer un compte supprime ses sessions, ses workflows et leurs nœuds, dans la même instruction (ADR 0005,
-  ADR 0008, SEC-GDPR).
+- Supprimer un compte supprime ses sessions, ses Subscriptions, ses workflows et leurs nœuds, dans la même
+  instruction (ADR 0005, ADR 0008, SEC-GDPR). La révocation des jetons auprès des fournisseurs, avant cette
+  suppression, relève des connecteurs (#128).
 - Supprimer un workflow supprime ses nœuds. L'historique de ses runs suivra la même règle quand la table des runs
   existera.
 - **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
@@ -258,6 +296,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | ----- | ---------- | ---------------- | ------------- | ----------------- |
 | `user_account` | lecture, `INSERT` | — | — | — |
 | `user_session` | lecture, `INSERT`, `DELETE`, `UPDATE (last_seen_at)` | — | — | — |
+| `subscription` | lecture des 5 colonnes de 00010 | lecture des 5 colonnes de 00010 | — | lecture, écriture |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
@@ -269,6 +308,11 @@ d'une session que sa date de dernière utilisation. Changer un mot de passe ou s
 ses droits avec sa tâche. PostgreSQL vérifie une clé étrangère avec les droits du propriétaire de la table, pas avec
 ceux du rôle qui écrit : les autres services n'ont pas besoin de lire `user_account` pour écrire une ligne qui le
 référence.
+
+Les connecteurs enregistrent, renouvellent et suppriment les Subscriptions (ADR 0008). L'API et le planificateur ne
+lisent que `id`, `user_id`, `service`, `state` et `reconnected_at`, par un `GRANT SELECT` colonne par colonne : une
+colonne ajoutée plus tard, comme un jeton, leur reste fermée sans changer de `GRANT`. Ces deux rôles doivent donc
+nommer les colonnes qu'ils lisent : un `SELECT *` sur `subscription` échouera dès que les jetons existeront.
 
 Pour les tables de River :
 - l'API (rejeu d'un run) et le planificateur (nouveaux runs) insèrent des tâches. L'insertion de River renvoie la
@@ -339,6 +383,11 @@ vide, puis :
 | `TestWorkflowSchemaDeletesWorkflowsWithTheirAccount` | après suppression du compte : 0 workflow, 0 nœud | conforme |
 | `TestWorkflowSchemaGrants` | 4 rôles × 4 tables × 4 droits de table, comme au §5 | conforme |
 | `TestWorkflowSchemaAPICreatesWorkflow` | en `area_api` : workflow créé | conforme |
+| `TestSubscriptionSchemaAcceptsValidRows` | une Subscription créée `active`, sans `reconnected_at` ; un second service du même compte accepté ; passage à `needs_reconnect` accepté | conforme (11/12/2026) |
+| `TestSubscriptionSchemaRejectsInvalidRows` | 6 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
+| `TestSubscriptionSchemaDeletesSubscriptionsWithTheirAccount` | après suppression du compte : 0 Subscription | conforme (11/12/2026) |
+| `TestSubscriptionSchemaGrants` | 4 rôles × 5 droits de table, et 3 rôles × 5 colonnes × 3 droits de colonne, comme au §5 | conforme (11/12/2026) |
+| `TestSubscriptionSchemaWorksWithTheServiceRoles` | en `area_connectors` : Subscription créée puis mise à reconnecter ; en `area_api` et `area_scheduler` : ses 5 colonnes lues ; refusés (`42501`) : un changement d'état par l'API, un ajout par le planificateur, une lecture par le worker | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
