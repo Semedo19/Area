@@ -378,6 +378,7 @@ components:
           description: Identifier of the REAction in the catalogue, such as `discord.send_message`.
         params:
           type: object
+          x-open: true
           additionalProperties: true
           description: Parameters after key path substitution, each with its declared JSON type.
     ReactionResult:
@@ -387,6 +388,7 @@ components:
       properties:
         outputs:
           type: object
+          x-open: true
           additionalProperties: true
           description: Keys published by the REAction, as its declaration gives them.
     ReactionErrorCode:
