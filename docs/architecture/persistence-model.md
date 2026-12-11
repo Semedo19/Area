@@ -256,6 +256,10 @@ la plus ancienne activation de ses workflows, et supprime celles qu'aucun workfl
   normalise l'ordre des clés et les espaces, et la forme canonique de l'API retire les paramètres facultatifs vides.
 - Le curseur ne bouge pas tant que la Subscription est à reconnecter : à la reconnexion, l'interrogation reprend où
   elle s'était arrêtée.
+- **Limite connue** : une surveillance a toujours une Subscription. Le trigger d'un service sans Subscription
+  (`subscription: none` dans le catalogue, ou une Action du bot Discord commun, #85) n'a donc pas de surveillance :
+  il n'est jamais interrogé, et son workflow ne se déclenche jamais, sans erreur. Un service ajouté par ENG-EXT avec
+  une telle Action doit d'abord lever cette limite.
 
 ### `occurrence`
 

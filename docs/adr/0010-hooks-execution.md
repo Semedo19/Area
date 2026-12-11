@@ -74,7 +74,7 @@ pas.
 
 Mise en œuvre :
 - tables `watch` (`UNIQUE (subscription_id, action, params)`, avec le curseur de polling), `occurrence`
-  (`UNIQUE (watch_id, occurrence_id)`) et `run` (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent
+  (`UNIQUE (watch_id, external_id)`, l'identifiant de l'élément dans le service) et `run` (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent
   celle de l'ADR 0002. Aucune table ne relie un workflow à sa surveillance : la création des runs retrouve les
   workflows concernés à partir de leur trigger ;
 - `watch.params` contient les paramètres du trigger sous une forme canonique, en `JSONB` : les paramètres facultatifs
@@ -256,6 +256,30 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
   River ;
 - tout cela avec les rôles PostgreSQL du tableau des droits, et non en superutilisateur.
 
+#### Ce que montrent les tests du planificateur (11/12/2026)
+
+Le planificateur (#49) est testé dans `server/internal/database/scheduler_test.go`, en `area_scheduler`, sur les
+vraies migrations, avec une fausse Action qui renvoie les éléments postérieurs au `since` demandé. Point par point :
+
+| À montrer | Test | État |
+| --------- | ---- | ---- |
+| deux workflows sur la même surveillance, activés à des dates différentes | `TestSchedulerSharesAWatchAndFollowsActivations` | montré |
+| un élément arrivé entre l'activation et le cycle suivant déclenche le workflow | `TestSchedulerSharesAWatchAndFollowsActivations` | montré |
+| un élément vu avant que l'activation soit validée est rattrapé grâce à la marge | `TestSchedulerCatchesUpAWorkflowActivatedAroundAPoll` : avec 1 min de marge, le run est créé ; sans marge, il ne l'est pas | montré |
+| « ignorer », reconnecté juste avant un polling : aucun run pour les éléments de la pause | `TestSchedulerIgnoresWhatCameDuringAPause` | montré |
+| run en attente plus ancien que la rétention : ignoré, même avec « traiter » | `TestSchedulerAppliesTheRetention` | montré |
+| un élément renvoyé par plusieurs pollings : une occurrence, un run par workflow | `TestSchedulerRunsAnItemSeenTwiceOnce`, critère de #49 | montré |
+| pause de la Subscription du trigger : élément de la pause traité avec « traiter », pas avec « ignorer » | `TestSchedulerKeepsTheCursorWhileTheTriggerIsPaused` (curseur figé) et `TestSchedulerIgnoresWhatCameDuringAPause` (seuil à la reconnexion) | montré |
+| pause de la Subscription d'une réaction : run en attente, mis en file avec « traiter », ignoré avec « ignorer » | `TestSchedulerHoldsRunsDuringAPause`, avec un seul workflow : le curseur avance de toute façon | montré |
+| run en attente d'un workflow désactivé à la reconnexion : ignoré ; réactivé pendant l'attente : repris (ADR 0013) | `TestSchedulerSettlesHeldRunsByTheStateAtTheReconnection` | montré |
+| paramètre facultatif vide ou absent : même surveillance | la base compare des `jsonb` (`TestWatchSchemaRejectsInvalidRows` : mêmes clés dans un autre ordre) ; retirer les paramètres vides relève de la forme canonique écrite par l'API à l'enregistrement | à montrer avec l'API |
+| une occurrence purgée laisse son run intact | `TestRunSchemaCascades` et `TestSchedulerAppliesTheRetention` | montré |
+| un run en dead letter se rejoue après la suppression de sa tâche River | relève du rejeu (#135) | à montrer |
+| avec les rôles du tableau des droits | tous les tests ci-dessus tournent en `area_scheduler` ; les droits sont vérifiés par `TestWatchSchemaGrants`, `TestOccurrenceSchemaGrants` et `TestRunSchemaGrants` | montré |
+
+Deux points restent donc à montrer, avec l'API (forme canonique des paramètres) et avec le rejeu (#135). Le statut de
+cet ADR ne change pas ici : son passage en « Accepté » se décide en équipe.
+
 ## Conséquences
 
 - **Positives :**
@@ -292,7 +316,9 @@ Il ne couvre pas la déduplication. Avant de passer en « Accepté », il reste 
     ignoré sans que l'utilisateur l'ait choisi.
 - **Neutres :**
   - le statut « en attente » d'un run s'ajoute à ceux de l'ADR 0013, qui le nomme `held` ;
-  - l'intervalle de polling par Action est configurable, comme la marge de recouvrement ;
+  - l'intervalle de polling est configurable (`SCHEDULER_INTERVAL`), comme la marge de recouvrement. Il est le même
+    pour toutes les Actions : un intervalle par Action, prévu ici au départ, n'a pas été retenu (#49), rien dans le
+    MVP ne le demandant ;
   - les Actions qui passent par le bot Discord commun n'ont pas d'abonnement propre : leur rattachement à une
     surveillance reste à préciser avec #85 ;
   - la politique de retry relève de l'ADR 0013 et d'ENG-RETRY (#135).
