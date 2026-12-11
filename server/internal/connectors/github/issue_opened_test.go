@@ -15,6 +15,7 @@ import (
 
 	"area/server/internal/connectors/github"
 	"area/server/internal/node"
+	"area/server/internal/outbound"
 )
 
 const issueOpened = "github.issue_opened"
@@ -66,7 +67,7 @@ func TestPollPublishesTheIssuesOpenedSinceTheCursor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Poll() error = %v", err)
 	}
-	if path != "/repos/team/area/issues" || query != "direction=desc&per_page=100&sort=created&state=all" {
+	if path != "/repos/team/area/issues" || query != "direction=desc&per_page=30&sort=created&state=all" {
 		t.Errorf("request = %s?%s", path, query)
 	}
 	if accept != "application/vnd.github+json" || version != "2022-11-28" {
@@ -75,11 +76,11 @@ func TestPollPublishesTheIssuesOpenedSinceTheCursor(t *testing.T) {
 	want := []node.Occurrence{
 		{ID: "2002", At: since.Add(5 * time.Minute), Outputs: node.Values{
 			"title": "Issue 8", "body": "Steps to reproduce", "author": "octocat", "labels": []string{"bug", "docs"},
-			"url": "https://github.com/team/area/issues/8", "number": float64(8),
+			"url": "https://github.com/team/area/issues/8", "number": float64(8), "repo": "team/area",
 		}},
 		{ID: "2001", At: since, Outputs: node.Values{
 			"title": "Issue 7", "body": "Steps to reproduce", "author": "octocat", "labels": []string{"bug", "docs"},
-			"url": "https://github.com/team/area/issues/7", "number": float64(7),
+			"url": "https://github.com/team/area/issues/7", "number": float64(7), "repo": "team/area",
 		}},
 	}
 	if !reflect.DeepEqual(got.Occurrences, want) || len(got.Rejected) != 0 {
@@ -197,6 +198,68 @@ func TestPollRefusesANextPageOnAnotherHost(t *testing.T) {
 	}
 }
 
+// A Link that always points to a next page, with recent issues, stops after
+// 34 pages: the bound keeps a looping Link from polling forever.
+func TestPollStopsAfterTheLastAllowedPage(t *testing.T) {
+	var calls atomic.Int32
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		n := int(calls.Add(1))
+		w.Header().Set("Link", fmt.Sprintf(`<%s/repositories/1/issues?page=%d>; rel="next"`, server.URL, n+1))
+		respond(w, page(issueJSON(n, n, 5, "")))
+	}))
+	defer server.Close()
+
+	got, err := poll(t, server.URL, repo("team/area"))
+
+	if err != nil {
+		t.Fatalf("Poll() error = %v", err)
+	}
+	if calls.Load() != 34 || len(got.Occurrences) != 34 {
+		t.Fatalf("%d requests, %d occurrences, want 34 and 34", calls.Load(), len(got.Occurrences))
+	}
+}
+
+// With the real client of outbound.New: a body past the size limit is a
+// permanent invalid_response, and a body cut by the network is a temporary
+// network_error.
+func TestPollWithTheOutboundClient(t *testing.T) {
+	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: time.Second, Total: 5 * time.Second})
+	tests := []struct {
+		name      string
+		handler   http.HandlerFunc
+		code      string
+		retryable bool
+	}{
+		{
+			name: "body larger than the limit",
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				respond(w, `[{"title": "`+strings.Repeat("x", outbound.MaxResponseBytes)+`"}]`)
+			},
+			code: node.CodeInvalidResponse,
+		},
+		{
+			name: "body cut by the network",
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", "1000")
+				respond(w, `[{"id": 1, "title": "cut`)
+			},
+			code:      node.CodeNetworkError,
+			retryable: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := httptest.NewServer(tt.handler)
+			defer server.Close()
+
+			_, err := registry(t, server.URL).Poll(context.Background(), issueOpened, repo("team/area"), since, client)
+
+			wantNodeError(t, err, tt.code, tt.retryable)
+		})
+	}
+}
+
 func TestPollClassifiesTheFailures(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -257,7 +320,7 @@ func TestValidateRepo(t *testing.T) {
 			t.Errorf("ValidateParams(%q) = %+v, want no problem", name, got)
 		}
 	}
-	invalid := []string{"area", "team/area/issues", "/area", "team/", "team/../x", "te am/area", "https://github.com/team/area"}
+	invalid := []string{"area", "team/area/issues", "/area", "team/", "team/.", "team/..", "team/../x", "te am/area", "https://github.com/team/area"}
 	for _, name := range invalid {
 		got := reg.ValidateParams(node.KindAction, issueOpened, repo(name))
 		if len(got) != 1 || got[0].Code != node.CodeInvalidParamValue || got[0].Path != "params.repo" {

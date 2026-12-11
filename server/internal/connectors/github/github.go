@@ -1,7 +1,8 @@
 // Package github holds the GitHub service and its node types. Users link it
-// through an OAuth App that asks for the public_repo scope only (ADR 0019):
-// the token reads and comments the issues of public repositories, never a
-// private one, and does not expire.
+// through an OAuth App that asks for the public_repo scope only (ADR 0019).
+// The token reads and writes every public repository of the user, its code
+// included, and never a private one; the node types only read and comment
+// issues. It does not expire.
 package github
 
 import (

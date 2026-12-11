@@ -17,12 +17,17 @@ import (
 )
 
 // listQuery lists every issue of a repository, open or already closed, the
-// newest first, by pages of the largest size.
-const listQuery = "direction=desc&per_page=100&sort=created&state=all"
+// newest first. Pages of 30, the default of GitHub, rather than 100: a poll
+// usually finds no new issue, and a page of 100 weighs 550 to 870 kB.
+const listQuery = "direction=desc&per_page=30&sort=created&state=all"
 
-// maxPages bounds one poll to 1000 issues. More issues opened between two
-// polls, a minute apart, would be lost past it.
-const maxPages = 10
+// maxPages bounds one poll to 1020 issues, and a Link that loops to a few
+// requests. The issues past it are lost without a trace: Poll cannot say that
+// it stopped early, and the scheduler moves the cursor on (#49). It matters
+// when the cursor stood still: while the Subscription of the trigger waits for
+// a reconnection, which can take days, or after the scheduler was stopped
+// (ADR 0010).
+const maxPages = 34
 
 // repoPattern is owner/repository as GitHub names them.
 var repoPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$`)
@@ -55,6 +60,7 @@ func (issueOpened) Spec() node.Spec {
 			{ID: "labels", Type: node.TypeStringList, Name: node.Text{"en": "Labels", "fr": "Labels"}},
 			{ID: "url", Type: node.TypeString, Name: node.Text{"en": "Link", "fr": "Lien"}},
 			{ID: "number", Type: node.TypeNumber, Name: node.Text{"en": "Number", "fr": "Numéro"}},
+			{ID: "repo", Type: node.TypeString, Name: node.Text{"en": "Repository", "fr": "Dépôt"}},
 		},
 	}
 }
@@ -87,7 +93,7 @@ func (a issueOpened) Poll(ctx context.Context, in node.PollInput) ([]node.Occurr
 				break
 			}
 			if !is.isPullRequest() {
-				found = append(found, is.occurrence())
+				found = append(found, is.occurrence(repo))
 			}
 		}
 		if reachedCursor {
@@ -192,9 +198,10 @@ func (is issue) isPullRequest() bool {
 	return len(is.PullRequest) > 0 && string(is.PullRequest) != "null"
 }
 
-// occurrence publishes the keys of the declaration. A missing id leaves the
-// occurrence id empty, which the registry rejects.
-func (is issue) occurrence() node.Occurrence {
+// occurrence publishes the keys of the declaration, repo as the trigger's
+// parameter gives it, so that a REAction can name the same repository. A
+// missing id leaves the occurrence id empty, which the registry rejects.
+func (is issue) occurrence(repo string) node.Occurrence {
 	labels := make([]string, len(is.Labels))
 	for i, l := range is.Labels {
 		labels[i] = l.Name
@@ -205,6 +212,7 @@ func (is issue) occurrence() node.Occurrence {
 		"labels": labels,
 		"url":    is.HTMLURL,
 		"number": is.Number,
+		"repo":   repo,
 	}
 	// null when the issue has no description: the optional key is then
 	// missing (ADR 0009).
