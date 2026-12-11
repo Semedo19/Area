@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -131,5 +132,19 @@ func TestRunSchemaGrants(t *testing.T) {
 				t.Errorf("%s UPDATE on run.%s: got %t, want %t", role, column, got, expected)
 			}
 		}
+	}
+}
+
+// TestRunSchemaIndexesTheHeldRuns: the scheduler reads the held runs at
+// every cycle, through a partial index that skips the history.
+func TestRunSchemaIndexesTheHeldRuns(t *testing.T) {
+	ctx, _, conn := migratedSchema(t)
+	var definition string
+	err := conn.QueryRow(ctx, "SELECT indexdef FROM pg_indexes WHERE indexname = 'run_held_idx'").Scan(&definition)
+	if err != nil {
+		t.Fatalf("read run_held_idx: %v", err)
+	}
+	if !strings.Contains(definition, "(occurred_at)") || !strings.Contains(definition, "WHERE (status = 'held'::text)") {
+		t.Fatalf("run_held_idx is %q, want a partial index of the held runs on occurred_at", definition)
 	}
 }

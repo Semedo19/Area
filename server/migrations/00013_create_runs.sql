@@ -32,6 +32,10 @@ CREATE TABLE run (
 -- Serves the SET NULL when occurrences are purged.
 CREATE INDEX run_occurrence_id_idx ON run (occurrence_id);
 
+-- Serves the scheduler, which reads the held runs at every cycle: a partial
+-- index stays as small as the runs waiting, however long the history.
+CREATE INDEX run_held_idx ON run (occurred_at) WHERE status = 'held';
+
 -- Grants (ADR 0010, ADR 0014). The API reads the history (#73). The scheduler
 -- creates the runs, and changes the status of the held ones. The worker reads
 -- them and writes their status (#48). The rights of a replay come with it

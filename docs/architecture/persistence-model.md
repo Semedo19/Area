@@ -300,6 +300,9 @@ service ne sont que dans `run`. Les étapes des autres nœuds viendront avec l'e
 - `occurred_at` sert à la rétention d'un run `held` : plus ancien que la fenêtre, il est ignoré, même réglé sur
   « traiter ». La date reste là quand l'occurrence est purgée.
 - Un run `held` n'a pas de tâche River. Le planificateur la crée quand il le relâche.
+- Deux index servent le planificateur et la purge : `run_occurrence_id_idx`, pour le `SET NULL` à la purge des
+  occurrences, et `run_held_idx`, partiel, sur les seuls runs `held`, qu'il relit à chaque cycle. Il reste aussi
+  petit que le nombre de runs en attente, quelle que soit la taille de l'historique.
 
 ## 3. Ce que la base garantit
 
@@ -523,6 +526,7 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestRunSchemaAcceptsRunsWithoutOccurrence` | deux runs d'un workflow sans occurrence acceptés | conforme (11/12/2026) |
 | `TestRunSchemaCascades` | occurrence purgée ou Subscription supprimée : run gardé, `occurrence_id` vide ; workflow supprimé : ses runs avec lui | conforme (11/12/2026) |
 | `TestRunSchemaGrants` | 4 rôles × 5 droits de table, et `UPDATE` sur 5 colonnes pour 4 rôles, comme au §5 | conforme (11/12/2026) |
+| `TestRunSchemaIndexesTheHeldRuns` | `run_held_idx` existe, sur `occurred_at`, partiel sur `status = 'held'` | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
