@@ -76,15 +76,19 @@ func executorRegistry(t *testing.T) *areanode.Registry {
 // fakeReactor sends the messages, and fails the calls of a channel with the
 // errors queued for it, one per call.
 type fakeReactor struct {
-	mu    sync.Mutex
-	fail  map[string][]error // by channel
-	calls []worker.ReactionCall
+	mu     sync.Mutex
+	fail   map[string][]error // by channel
+	calls  []worker.ReactionCall
+	during func() // if set, called in each call, before it answers
 }
 
 func (f *fakeReactor) react(_ context.Context, call worker.ReactionCall) (areanode.Values, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, call)
+	if f.during != nil {
+		f.during()
+	}
 	channel, _ := call.Params["channel"].(string)
 	if errs := f.fail[channel]; len(errs) > 0 {
 		f.fail[channel] = errs[1:]
@@ -164,12 +168,24 @@ func (e *executorEnv) run(workflow string, labels string) string {
 // try executes one try of the run.
 func (e *executorEnv) try(runID string, last bool) error {
 	e.t.Helper()
+	return e.tryWith(e.ctx, runID, last)
+}
+
+// tryWith executes one try of the run with the context River would give.
+func (e *executorEnv) tryWith(ctx context.Context, runID string, last bool) error {
+	e.t.Helper()
 	var job worker.Job
 	if err := job.RunID.Scan(runID); err != nil {
 		e.t.Fatal(err)
 	}
 	job.Last = last
-	return e.execute(e.ctx, job)
+	return e.execute(ctx, job)
+}
+
+// setParams replaces the params of a node of the workflow.
+func (e *executorEnv) setParams(workflow, nodeID, params string) {
+	e.t.Helper()
+	e.exec("UPDATE workflow_node SET params = $3 WHERE workflow_id = $1 AND node_id = $2", workflow, nodeID, params)
 }
 
 // runState is what the run table says of a run.
@@ -247,6 +263,17 @@ func temporary() error {
 	return areanode.Temporary(areanode.CodeServiceUnavailable, "Discord answered 503")
 }
 
+// wantRetry checks that a try ended for River to try again later: a
+// retryable failure with this code, not river.JobCancel.
+func wantRetry(t *testing.T, err error, code string) {
+	t.Helper()
+	var failure *areanode.Error
+	var cancel *river.JobCancelError
+	if errors.As(err, &cancel) || !errors.As(err, &failure) || !failure.Retryable || failure.Code != code {
+		t.Errorf("try returned %v, want a retryable %s failure, for River to try again", err, code)
+	}
+}
+
 // TestExecutorRecordsASucceededRun is the first criterion of #48: a run
 // that succeeds, in either branch of the MVP workflow.
 func TestExecutorRecordsASucceededRun(t *testing.T) {
@@ -267,7 +294,8 @@ func TestExecutorRecordsASucceededRun(t *testing.T) {
 		call := e.reactor.calls[0]
 		// The datetime went through JSON in the run: it is read back as a
 		// date, and written in the format of ADR 0009.
-		if call.Params["text"] != "Crash at 2026-12-11T10:00:00Z" || call.UserID.String() != ownerID {
+		if call.Params["text"] != "Crash at 2026-12-11T10:00:00Z" || call.UserID.String() != ownerID ||
+			call.RunID.String() != runID || call.NodeID != "node_2" || call.NodeType != "discord.send_message" {
 			t.Errorf("reaction call = %+v", call)
 		}
 		var outputs map[string]any
@@ -290,6 +318,22 @@ func TestExecutorRecordsASucceededRun(t *testing.T) {
 			{Node: "node_4", Status: "succeeded", Attempts: 1},
 		})
 		e.wantCalls("node_4")
+	})
+
+	// A filter that sets an item aside ends in success, with no reaction
+	// after the condition (ADR 0013, §4, point 5).
+	t.Run("empty branch", func(t *testing.T) {
+		e := newExecutorEnv(t)
+		runID := e.run(e.workflow([]node{trigger(), condition("node_1", 1), reaction("node_2", "then", 0)}), `[]`)
+
+		if err := e.try(runID, false); err != nil {
+			t.Fatalf("try: %v", err)
+		}
+
+		e.wantRun(runID, "succeeded", true, []stepState{
+			{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "else"},
+		})
+		e.wantCalls()
 	})
 }
 
@@ -342,6 +386,22 @@ func TestExecutorRecordsAFailedRun(t *testing.T) {
 			{Node: "node_2", Status: "skipped"},
 		})
 	})
+
+	// A condition that reads a key its trigger no longer declares fails for
+	// good; no branch is taken, so no reaction gets a step.
+	t.Run("failed condition", func(t *testing.T) {
+		e := newExecutorEnv(t)
+		workflowID := e.workflow(mvpWorkflow())
+		e.setParams(workflowID, "node_1", `{"left": "{{ trigger.milestone }}", "operator": "is_empty"}`)
+		runID := e.run(workflowID, `["bug"]`)
+
+		wantJobCancel(t, e.try(runID, false))
+
+		e.wantRun(runID, "failed", true, []stepState{
+			{Node: "node_1", Status: "failed", Attempts: 1, Code: "invalid_params"},
+		})
+		e.wantCalls()
+	})
 }
 
 // A temporary failure with tries left keeps the run going: the next try
@@ -375,8 +435,59 @@ func TestExecutorResumesAtTheFirstNodeNotSucceeded(t *testing.T) {
 	e.wantCalls("node_2", "node_3", "node_3")
 }
 
+// A node that runs again reads what an earlier try recorded for the nodes
+// before it: read back as Outdated, an unchanged value is still there.
+func TestExecutorReadsTheKeysRecordedByAnEarlierTry(t *testing.T) {
+	e := newExecutorEnv(t)
+	workflowID := e.workflow(mvpWorkflow())
+	e.setParams(workflowID, "node_3", `{"channel": "node_3", "text": "posted at {{ node_2.message_url }}"}`)
+	runID := e.run(workflowID, `["bug"]`)
+	e.reactor.fail["node_3"] = []error{temporary()}
+	wantRetry(t, e.try(runID, false), "service_unavailable")
+
+	if err := e.try(runID, false); err != nil {
+		t.Fatalf("second try: %v", err)
+	}
+
+	last := e.reactor.calls[len(e.reactor.calls)-1]
+	if last.NodeID != "node_3" || last.Params["text"] != "posted at https://discord.test/node_2" {
+		t.Errorf("second call of node_3 = %+v, want the message_url recorded by the first try", last)
+	}
+}
+
+// A try that River cuts (jobs.RunTimeout), or that a stopping worker
+// cancels, still records its failure: otherwise the run would stay running
+// with no step for its node.
+func TestExecutorRecordsAFailureAfterTheTryIsCancelled(t *testing.T) {
+	for _, last := range []bool{false, true} {
+		e := newExecutorEnv(t)
+		runID := e.run(e.workflow(mvpWorkflow()), `["bug"]`)
+		ctx, cancel := context.WithCancel(e.ctx)
+		e.reactor.during = cancel
+		e.reactor.fail["node_2"] = []error{context.Canceled}
+
+		err := e.tryWith(ctx, runID, last)
+
+		if !last {
+			wantRetry(t, err, "timeout")
+			e.wantRun(runID, "retrying", false, []stepState{
+				{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "then"},
+				{Node: "node_2", Status: "failed", Attempts: 1, Code: "timeout"},
+			})
+			continue
+		}
+		wantJobCancel(t, err)
+		e.wantRun(runID, "failed", true, []stepState{
+			{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "then"},
+			{Node: "node_2", Status: "failed", Attempts: 1, Code: "timeout"},
+			{Node: "node_3", Status: "skipped"},
+		})
+	}
+}
+
 // A token refused for good puts the run on hold: the following nodes get no
-// step, and will run once the service is linked again (ADR 0013, §6).
+// step, and will run once the service is linked again (ADR 0013, §6). Then
+// the run resumes at the node whose token was refused.
 func TestExecutorHoldsTheRunOnARejectedToken(t *testing.T) {
 	e := newExecutorEnv(t)
 	runID := e.run(e.workflow(mvpWorkflow()), `["bug"]`)
@@ -390,6 +501,19 @@ func TestExecutorHoldsTheRunOnARejectedToken(t *testing.T) {
 		{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "then"},
 		{Node: "node_2", Status: "failed", Attempts: 1, Code: "token_rejected"},
 	})
+
+	// The service is linked again: the scheduler queues the run (ADR 0010).
+	e.exec("UPDATE run SET status = 'queued' WHERE id = $1", runID)
+	if err := e.try(runID, false); err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+
+	e.wantRun(runID, "succeeded", true, []stepState{
+		{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "then"},
+		{Node: "node_2", Status: "succeeded", Attempts: 2},
+		{Node: "node_3", Status: "succeeded", Attempts: 1},
+	})
+	e.wantCalls("node_2", "node_2", "node_3")
 }
 
 // An error the connectors did not classify means they could not be reached:
@@ -399,7 +523,7 @@ func TestExecutorTreatsAnUnclassifiedErrorAsConnectorsUnavailable(t *testing.T) 
 	runID := e.run(e.workflow(mvpWorkflow()), `["bug"]`)
 	e.reactor.fail["node_2"] = []error{errors.New("dial tcp connectors:8080?token=secret-canary")}
 
-	_ = e.try(runID, false)
+	wantRetry(t, e.try(runID, false), "connectors_unavailable")
 
 	e.wantRun(runID, "retrying", false, []stepState{
 		{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "then"},
@@ -477,4 +601,26 @@ func TestExecutorFailsARunWhoseFailedNodeWasRemoved(t *testing.T) {
 		{Node: "node_3", Status: "failed", Attempts: 1, Code: "node_removed"},
 	})
 	e.wantCalls("node_2", "node_3")
+
+	t.Run("moved to the other branch", func(t *testing.T) {
+		e := newExecutorEnv(t)
+		workflowID := e.workflow(mvpWorkflow())
+		runID := e.run(workflowID, `["bug"]`)
+		e.reactor.fail["node_3"] = []error{areanode.Permanent(areanode.CodeTokenRejected, "token revoked")}
+		if err := e.try(runID, false); err != nil {
+			t.Fatalf("try: %v", err)
+		}
+
+		// node_3 is still there, but no longer in the branch the run took.
+		e.exec("UPDATE workflow_node SET branch = 'else', position = 1 WHERE workflow_id = $1 AND node_id = 'node_3'", workflowID)
+		e.exec("UPDATE run SET status = 'queued' WHERE id = $1", runID)
+		wantJobCancel(t, e.try(runID, false))
+
+		e.wantRun(runID, "failed", true, []stepState{
+			{Node: "node_1", Status: "succeeded", Attempts: 1, Branch: "then"},
+			{Node: "node_2", Status: "succeeded", Attempts: 1},
+			{Node: "node_3", Status: "failed", Attempts: 1, Code: "node_removed"},
+		})
+		e.wantCalls("node_2", "node_3")
+	})
 }

@@ -4,6 +4,8 @@
 package jobs
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 )
@@ -13,6 +15,12 @@ import (
 // before the run goes to the dead letter. Five tries take about 6 minutes.
 // #135 turns it into a setting.
 const MaxAttempts = 5
+
+// RunTimeout bounds one try of a run: River cancels its context after it,
+// instead of its default minute. A workflow of 4 reactions or more, each
+// bounded by the call of the worker to the connectors (30 s), fits in it.
+// #135 turns it into a setting.
+const RunTimeout = 5 * time.Minute
 
 // RunArgs is the job of a workflow run. It carries the run id and nothing
 // else, never a token nor personal data (ADR 0010): the worker reads the rest

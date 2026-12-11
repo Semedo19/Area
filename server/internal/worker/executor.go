@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"slices"
 	"time"
 
@@ -25,15 +26,31 @@ const (
 	codeNodeRemoved           = "node_removed"
 )
 
+// recordTimeout bounds a write that ends a node or a try. Such a write runs
+// even when the context of the try is over: River cut the try
+// (jobs.RunTimeout), or the worker is stopping. Otherwise the run would stay
+// running, with no step for its node. At a stop, the worker may exit before
+// the write ends: River then takes the job back, and the run resumes at the
+// same node.
+const recordTimeout = 2 * time.Second
+
+// recording returns the context of such a write.
+func recording(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
+}
+
 // Reactor executes a REAction for the owner of the workflow. The connectors
 // service does it, with the user's delegated token: the worker never holds
 // one (ADR 0005). Its error is a *node.Error when the connectors classified
-// the failure; any other error means they could not be reached. Its text is
-// never logged nor recorded: it may quote a URL that holds a secret.
+// the failure. Any other error comes from the call to the connectors itself
+// (unreachable, refused, out of time): it is logged, never recorded in the
+// run, and never quotes a third-party service.
 type Reactor func(ctx context.Context, call ReactionCall) (node.Values, error)
 
 // ReactionCall is one REAction to execute.
 type ReactionCall struct {
+	RunID    uuid.UUID // with NodeID, ties the logs of the worker and the connectors together
+	NodeID   string
 	UserID   uuid.UUID
 	NodeType string
 	Params   map[string]any // after key path substitution (ADR 0009)
@@ -83,12 +100,11 @@ type step struct {
 
 // run is the state of one try of a run.
 type run struct {
-	id          uuid.UUID
-	workflowID  uuid.UUID
-	triggerType string
-	triggerOut  map[string]any
-	def         definition
-	steps       map[string]step
+	id         uuid.UUID
+	workflowID uuid.UUID
+	triggerOut map[string]any // read with the trigger type of the current definition
+	def        definition
+	steps      map[string]step
 }
 
 func (e *executor) execute(ctx context.Context, job Job) error {
@@ -121,8 +137,8 @@ func (e *executor) take(ctx context.Context, runID uuid.UUID) (*run, bool, error
 	err := e.pool.QueryRow(ctx, `
 		UPDATE run SET status = 'running'
 		WHERE id = $1 AND status IN ('queued', 'retrying', 'running')
-		RETURNING workflow_id, trigger_type, trigger_outputs`, runID).
-		Scan(&r.workflowID, &r.triggerType, &r.triggerOut)
+		RETURNING workflow_id, trigger_outputs`, runID).
+		Scan(&r.workflowID, &r.triggerOut)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -218,6 +234,8 @@ func (r *run) removedFailedNode() (string, bool) {
 // there is nothing left to resume.
 func (e *executor) stopRemoved(ctx context.Context, r *run, nodeID string) error {
 	failure := node.Permanent(codeNodeRemoved, "the failed node was deleted, or is no longer in the branch the run took")
+	ctx, cancel := recording(ctx)
+	defer cancel()
 	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `UPDATE run_step SET error_code = $3, error_message = $4
 			WHERE run_id = $1 AND node_id = $2`, r.id, nodeID, failure.Code, failure.Message); err != nil {
@@ -228,8 +246,8 @@ func (e *executor) stopRemoved(ctx context.Context, r *run, nodeID string) error
 	if err != nil {
 		return fmt.Errorf("stop run %s: %w", r.id, err)
 	}
-	e.logger.Info("run failed", slog.String("run_id", r.id.String()), slog.String("node_id", nodeID),
-		slog.String("code", failure.Code))
+	e.logger.Info("run ended", slog.String("run_id", r.id.String()), slog.String("status", "failed"),
+		slog.String("node_id", nodeID), slog.String("error_code", failure.Code))
 	return river.JobCancel(failure)
 }
 
@@ -275,10 +293,12 @@ func (e *executor) walk(ctx context.Context, job Job, r *run) error {
 			return e.fail(ctx, job, r, n, done, started, failure, path[i+1:])
 		}
 	}
-	if err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error { return endRun(ctx, tx, r.id, "succeeded") }); err != nil {
+	rctx, cancel := recording(ctx)
+	defer cancel()
+	if err := pgx.BeginFunc(rctx, e.pool, func(tx pgx.Tx) error { return endRun(rctx, tx, r.id, "succeeded") }); err != nil {
 		return fmt.Errorf("end run %s: %w", r.id, err)
 	}
-	e.logger.Info("run succeeded", slog.String("run_id", r.id.String()))
+	e.logger.Info("run ended", slog.String("run_id", r.id.String()), slog.String("status", "succeeded"))
 	return nil
 }
 
@@ -288,16 +308,27 @@ func (e *executor) walk(ctx context.Context, job Job, r *run) error {
 func (e *executor) execReaction(ctx context.Context, r *run, n wfNode, done step, started time.Time, scope node.Scope) (node.Values, *node.Error, error) {
 	params, missing, err := e.registry.Substitute(n.typ, n.params, scope)
 	if err != nil {
-		return nil, classify(err), nil
+		return nil, classify(ctx, err), nil
 	}
-	out, err := e.react(ctx, ReactionCall{UserID: r.def.userID, NodeType: n.typ, Params: params})
+	out, err := e.react(ctx, ReactionCall{RunID: r.id, NodeID: n.id, UserID: r.def.userID, NodeType: n.typ, Params: params})
 	if err != nil {
-		return nil, classify(err), nil
+		failure := classify(ctx, err)
+		if !errors.As(err, new(*node.Error)) {
+			// Not the node's failure: a wrong CONNECTORS_TOKEN, for one,
+			// would otherwise fail every run without a trace.
+			e.logger.Warn("REAction not executed: the call to the connectors failed",
+				slog.String("run_id", r.id.String()), slog.String("node_id", n.id),
+				slog.String("error_code", failure.Code), slog.Any("error", err))
+		}
+		return nil, failure, nil
 	}
 	if out == nil {
 		out = node.Values{}
 	}
-	err = saveStep(ctx, e.pool, r.id, stepRow{
+	// Recorded even if the try is over: the REAction is done.
+	rctx, cancel := recording(ctx)
+	defer cancel()
+	err = saveStep(rctx, e.pool, r.id, stepRow{
 		nodeID: n.id, kind: "reaction", nodeType: n.typ, status: "succeeded", attempts: done.attempts + 1,
 		startedAt: &started, finishedAt: now(), outputs: out, missing: missing,
 	})
@@ -319,9 +350,11 @@ func (e *executor) evaluate(ctx context.Context, r *run, n wfNode, done step, st
 	}
 	result, err := e.registry.EvaluateCondition(c, scope)
 	if err != nil {
-		return "", classify(err), nil
+		return "", classify(ctx, err), nil
 	}
-	err = saveStep(ctx, e.pool, r.id, stepRow{
+	rctx, cancel := recording(ctx)
+	defer cancel()
+	err = saveStep(rctx, e.pool, r.id, stepRow{
 		nodeID: n.id, kind: "condition", status: "succeeded", attempts: done.attempts + 1,
 		startedAt: &started, finishedAt: now(), branch: string(result.Branch), leftMissing: &result.LeftMissing,
 	})
@@ -351,6 +384,10 @@ func (e *executor) fail(ctx context.Context, job Job, r *run, n wfNode, done ste
 	case failure.Retryable && !job.Last:
 		status = "retrying"
 	}
+	// The failure may be the end of the try itself (timeout): it is recorded
+	// all the same.
+	ctx, cancel := recording(ctx)
+	defer cancel()
 	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
 		if err := saveStep(ctx, tx, r.id, failed); err != nil {
 			return err
@@ -370,8 +407,8 @@ func (e *executor) fail(ctx context.Context, job Job, r *run, n wfNode, done ste
 	if err != nil {
 		return fmt.Errorf("record the failure of run %s: %w", r.id, err)
 	}
-	e.logger.Info("run "+status, slog.String("run_id", r.id.String()), slog.String("node_id", n.id),
-		slog.String("code", failure.Code))
+	e.logger.Info("run ended", slog.String("run_id", r.id.String()), slog.String("status", status),
+		slog.String("node_id", n.id), slog.String("error_code", failure.Code))
 	switch status {
 	case "retrying":
 		return failure
@@ -408,14 +445,23 @@ func (e *executor) published(kind node.Kind, typeID string, values map[string]an
 	return node.Published{Type: typeID, Values: out, Outdated: outdated}
 }
 
-// classify returns the failure of a node. An error that the connectors did
-// not classify means they could not be reached: its text is never kept.
-func classify(err error) *node.Error {
+// classify returns the failure of a node: the one the connectors or the
+// registry classified, if any. Otherwise the call to the connectors failed:
+// out of time when the try is over (River cut it after jobs.RunTimeout, or
+// the worker is stopping) or the call timed out, unavailable for anything
+// else. Both are temporary. The text of err is never recorded.
+func classify(ctx context.Context, err error) *node.Error {
 	var failure *node.Error
-	if errors.As(err, &failure) {
+	var netErr net.Error
+	switch {
+	case errors.As(err, &failure):
 		return failure
+	case ctx.Err() != nil, errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled),
+		errors.As(err, &netErr) && netErr.Timeout():
+		return node.Temporary(node.CodeTimeout, "the run ran out of time, or the worker stopped")
+	default:
+		return node.Temporary(codeConnectorsUnavailable, "the connectors service could not be reached")
 	}
-	return node.Temporary(codeConnectorsUnavailable, "the connectors service could not be reached")
 }
 
 func now() *time.Time {
