@@ -23,9 +23,6 @@ const (
 	stopTimeout = 8 * time.Second
 	// cancelTimeout bounds the wait for the cancelled runs to return.
 	cancelTimeout = time.Second
-	// waitForExecutor is how long a run job waits before the worker takes it
-	// again, while no executor exists.
-	waitForExecutor = 5 * time.Minute
 )
 
 // Job is one try of a run job.
@@ -50,24 +47,16 @@ func (w *runWorker) Work(ctx context.Context, job *river.Job[jobs.RunArgs]) erro
 	return w.execute(ctx, Job{RunID: job.Args.RunID, Last: job.Attempt >= job.MaxAttempts})
 }
 
+// Timeout replaces the default minute of River for a run (jobs.RunTimeout).
+func (w *runWorker) Timeout(*river.Job[jobs.RunArgs]) time.Duration {
+	return jobs.RunTimeout
+}
+
 // Workers returns the jobs that the worker executes, each with its code.
 func Workers(execute Executor) *river.Workers {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &runWorker{execute: execute})
 	return workers
-}
-
-// MissingExecutor stands in for the run executor (NewExecutor) until the
-// worker can reach the connectors service (#205). It snoozes each job: River
-// takes it again after waitForExecutor, without counting an attempt, so that
-// no run is lost (ENG-ASYNC) and the waiting runs go as soon as the executor
-// is wired. It logs each run left waiting.
-func MissingExecutor(logger *slog.Logger) Executor {
-	return func(_ context.Context, job Job) error {
-		logger.Warn("run waiting: no executor yet", slog.String("run_id", job.RunID.String()),
-			slog.String("retry_in", waitForExecutor.String()))
-		return river.JobSnooze(waitForExecutor)
-	}
 }
 
 // Run executes the run jobs of the queue, at most maxRuns at a time, until ctx

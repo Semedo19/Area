@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"area/server/internal/config"
+	"area/server/internal/secret"
 )
 
 func TestLoadWorkerReadsItsCapacity(t *testing.T) {
@@ -19,7 +20,7 @@ func TestLoadWorkerReadsItsCapacity(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.raw, func(t *testing.T) {
-			got, err := config.LoadWorker(env(withDB(map[string]string{"WORKER_MAX_RUNS": tt.raw})))
+			got, err := config.LoadWorker(env(withConnectorsClient(map[string]string{"WORKER_MAX_RUNS": tt.raw})))
 			if err != nil {
 				t.Fatalf("LoadWorker: %v", err)
 			}
@@ -30,7 +31,8 @@ func TestLoadWorkerReadsItsCapacity(t *testing.T) {
 					// from the same code as Load.
 					Outbound: outboundDefaults,
 				},
-				MaxRuns: tt.want,
+				MaxRuns:    tt.want,
+				Connectors: config.ConnectorsClient{URL: "http://connectors:8080/internal", Token: secret.New(callerCanary)},
 			}
 			if got != want {
 				t.Fatalf("LoadWorker() = %+v, want %+v", got, want)
@@ -56,10 +58,13 @@ func TestLoadWorkerInvalidEnvironment(t *testing.T) {
 			vars:      map[string]string{"DB_HOST": "", "WORKER_MAX_RUNS": "x"},
 			wantInErr: []string{"DB_HOST", "WORKER_MAX_RUNS"},
 		},
+		// The worker reaches the connectors to execute the REActions (#48).
+		{"connectors URL is unset", map[string]string{"WORKER_MAX_RUNS": "1", "CONNECTORS_URL": ""}, []string{"CONNECTORS_URL must be set"}},
+		{"connectors token is too short", map[string]string{"WORKER_MAX_RUNS": "1", "CONNECTORS_TOKEN": "short"}, []string{"CONNECTORS_TOKEN", "32"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := config.LoadWorker(env(withDB(tt.vars)))
+			got, err := config.LoadWorker(env(withConnectorsClient(tt.vars)))
 
 			if err == nil {
 				t.Fatalf("LoadWorker() = %+v, want an error", got)

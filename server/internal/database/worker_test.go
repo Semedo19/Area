@@ -123,36 +123,39 @@ func TestWorkerLetsRunsInProgressFinishOnStop(t *testing.T) {
 	}
 }
 
-// TestWorkerKeepsRunsWithoutExecutor: until the executor exists, a run job is
-// put back for later, without counting an attempt, and logged: no run is
-// lost.
-func TestWorkerKeepsRunsWithoutExecutor(t *testing.T) {
+// TestWorkerExecutesTheQueuedRuns: a run queued as the scheduler does goes
+// through River to the run executor, and ends recorded (#48).
+func TestWorkerExecutesTheQueuedRuns(t *testing.T) {
 	ctx, scheduler, workerPool, migrator := workerSetup(t)
-	ids := queueRuns(t, ctx, scheduler, 1)
+	workflowID, err := insertWorkflow(ctx, migrator, []node{trigger(), reaction("node_1", "main", 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrator.Exec(ctx, `UPDATE workflow_node SET params = '{"channel": "news", "text": "{{ trigger.title }}"}'
+		WHERE workflow_id = $1 AND node_id = 'node_1'`, workflowID); err != nil {
+		t.Fatal(err)
+	}
+	var runID uuid.UUID
+	if err := migrator.QueryRow(ctx, `INSERT INTO run (workflow_id, status, trigger_type, trigger_outputs, occurred_at)
+		VALUES ($1, 'queued', 'github.issue_opened', '{"title": "Crash", "labels": [], "opened_at": "2026-12-11T10:00:00Z"}', now())
+		RETURNING id`, workflowID).Scan(&runID); err != nil {
+		t.Fatalf("insert a run: %v", err)
+	}
+	if _, err := insertOnlyClient(t, scheduler).Insert(ctx, jobs.RunArgs{RunID: runID}, nil); err != nil {
+		t.Fatalf("queue the run: %v", err)
+	}
 
-	logs := &recordedLogs{}
-	stopWorker := startWorker(t, ctx, workerPool, 1, worker.MissingExecutor(slog.New(logs)), slog.New(logs))
+	reactor := &fakeReactor{fail: map[string][]error{}}
+	logger := slog.New(slog.DiscardHandler)
+	execute := worker.NewExecutor(workerPool, executorRegistry(t), reactor.react, logger)
+	stopWorker := startWorker(t, ctx, workerPool, 1, execute, logger)
 
-	waitFor(t, 30*time.Second, "the job to be put back for later", func() bool {
-		return rowExists(ctx, migrator, `SELECT true FROM river_job WHERE id = $1 AND state = 'scheduled'
-			AND scheduled_at > now() + interval '4 minutes'`, ids[0])
+	waitFor(t, 30*time.Second, "the run to succeed", func() bool {
+		return rowExists(ctx, migrator, "SELECT true FROM run WHERE id = $1 AND status = 'succeeded'", runID)
 	})
 	stopWorker()
-
-	var attempt, maxAttempts int
-	err := migrator.QueryRow(ctx, "SELECT attempt, max_attempts FROM river_job WHERE id = $1", ids[0]).Scan(&attempt, &maxAttempts)
-	if err != nil {
-		t.Fatalf("read the job: %v", err)
-	}
-	if attempt >= maxAttempts {
-		t.Fatalf("attempt %d of %d: the wait used up the attempts", attempt, maxAttempts)
-	}
-	logged := false
-	for _, record := range logs.atLeast(slog.LevelWarn) {
-		logged = logged || record.Message == "run waiting: no executor yet"
-	}
-	if !logged {
-		t.Fatal("the waiting run was not logged")
+	if got := reactor.channels(); len(got) != 1 || got[0] != "news" {
+		t.Fatalf("reactions executed in %v, want [news]", got)
 	}
 }
 

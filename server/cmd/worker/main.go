@@ -1,6 +1,6 @@
 // Command worker executes workflow runs: condition, key paths and
-// REActions (ADR 0005, ADR 0010). WORKER_MAX_RUNS sets how many runs it
-// executes at the same time.
+// REActions (ADR 0005, ADR 0010), the latter through the connectors service.
+// WORKER_MAX_RUNS sets how many runs it executes at the same time.
 package main
 
 import (
@@ -11,8 +11,11 @@ import (
 	"syscall"
 
 	"area/server/internal/config"
+	"area/server/internal/connectors"
+	"area/server/internal/connectorsclient"
 	"area/server/internal/database"
 	"area/server/internal/logging"
+	"area/server/internal/node"
 	"area/server/internal/worker"
 )
 
@@ -45,7 +48,27 @@ func run() int {
 	}
 	defer pool.Close()
 
-	if err := worker.Run(ctx, pool, cfg.MaxRuns, worker.MissingExecutor(logger), logger); err != nil {
+	// The registry only gives the declarations of the node types: it
+	// substitutes the key paths and evaluates the condition. The connectors
+	// execute the REActions, with the user's delegated token (ADR 0005).
+	registry, err := connectors.NewRegistry()
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	client, err := connectorsclient.New(cfg.Connectors)
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	react := func(ctx context.Context, call worker.ReactionCall) (node.Values, error) {
+		return client.ExecuteReaction(ctx, connectorsclient.Reaction{
+			RunID: call.RunID, NodeID: call.NodeID, UserID: call.UserID, NodeType: call.NodeType, Params: call.Params,
+		})
+	}
+	execute := worker.NewExecutor(pool, registry, react, logger)
+
+	if err := worker.Run(ctx, pool, cfg.MaxRuns, execute, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}
