@@ -186,6 +186,18 @@ dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `time
 jeton (ADR 0008) ne dure pas plus. Une réponse de plus de 5 Mio est refusée (`invalid_response`), pour qu'un service
 ne puisse pas épuiser la mémoire.
 
+GitHub se relie par une OAuth App qui ne demande que le scope `public_repo` (ADR 0019) : le jeton lit et commente les
+issues des dépôts publics, jamais d'un dépôt privé. Pour la créer : sur GitHub, *Settings > Developer settings > OAuth
+Apps > New OAuth App*, avec comme adresse de retour (*Authorization callback URL*)
+`http://localhost:8080/api/subscriptions/github/callback` en local, ou `<adresse publique>/api/subscriptions/github/callback`.
+Ses deux valeurs vont dans `.env`. Comme les délais ci-dessus, elles ne servent qu'au service des connecteurs, et ne
+s'appliquent pour l'instant qu'avec `go run`.
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `GITHUB_CLIENT_ID` | identifiant de l'OAuth App GitHub | donné par GitHub | aucun : GitHub ne peut pas être relié |
+| `GITHUB_CLIENT_SECRET` | secret de l'OAuth App, jamais affiché ; à donner avec `GITHUB_CLIENT_ID` | donné par GitHub | aucun |
+
 ### Logs
 
 Une ligne JSON par événement, sur la sortie standard. Chaque requête donne une ligne `request served` avec la
