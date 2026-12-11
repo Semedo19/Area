@@ -101,6 +101,27 @@ func (s *Service) Login(ctx context.Context, email, password string) (string, er
 	return s.openSession(ctx, account)
 }
 
+// Relogin is Login for a client that may already hold a session, whose token
+// is previous (empty when it holds none). Once the new session is open, the
+// previous one is deleted: the client replaces its token and could not end
+// that session any more. A wrong password leaves it as it was. Failing to
+// delete it does not fail the login: it is logged, and the session expires on
+// its own.
+func (s *Service) Relogin(ctx context.Context, email, password, previous string) (string, error) {
+	token, err := s.Login(ctx, email, password)
+	if err != nil {
+		return "", err
+	}
+	hash, ok := hashToken(previous)
+	if !ok {
+		return token, nil
+	}
+	if err := s.store.DeleteSession(ctx, hash); err != nil {
+		s.logger.WarnContext(ctx, "cannot delete the session replaced by a login", slog.Any("error", err))
+	}
+	return token, nil
+}
+
 // credentials returns the account of email and its password hash. An address
 // without account, or that registration would refuse, gives an empty hash:
 // the latter is not even looked up, since PostgreSQL rejects some of them

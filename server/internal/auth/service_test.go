@@ -328,3 +328,66 @@ func TestExpiredSessionIsRefusedEvenWhenItCannotBeDeleted(t *testing.T) {
 	}
 	wantWarning(t, logs, "cannot delete an expired session", token)
 }
+
+func TestReloginEndsThePreviousSession(t *testing.T) {
+	service, store, _ := registered(t)
+	previous, err := service.Login(t.Context(), email, password)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+
+	token, err := service.Relogin(t.Context(), email, password, previous)
+	if err != nil {
+		t.Fatalf("Relogin: %v", err)
+	}
+	if _, err := service.Authenticate(t.Context(), previous); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("previous session: got %v, want ErrUnauthenticated", err)
+	}
+	if _, err := service.Authenticate(t.Context(), token); err != nil {
+		t.Fatalf("new session: %v", err)
+	}
+	if got := store.SessionCount(); got != 1 {
+		t.Fatalf("%d sessions kept, want 1", got)
+	}
+}
+
+func TestReloginWithAWrongPasswordKeepsThePreviousSession(t *testing.T) {
+	service, _, _ := registered(t)
+	previous, err := service.Login(t.Context(), email, password)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+
+	if _, err := service.Relogin(t.Context(), email, "wrong password", previous); !errors.Is(err, auth.ErrInvalidCredentials) {
+		t.Fatalf("got %v, want ErrInvalidCredentials", err)
+	}
+	if _, err := service.Authenticate(t.Context(), previous); err != nil {
+		t.Fatalf("previous session: %v", err)
+	}
+}
+
+func TestReloginWithoutPreviousOrWithAMalformedOneOpensASession(t *testing.T) {
+	for _, previous := range []string{"", "not a token"} {
+		service, store, _ := registered(t)
+		token, err := service.Relogin(t.Context(), email, password, previous)
+		if err != nil {
+			t.Fatalf("previous %q: Relogin: %v", previous, err)
+		}
+		if _, err := service.Authenticate(t.Context(), token); err != nil || store.SessionCount() != 1 {
+			t.Fatalf("previous %q: Authenticate: %v, %d sessions, want 1", previous, err, store.SessionCount())
+		}
+	}
+}
+
+func TestReloginSucceedsWhenThePreviousSessionCannotBeDeleted(t *testing.T) {
+	service, _, logs, previous := loggedIn(t)
+
+	token, err := service.Relogin(t.Context(), email, password, previous)
+	if err != nil {
+		t.Fatalf("Relogin: %v", err)
+	}
+	if token == "" || token == previous {
+		t.Fatalf("Relogin gave %q, want a new token", token)
+	}
+	wantWarning(t, logs, "cannot delete the session replaced by a login", previous)
+}

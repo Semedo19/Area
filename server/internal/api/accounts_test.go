@@ -259,6 +259,40 @@ func TestWebLoginIsRefusedWithoutAConfiguredWebOrigin(t *testing.T) {
 	wantAPIError(t, recorder, http.StatusForbidden, "origin_not_allowed")
 }
 
+func TestWebLoginEndsTheSessionOfThePreviousCookie(t *testing.T) {
+	c := newClient(t)
+	c.register(email, password)
+	previous := c.webLogin(email, password)
+
+	recorder := c.do(http.MethodPost, "/api/auth/session", credentials(email, password),
+		"Origin", webOrigin, "Cookie", cookieHeader(previous))
+	if recorder.Code != http.StatusNoContent {
+		t.Fatalf("second login: status = %d, want 204: %s", recorder.Code, recorder.Body)
+	}
+	cookies := recorder.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Value == previous.Value {
+		t.Fatalf("second login: cookies = %v, want a new area_session", cookies)
+	}
+
+	wantAPIError(t, c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(previous)),
+		http.StatusUnauthorized, "unauthenticated")
+	if got := c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(cookies[0])); got.Code != http.StatusOK {
+		t.Fatalf("me with the new cookie: status = %d, want 200: %s", got.Code, got.Body)
+	}
+}
+
+func TestWebLoginWithAWrongPasswordKeepsThePreviousCookie(t *testing.T) {
+	c := newClient(t)
+	c.register(email, password)
+	previous := c.webLogin(email, password)
+
+	wantAPIError(t, c.do(http.MethodPost, "/api/auth/session", credentials(email, "wrong password"),
+		"Origin", webOrigin, "Cookie", cookieHeader(previous)), http.StatusUnauthorized, "invalid_credentials")
+	if got := c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(previous)); got.Code != http.StatusOK {
+		t.Fatalf("me with the previous cookie: status = %d, want 200: %s", got.Code, got.Body)
+	}
+}
+
 func TestProtectedOperationsNeedAValidSession(t *testing.T) {
 	c := newClient(t)
 

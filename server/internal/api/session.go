@@ -48,6 +48,17 @@ func sessionFrom(ctx context.Context) (currentSession, error) {
 	return session, nil
 }
 
+// previousTokenKey holds, during a web login, the token of the cookie the
+// browser already sent, if any.
+type previousTokenKey struct{}
+
+// previousToken returns the token of the cookie a browser sent when it logged
+// in, or an empty string.
+func previousToken(ctx context.Context) string {
+	token, _ := ctx.Value(previousTokenKey{}).(string)
+	return token
+}
+
 // authenticate is the strict middleware of the sessions (ADR 0008). It runs
 // once the request has been read: a request that does not follow the
 // contract is refused with 400 before its session is looked at.
@@ -59,6 +70,10 @@ func (s *Server) authenticate(next publicapi.StrictHandlerFunc, operationID stri
 			if !s.originAllowed(r) {
 				writeAPIError(w, http.StatusForbidden, publicapi.ApiErrorCodeOriginNotAllowed, "origin not allowed")
 				return nil, nil
+			}
+			// The new cookie replaces this one: CreateSession ends its session.
+			if cookie, err := r.Cookie(sessionCookie); err == nil {
+				ctx = context.WithValue(ctx, previousTokenKey{}, cookie.Value)
 			}
 			return next(ctx, w, r, request)
 		}

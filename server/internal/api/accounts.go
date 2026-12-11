@@ -37,8 +37,11 @@ func (s *Server) Register(ctx context.Context, request publicapi.RegisterRequest
 	return publicapi.Register201Response{}, nil
 }
 
+// CreateSession logs the browser in. A session it already held is ended: its
+// cookie is replaced, so the client could not end it any more. The mobile
+// client keeps its token itself, and ends its session with DeleteSession.
 func (s *Server) CreateSession(ctx context.Context, request publicapi.CreateSessionRequestObject) (publicapi.CreateSessionResponseObject, error) {
-	token, err := s.accounts.Login(ctx, request.Body.Email, request.Body.Password)
+	token, err := s.accounts.Relogin(ctx, request.Body.Email, request.Body.Password, previousToken(ctx))
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		return publicapi.CreateSession401JSONResponse(invalidCredentials), nil
 	}

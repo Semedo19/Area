@@ -105,8 +105,10 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
 - L'expiration se calcule à la lecture, par l'API : 14 jours sans utilisation, ou 30 jours après `created_at`. Une
   session trouvée expirée est supprimée sur le moment. Une session expirée jamais relue reste en base : aucune tâche ne
   purge encore la table.
+- Une connexion web réussie supprime la session du cookie qu'elle remplace : le navigateur perd ce jeton et ne
+  pourrait plus la fermer.
 - Une fois la session lue, la réponse ne dépend plus d'une écriture : si `last_seen_at` ne peut pas être réécrit, ou
-  une session expirée supprimée, l'API le journalise et la requête continue.
+  une session expirée ou remplacée supprimée, l'API le journalise et la requête continue.
 - Un index `user_session_user_id_idx` sert la cascade à la suppression d'un compte, et la suppression de toutes ses
   sessions quand il est désactivé (ENG-ADMIN).
 
