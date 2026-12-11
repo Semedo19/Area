@@ -15,8 +15,10 @@ info:
     - no token, a token of another scheme, or an unknown token: `401` (`unauthenticated`). The
       token is checked before the request is read, whatever its body;
     - a known caller that the operation does not list: `403` (`caller_not_allowed`);
-    - a request that does not follow this contract, or a body over 64 KiB: `400`
-      (`invalid_request`).
+    - a body that is not JSON, or over 64 KiB: `400` (`invalid_request`). The schemas describe
+      what a caller sends, but the server does not check a body against them: each operation
+      lists the checks it makes, which also answer `400` (`invalid_request`). Fields that a
+      schema does not declare are ignored.
 
     The connectors service keeps the same list of callers per operation in its code, and a test
     keeps the two equal.
@@ -68,6 +70,9 @@ paths:
         the verifier and its own callback address. The connectors add the client id, the scopes
         and the other parameters of the service, and the challenge when the service accepts PKCE.
         They store nothing.
+
+        Checks: `400` (`invalid_request`) when `state` is empty, `code_challenge` is not 43
+        base64url characters, or `redirect_uri` is not an absolute `http` or `https` address.
       x-callers: [api]
       requestBody:
         required: true
@@ -108,6 +113,10 @@ paths:
         the Subscription of the user for this service, or update it, with its tokens (ADR 0008):
         its state becomes `active`, and `reconnected_at` is set when it was `needs_reconnect`
         (ADR 0010). No token is ever returned.
+
+        Checks: `400` (`invalid_request`) when `user_id` is not a UUID, `code` is empty,
+        `code_verifier` is not 43 to 128 characters among those of RFC 7636, or `redirect_uri` is
+        not an absolute `http` or `https` address.
       x-callers: [api]
       requestBody:
         required: true
@@ -124,9 +133,9 @@ paths:
                 $ref: "#/components/schemas/Subscription"
         "400":
           description: |
-            A request that does not follow this contract (`invalid_request`), or a code that the
-            service refuses: unknown, expired, already used, or issued for another verifier or
-            callback address (`code_rejected`).
+            A body that is not JSON, or that fails a check of the operation (`invalid_request`). Or
+            a code that the service refuses: unknown, expired, already used, or issued for another
+            verifier or callback address (`code_rejected`).
           content:
             application/json:
               schema:
@@ -155,7 +164,9 @@ components:
       name: service
       in: path
       required: true
-      description: Catalogue id of a service (`github`).
+      description: |
+        Catalogue id of a service (`github`). Any other value, whatever its form, gets `404`
+        (`unknown_service`).
       schema:
         type: string
         pattern: ^[a-z][a-z0-9_]*$
@@ -168,7 +179,9 @@ components:
         or `CONNECTORS_TOKEN_WORKER` on the connectors side, `CONNECTORS_TOKEN` on the caller side.
   responses:
     InvalidRequest:
-      description: A request that does not follow this contract (`invalid_request`).
+      description: |
+        A body that is not JSON or is over 64 KiB, or a field that fails a check of the operation
+        (`invalid_request`).
       content:
         application/json:
           schema:
