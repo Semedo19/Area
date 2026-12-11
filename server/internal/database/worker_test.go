@@ -54,7 +54,7 @@ func TestWorkerRunsAtMostMaxRunsAtOnce(t *testing.T) {
 
 			var g gauge
 			release := make(chan struct{})
-			execute := func(ctx context.Context, _ uuid.UUID) error {
+			execute := func(ctx context.Context, _ worker.Job) error {
 				g.enter()
 				defer g.leave()
 				select {
@@ -96,7 +96,7 @@ func TestWorkerLetsRunsInProgressFinishOnStop(t *testing.T) {
 
 	started := make(chan struct{})
 	// The run ends early, with an error, if the stop cancels it.
-	execute := func(ctx context.Context, _ uuid.UUID) error {
+	execute := func(ctx context.Context, _ worker.Job) error {
 		close(started)
 		select {
 		case <-time.After(time.Second):

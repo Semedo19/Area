@@ -28,9 +28,17 @@ const (
 	waitForExecutor = 5 * time.Minute
 )
 
-// Executor executes the workflow run runID. An error makes River try the job
-// again later; river.JobCancel ends it without another try.
-type Executor func(ctx context.Context, runID uuid.UUID) error
+// Job is one try of a run job.
+type Job struct {
+	RunID uuid.UUID
+	// Last is set on the last try of the budget (jobs.MaxAttempts): a
+	// temporary failure then sends the run to the dead letter (ADR 0013).
+	Last bool
+}
+
+// Executor executes one try of a workflow run. An error makes River try the
+// job again later; river.JobCancel ends it without another try.
+type Executor func(ctx context.Context, job Job) error
 
 // runWorker hands each run job to its executor.
 type runWorker struct {
@@ -39,7 +47,7 @@ type runWorker struct {
 }
 
 func (w *runWorker) Work(ctx context.Context, job *river.Job[jobs.RunArgs]) error {
-	return w.execute(ctx, job.Args.RunID)
+	return w.execute(ctx, Job{RunID: job.Args.RunID, Last: job.Attempt >= job.MaxAttempts})
 }
 
 // Workers returns the jobs that the worker executes, each with its code.
@@ -49,13 +57,14 @@ func Workers(execute Executor) *river.Workers {
 	return workers
 }
 
-// MissingExecutor stands in for the run executor until it exists. It
-// snoozes each job: River takes it again after waitForExecutor, without
-// counting an attempt, so that no run is lost (ENG-ASYNC) and the waiting runs
-// go as soon as the executor exists. It logs each run left waiting.
+// MissingExecutor stands in for the run executor (NewExecutor) until the
+// worker can reach the connectors service (#205). It snoozes each job: River
+// takes it again after waitForExecutor, without counting an attempt, so that
+// no run is lost (ENG-ASYNC) and the waiting runs go as soon as the executor
+// is wired. It logs each run left waiting.
 func MissingExecutor(logger *slog.Logger) Executor {
-	return func(_ context.Context, runID uuid.UUID) error {
-		logger.Warn("run waiting: no executor yet", slog.String("run_id", runID.String()),
+	return func(_ context.Context, job Job) error {
+		logger.Warn("run waiting: no executor yet", slog.String("run_id", job.RunID.String()),
 			slog.String("retry_in", waitForExecutor.String()))
 		return river.JobSnooze(waitForExecutor)
 	}
