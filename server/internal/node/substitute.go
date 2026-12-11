@@ -104,7 +104,7 @@ func (s *substitution) param(p Param, value any) any {
 
 // inText returns what replaces ref inside a string parameter.
 func (s *substitution) inText(p Param, ref keypath.Ref) string {
-	_, value, ok := s.lookup(p, ref)
+	_, value, ok := s.lookup("params."+p.ID, ref)
 	if !ok {
 		return ""
 	}
@@ -117,7 +117,7 @@ func (s *substitution) inText(p Param, ref keypath.Ref) string {
 
 // lone returns what replaces a parameter of another type made of ref alone.
 func (s *substitution) lone(p Param, ref keypath.Ref) any {
-	decl, value, ok := s.lookup(p, ref)
+	decl, value, ok := s.lookup("params."+p.ID, ref)
 	switch {
 	case !ok:
 		return nil
@@ -133,10 +133,11 @@ func (s *substitution) lone(p Param, ref keypath.Ref) any {
 
 // lookup returns the declaration of the key ref names, and its value in
 // canonical form, nil when it is missing. ok is false when ref breaks the
-// declarations: the problem is then recorded.
-func (s *substitution) lookup(p Param, ref keypath.Ref) (decl Output, value any, ok bool) {
+// declarations: the problem is then recorded, prefixed with where, the
+// parameter that holds ref.
+func (s *substitution) lookup(where string, ref keypath.Ref) (decl Output, value any, ok bool) {
 	fail := func(format string, args ...any) (Output, any, bool) {
-		prefix := fmt.Sprintf("params.%s: %s: ", p.ID, ref)
+		prefix := fmt.Sprintf("%s: %s: ", where, ref)
 		s.invalid = append(s.invalid, prefix+fmt.Sprintf(format, args...))
 		return Output{}, nil, false
 	}
