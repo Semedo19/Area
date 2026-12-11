@@ -139,6 +139,36 @@ func TestSubscriptionSchemaGrants(t *testing.T) {
 	}
 }
 
+// TestSubscriptionSchemaClosesLaterColumnsToReaders shows why the API and the
+// scheduler get a grant per column: a column added later, such as the tokens
+// of #39, stays closed to them, while the connectors reach it through their
+// rights on the whole table. The column is added in a transaction rolled
+// back at the end.
+func TestSubscriptionSchemaClosesLaterColumnsToReaders(t *testing.T) {
+	ctx, _, conn := migratedSchema(t)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, "ALTER TABLE subscription ADD COLUMN probe text"); err != nil {
+		t.Fatalf("add a column: %v", err)
+	}
+
+	want := map[string]bool{"area_api": false, "area_scheduler": false, "area_connectors": true}
+	for role, expected := range want {
+		var got bool
+		err := tx.QueryRow(ctx, "SELECT has_column_privilege($1, 'subscription', 'probe', 'SELECT')", role).Scan(&got)
+		if err != nil {
+			t.Fatalf("has_column_privilege(%s): %v", role, err)
+		}
+		if got != expected {
+			t.Errorf("%s SELECT on a column added later: got %t, want %t", role, got, expected)
+		}
+	}
+}
+
 // TestSubscriptionSchemaWorksWithTheServiceRoles plays the life of a
 // subscription with the real roles: the connectors record it and mark it to
 // reconnect, the API and the scheduler read it, the worker cannot.
