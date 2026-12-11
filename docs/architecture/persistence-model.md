@@ -29,9 +29,9 @@ Tables présentes à ce jour :
 | `00012_create_occurrences.sql` | `occurrence` | #49 |
 | `00013_create_runs.sql` | `run`, sans les étapes | #49 |
 | `00014_add_subscription_tokens_and_oauth_states.sql` | colonnes des jetons de `subscription`, `oauth_state` | #39 |
+| `00015_create_run_steps.sql` | `run_step` : le résultat de chaque nœud d'un run | #48 |
 
-À venir, chacune par sa propre migration : la confirmation des comptes (#79), le chiffrement des jetons (#75) et les
-étapes des runs (#48).
+À venir, chacune par sa propre migration : la confirmation des comptes (#79) et le chiffrement des jetons (#75).
 
 ```mermaid
 erDiagram
@@ -44,6 +44,7 @@ erDiagram
   watch ||--o{ occurrence : "a vu (cascade)"
   workflow ||--o{ run : "historique (cascade)"
   occurrence |o--o{ run : "déclenche (SET NULL)"
+  run ||--o{ run_step : "étapes (cascade)"
   user_account {
     uuid id PK
     text email
@@ -98,6 +99,23 @@ erDiagram
     timestamptz occurred_at
     timestamptz created_at
     timestamptz finished_at
+  }
+  run_step {
+    uuid run_id PK, FK
+    text node_id PK
+    integer seq
+    text kind
+    text node_type
+    text status
+    integer attempts
+    timestamptz started_at
+    timestamptz finished_at
+    jsonb outputs
+    text[] missing_values
+    text branch
+    boolean left_missing
+    text error_code
+    text error_message
   }
   workflow_node {
     uuid workflow_id PK, FK
@@ -315,7 +333,7 @@ interrogations le renvoient : c'est la déduplication des hooks. Elle ne garde q
 
 Un run d'un workflow (ADR 0007, ADR 0013), créé par le planificateur pour une occurrence. Il porte les données publiées
 par le trigger, comme le `Run` du contrat (`trigger_type`, `trigger_outputs`) : les données personnelles venues d'un
-service ne sont que dans `run`. Les étapes des autres nœuds viendront avec l'exécuteur (#48).
+service ne sont que dans `run`. Les étapes des autres nœuds sont dans `run_step`.
 
 | Colonne | Type | Défaut | Règle | Source |
 | ------- | ---- | ------ | ----- | ------ |
@@ -338,6 +356,34 @@ service ne sont que dans `run`. Les étapes des autres nœuds viendront avec l'e
 - Deux index servent le planificateur et la purge : `run_occurrence_id_idx`, pour le `SET NULL` à la purge des
   occurrences, et `run_held_idx`, partiel, sur les seuls runs `held`, qu'il relit à chaque cycle. Il reste aussi
   petit que le nombre de runs en attente, quelle que soit la taille de l'historique.
+
+### `run_step`
+
+Le résultat d'un nœud dans un run (ADR 0013), écrit par l'exécuteur de run (#48) : le `RunStep` du contrat. Le trigger
+n'a pas d'étape : ses données sont dans `run`. Une étape est écrite dès que son nœud se termine, dans sa propre
+transaction : une réaction réussie n'est jamais refaite.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `run_id` | `uuid` | | run existant ; supprimée avec lui | ADR 0013 |
+| `node_id` | `text` | | `node_N` ; gardé quand le nœud est supprimé, sans clé étrangère (§4) | contrat |
+| `seq` | `integer` | | ≥ 1, unique dans le run : l'ordre d'exécution, celui des `steps` du contrat | contrat |
+| `kind` | `text` | | `reaction` ou `condition` | contrat |
+| `node_type` | `text` | | `service.nom` de la réaction, tel qu'elle a tourné ; vide pour la condition | contrat |
+| `status` | `text` | | `succeeded`, `failed` ou `skipped` | contrat, `StepStatus` |
+| `attempts` | `integer` | | ≥ 0 ; 0 pour une étape `skipped` | contrat |
+| `started_at`, `finished_at` | `timestamptz` | | dates du dernier essai, dans l'ordre ; vides pour une étape `skipped`, et seulement pour elle | contrat |
+| `outputs` | `jsonb` | | un objet JSON, présent pour une réaction réussie et seulement pour elle | contrat |
+| `missing_values` | `text[]` | `'{}'` | key paths manquants, sans accolades | ADR 0009 |
+| `branch`, `left_missing` | `text`, `boolean` | | présents pour une condition réussie et seulement pour elle ; `then` ou `else` | contrat |
+| `error_code`, `error_message` | `text` | | présents pour une étape `failed` et seulement pour elle ; un code de `StepErrorCode`, un message sans secret | contrat, `StepError` |
+
+- Clé primaire `(run_id, node_id)` : un nœud a au plus une étape par run. Un nœud réessayé, ou repris au rejeu,
+  remplace son étape, qui garde sa place (`seq`).
+- `seq` est calculé par le worker à l'insertion (le plus grand du run, plus un) : un seul worker tient un run à la
+  fois, grâce à la prise conditionnelle (ADR 0013, §4). Il ne demande pas de séquence, donc aucun `USAGE` en plus.
+- La base ne vérifie pas que le code d'erreur est dans la liste fermée du contrat, seulement sa forme : la liste
+  vit dans le contrat et dans `server/internal/node`, et l'agrandir ne demande pas de migration.
 
 ## 3. Ce que la base garantit
 
@@ -383,6 +429,17 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `run_trigger_type_check` | un type de trigger qui n'est pas de la forme `service.nom` |
 | `run_trigger_outputs_check` | des données du trigger qui ne sont pas un objet JSON |
 | `run_workflow_id_fkey` | un run d'un workflow qui n'existe pas |
+| `run_step_pkey` | deux étapes du même nœud dans un run |
+| `run_step_run_id_seq_key` | deux étapes à la même place dans un run |
+| `run_step_node_id_check`, `run_step_kind_check`, `run_step_node_type_check`, `run_step_status_check`, `run_step_branch_check`, `run_step_error_code_check` | une étape du trigger, une sorte, un type, un statut, une branche ou un code d'erreur hors de leur forme |
+| `run_step_seq_check`, `run_step_attempts_check` | une place avant la première, un nombre d'essais négatif |
+| `run_step_outputs_check` | des clés publiées qui ne sont pas un objet JSON |
+| `type_of_reaction_only` | une réaction sans type, ou une condition avec |
+| `skipped_never_tried`, `tried_has_dates`, `dates_in_order` | une étape `skipped` avec des essais ou des dates, une étape essayée sans dates, une fin avant le début |
+| `error_when_failed` | une étape `failed` sans erreur, ou une autre avec |
+| `outputs_of_succeeded_reaction` | une réaction réussie sans clés publiées, ou une autre étape avec |
+| `branch_of_succeeded_condition` | une condition réussie sans branche, ou une autre étape avec |
+| `run_step_run_id_fkey` | une étape d'un run qui n'existe pas |
 | `subscription_user_id_service_key` | deux Subscriptions d'un compte au même service |
 | `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
 | `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
@@ -425,14 +482,14 @@ flowchart LR
   a -->|"ON DELETE CASCADE"| s["ses sessions"]
   a -->|"ON DELETE CASCADE"| st["ses liaisons en cours"]
   a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"] -->|"ON DELETE CASCADE"| wa["leurs surveillances"] -->|"ON DELETE CASCADE"| o["leurs occurrences"]
-  w -->|"ON DELETE CASCADE"| r["leurs runs"]
+  w -->|"ON DELETE CASCADE"| r["leurs runs"] -->|"ON DELETE CASCADE"| rs["leurs étapes"]
   o -.->|"ON DELETE SET NULL"| r
 ```
 
 - Supprimer un compte supprime ses sessions, ses Subscriptions, ses workflows et leurs nœuds, dans la même
   instruction (ADR 0005, ADR 0008, SEC-GDPR). La révocation des jetons auprès des fournisseurs, avant cette
   suppression, relève des connecteurs (#128).
-- Supprimer un workflow supprime ses nœuds et ses runs.
+- Supprimer un workflow supprime ses nœuds, ses runs et leurs étapes.
 - Supprimer une Subscription supprime ses surveillances et leurs occurrences. Les runs restent : leur
   `occurrence_id` passe à `NULL`, comme lors de la purge des occurrences.
 - **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
@@ -442,7 +499,7 @@ flowchart LR
   - sans cascade, la modification serait refusée dès qu'un run existe.
 
   Une étape de run garde elle-même le `node_id` et le type du nœud (ADR 0007), et pointe au plus le run ou le
-  workflow. La migration des runs doit suivre cette règle.
+  workflow. `run_step` suit cette règle : elle ne pointe que `run`.
 
 ## 5. Droits par service
 
@@ -460,6 +517,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `watch` | — | lecture, écriture | — | — |
 | `occurrence` | — | lecture, `INSERT`, `DELETE` | — | — |
 | `run` | lecture | lecture, `INSERT`, `UPDATE (status, finished_at)` | lecture, `UPDATE (status, finished_at)` | — |
+| `run_step` | lecture | — | lecture, `INSERT`, `UPDATE` | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
 | `river_leader`, `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
@@ -495,9 +553,9 @@ Pour les tables des hooks (ADR 0010) :
 - le planificateur seul tient les surveillances et les occurrences. Il ne modifie jamais une occurrence : il
   l'enregistre, puis la purge ;
 - le planificateur crée les runs, et ne change que le statut des runs en attente ; le worker lit les runs et écrit
-  leur statut (#48). L'ADR 0010 donne au worker « lecture, écriture » : il n'a ici que `UPDATE` sur `status` et
-  `finished_at`, ce dont l'exécuteur a besoin pour l'instant. L'exécuteur (#48) et le rejeu (#135) ajouteront leurs
-  droits avec leur tâche ;
+  leur statut (#48). L'ADR 0010 donne au worker « lecture, écriture » : il n'a sur `run` que `UPDATE` sur `status`
+  et `finished_at`, ce dont l'exécuteur a besoin. Il écrit les étapes (`run_step`), et les remplace quand un nœud est
+  réessayé, sans jamais en supprimer. Le rejeu (#135) ajoutera ses droits avec sa tâche ;
 - l'API lit l'historique des runs (#73).
 
 ## 6. Choix et coûts acceptés
@@ -575,6 +633,9 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestConnectorsStoreRecordsAndReconnectsASubscription` | en `area_connectors` : Subscription créée avec ses jetons ; reliée à nouveau : jetons remplacés ; reliée après une pause : `active`, `reconnected_at` noté | conforme (12/12/2026) |
 | `TestLinkFlowFromConsentToSubscription` | liaison complète, `state` en `area_api`, Subscription en `area_connectors`, faux fournisseur qui vérifie PKCE ; `state` rejoué refusé | conforme (12/12/2026) |
 | `TestRunSchemaIndexesTheHeldRuns` | `run_held_idx` existe, sur `occurred_at`, partiel sur `status = 'held'` | conforme (11/12/2026) |
+| `TestRunStepSchemaRejectsInvalidRows` | 23 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
+| `TestRunStepSchemaGoesWithItsRun` | workflow supprimé : les étapes de ses runs avec lui | conforme (11/12/2026) |
+| `TestRunStepSchemaGrants` | 4 rôles × 5 droits de table, comme au §5 | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
