@@ -92,6 +92,34 @@ jobs:
         if: failure() && steps.lint.outcome == 'failure'
         run: golangci-lint fmt --diff
 
+  # goose does not check the content of a migration already applied: a
+  # migration of main is never modified, renamed or deleted (ADR 0017). Two
+  # migrations with the same number already fail the tests, which apply
+  # migrations.FS with goose.
+  migrations:
+    name: Applied migrations unchanged
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # On a pull request, the checkout is the merge commit: its first
+      # parent is main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # --no-renames shows a rename as a deletion and an addition: only
+      # added files are allowed.
+      - name: No migration of main modified, renamed or deleted
+        working-directory: .
+        run: |
+          changed=$(git diff --name-status --no-renames HEAD^1 HEAD -- 'server/migrations/*.sql' | grep -v '^A' || true)
+          if [ -n "$changed" ]; then
+            echo "::error::a migration already on main was modified, renamed or deleted (ADR 0017):"
+            echo "$changed"
+            exit 1
+          fi
+
   test:
     name: Tests with the race detector
     if: github.event_name != 'schedule'
