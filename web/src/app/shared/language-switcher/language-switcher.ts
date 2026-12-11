@@ -1,26 +1,40 @@
 import { Component, inject } from '@angular/core';
+import { MatButtonToggleChange, MatButtonToggleModule } from '@angular/material/button-toggle';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Language, LANGUAGES, LanguageService } from '../../core/language';
 
 @Component({
   selector: 'app-language-switcher',
-  imports: [TranslocoPipe],
+  imports: [MatButtonToggleModule, TranslocoPipe],
   template: `
-    <label for="language">{{ 'language.label' | transloco }}</label>
-    <select id="language" (change)="select($event)">
+    <mat-button-toggle-group
+      hideSingleSelectionIndicator
+      [attr.aria-label]="'language.label' | transloco"
+      [value]="language.current()"
+      (change)="select($event)"
+    >
       @for (lang of languages; track lang) {
-        <option [value]="lang" [selected]="lang === language.current()" [attr.lang]="lang">
-          {{ 'language.' + lang | transloco }}
-        </option>
+        <mat-button-toggle
+          [value]="lang"
+          [attr.lang]="lang"
+          [aria-label]="'language.' + lang | transloco"
+        >
+          {{ lang.toUpperCase() }}
+        </mat-button-toggle>
       }
-    </select>
+    </mat-button-toggle-group>
+  `,
+  styles: `
+    mat-button-toggle-group {
+      --mat-button-toggle-height: 36px;
+    }
   `,
 })
 export class LanguageSwitcher {
   protected readonly language = inject(LanguageService);
   protected readonly languages = LANGUAGES;
 
-  protected select(event: Event): void {
-    this.language.use((event.target as HTMLSelectElement).value as Language);
+  protected select(event: MatButtonToggleChange): void {
+    this.language.use(event.value as Language);
   }
 }

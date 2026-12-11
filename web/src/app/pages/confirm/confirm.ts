@@ -1,5 +1,7 @@
 import { Location } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -11,34 +13,40 @@ type State = 'confirming' | 'confirmed' | 'missing' | 'failed';
 
 @Component({
   selector: 'app-confirm',
-  imports: [RouterLink, TranslocoPipe, ResendConfirmation],
+  imports: [RouterLink, TranslocoPipe, MatButtonModule, MatCardModule, ResendConfirmation],
   template: `
-    <h1>{{ 'confirm.title' | transloco }}</h1>
-    <div role="status">
-      @switch (state()) {
-        @case ('confirming') {
-          <p>{{ 'confirm.confirming' | transloco }}</p>
-        }
-        @case ('confirmed') {
-          <p>{{ 'confirm.confirmed' | transloco }}</p>
-          <p>
-            <a routerLink="/login">{{ 'confirm.toLogin' | transloco }}</a>
-          </p>
-        }
-        @case ('missing') {
-          <p>{{ 'confirm.missing' | transloco }}</p>
-        }
-        @case ('failed') {
-          <p class="form-error">{{ error()?.key ?? 'errors.unexpected' | transloco }}</p>
-        }
-      }
+    <div class="page">
+      <mat-card class="card" appearance="outlined">
+        <mat-card-content>
+          <h1>{{ 'confirm.title' | transloco }}</h1>
+          <div role="status">
+            @switch (state()) {
+              @case ('confirming') {
+                <p>{{ 'confirm.confirming' | transloco }}</p>
+              }
+              @case ('confirmed') {
+                <p class="form-success">{{ 'confirm.confirmed' | transloco }}</p>
+                <div class="form-actions">
+                  <a mat-flat-button routerLink="/login">{{ 'confirm.toLogin' | transloco }}</a>
+                </div>
+              }
+              @case ('missing') {
+                <p class="form-error">{{ 'confirm.missing' | transloco }}</p>
+              }
+              @case ('failed') {
+                <p class="form-error">{{ error()?.key ?? 'errors.unexpected' | transloco }}</p>
+              }
+            }
+          </div>
+          @if (state() === 'missing' || error()?.code === 'invalid_confirmation_token') {
+            <section aria-labelledby="resend-title">
+              <h2 id="resend-title">{{ 'resend.title' | transloco }}</h2>
+              <app-resend-confirmation />
+            </section>
+          }
+        </mat-card-content>
+      </mat-card>
     </div>
-    @if (state() === 'missing' || error()?.code === 'invalid_confirmation_token') {
-      <section aria-labelledby="resend-title">
-        <h2 id="resend-title">{{ 'resend.title' | transloco }}</h2>
-        <app-resend-confirmation />
-      </section>
-    }
   `,
 })
 export class Confirm implements OnInit {

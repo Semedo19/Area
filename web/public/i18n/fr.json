@@ -9,7 +9,8 @@
     "login": "Connexion",
     "register": "Créer un compte",
     "signedInAs": "Connecté : {{email}}",
-    "logout": "Se déconnecter"
+    "logout": "Se déconnecter",
+    "menu": "Menu"
   },
   "language": {
     "label": "Langue",
