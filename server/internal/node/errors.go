@@ -19,6 +19,20 @@ const (
 	CodeMissingValue    = "missing_value"
 )
 
+// Codes of the errors a call to a service can give, from the shared table of
+// ADR 0013 (docs/architecture/failure-semantics.md). outbound.Classify picks
+// one from the answer; a connector may pick another for its own service.
+const (
+	CodeServiceUnavailable = "service_unavailable"
+	CodeRateLimited        = "rate_limited"
+	CodeNetworkError       = "network_error"
+	CodeTimeout            = "timeout"
+	CodeBadRequest         = "bad_request"
+	CodeForbidden          = "forbidden"
+	CodeNotFound           = "not_found"
+	CodeTokenRejected      = "token_rejected"
+)
+
 // Problem is one error found when a workflow is saved, in the format of
 // ADR 0007. Path is relative to the node, e.g. "params.repo": the caller
 // prefixes it with the node id.

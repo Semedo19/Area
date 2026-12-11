@@ -93,6 +93,8 @@ func TestLoadValidEnvironment(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load() error = %v", err)
 			}
+			// No case sets an OUTBOUND_* variable: outbound_test.go covers them.
+			tt.want.Outbound = outboundDefaults
 			if got != tt.want {
 				t.Fatalf("Load() = %+v, want %+v", got, tt.want)
 			}
