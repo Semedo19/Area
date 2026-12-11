@@ -187,6 +187,45 @@ func TestSchedulerSharesAWatchAndFollowsActivations(t *testing.T) {
 	}
 }
 
+// TestSchedulerKeepsAccountsApart: two accounts with the same trigger and
+// the same parameters get one watch each, and an item of one account's
+// watch never starts the workflow of the other.
+func TestSchedulerKeepsAccountsApart(t *testing.T) {
+	e := newSchedulerEnv(t)
+	const otherID = "00000000-0000-0000-0000-000000000002"
+	e.exec("INSERT INTO user_account (id, email) VALUES ($1, 'other@example.com')", otherID)
+	e.subscription("github")
+	e.subscription("discord")
+	for _, service := range []string{"github", "discord"} {
+		e.exec("INSERT INTO subscription (user_id, service) VALUES ($1, $2)", otherID, service)
+	}
+	mine := e.workflow("a/b", "process", time.Now().Add(-time.Hour))
+	theirs := e.workflow("a/b", "process", time.Now().Add(-time.Hour))
+	e.exec("UPDATE workflow SET user_id = $2 WHERE id = $1", theirs, otherID)
+	action := &fakeAction{items: map[string][]areanode.Occurrence{"a/b": {issue("42", time.Now().Add(-10*time.Minute))}}}
+
+	e.cycle(action.poll, defaultSettings)
+
+	if n := e.count("SELECT count(*) FROM watch"); n != 2 {
+		t.Fatalf("%d watches, want one per account", n)
+	}
+	for _, workflow := range []string{mine, theirs} {
+		// The run's occurrence comes from the watch of its own account.
+		n := e.count(`SELECT count(*) FROM run r
+			JOIN workflow w ON w.id = r.workflow_id
+			JOIN occurrence o ON o.id = r.occurrence_id
+			JOIN watch wa ON wa.id = o.watch_id
+			JOIN subscription s ON s.id = wa.subscription_id
+			WHERE r.workflow_id = $1 AND s.user_id = w.user_id`, workflow)
+		if n != 1 {
+			t.Fatalf("workflow %s: %d runs from its own account, want 1", workflow, n)
+		}
+		if total := e.count("SELECT count(*) FROM run WHERE workflow_id = $1", workflow); total != 1 {
+			t.Fatalf("workflow %s: %d runs, want 1: an item of the other account started it", workflow, total)
+		}
+	}
+}
+
 // TestSchedulerCatchesUpAWorkflowActivatedAroundAPoll: a workflow whose
 // activation was validated just after a poll that saw an item still gets its
 // run at the next poll, thanks to the margin. Without a margin, it misses it.
