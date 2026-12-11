@@ -49,9 +49,15 @@ func TestEvaluateConditionTakesBothBranches(t *testing.T) {
 		{"number greater_than itself", cond("{{ trigger.number }}", "greater_than", ptr("42")), node.BranchElse},
 		{"number less_than", cond("{{ trigger.number }}", "less_than", ptr("-3")), node.BranchElse},
 		// datetime: node_1.created_at is 2026-12-05T14:00:00.5Z, given in CET.
-		{"datetime equals across zones", cond("{{ node_1.created_at }}", "equals", ptr("2026-12-05T15:00:00.5+01:00")), node.BranchThen},
-		{"datetime greater_than", cond("{{ node_1.created_at }}", "greater_than", ptr("2026-12-05T14:00:00Z")), node.BranchThen},
-		{"datetime less_than", cond("{{ node_1.created_at }}", "less_than", ptr("2026-12-05T14:00:00Z")), node.BranchElse},
+		// Dates are compared to the second, as the messages show them (ADR 0009).
+		{"datetime equals across zones", cond("{{ node_1.created_at }}", "equals", ptr("2026-12-05T15:00:00+01:00")), node.BranchThen},
+		{"datetime equals the date a message shows", cond("{{ node_1.created_at }}", "equals", ptr("2026-12-05T14:00:00Z")), node.BranchThen},
+		{"datetime equals ignores a fraction in right", cond("{{ node_1.created_at }}", "equals", ptr("2026-12-05T14:00:00.9Z")), node.BranchThen},
+		{"datetime not_equals the next second", cond("{{ node_1.created_at }}", "not_equals", ptr("2026-12-05T14:00:01Z")), node.BranchThen},
+		{"datetime greater_than", cond("{{ node_1.created_at }}", "greater_than", ptr("2026-12-05T13:59:59Z")), node.BranchThen},
+		{"datetime greater_than within the same second", cond("{{ node_1.created_at }}", "greater_than", ptr("2026-12-05T14:00:00Z")), node.BranchElse},
+		{"datetime less_than", cond("{{ node_1.created_at }}", "less_than", ptr("2026-12-05T14:00:01Z")), node.BranchThen},
+		{"datetime less_than within the same second", cond("{{ node_1.created_at }}", "less_than", ptr("2026-12-05T14:00:00.9Z")), node.BranchElse},
 		// boolean: node_1.pinned is false.
 		{"boolean is_true", cond("{{ node_1.pinned }}", "is_true", nil), node.BranchElse},
 		{"boolean is_false", cond("{{ node_1.pinned }}", "is_false", nil), node.BranchThen},
@@ -172,21 +178,34 @@ func TestEvaluateConditionOnAnOutdatedNode(t *testing.T) {
 }
 
 // typesOf resolves a reference as the save-time validation of the key paths
-// does, from the run scope's declarations.
-func typesOf(ref keypath.Ref) (node.Type, bool) {
-	known := map[string]node.Type{
-		"trigger.title":      node.TypeString,
-		"trigger.labels":     node.TypeStringList,
-		"trigger.number":     node.TypeNumber,
-		"node_1.created_at":  node.TypeDatetime,
-		"node_1.pinned":      node.TypeBoolean,
-		"node_1.comment_url": node.TypeString,
-		"node_1.mentions":    node.TypeStringList,
-		"node_1.comment_id":  node.TypeNumber,
-		"trigger.body":       node.TypeString,
+// (#68) does: it reads the declared type of the key from the registry, for
+// the node types of the run scope.
+func typesOf(t *testing.T) func(keypath.Ref) (node.Type, bool) {
+	t.Helper()
+	reg := mustRegistry(t, defaultGithub())
+	nodes := map[string]struct {
+		kind node.Kind
+		typ  string
+	}{
+		"trigger": {node.KindAction, "github.issue_opened"},
+		"node_1":  {node.KindReaction, "github.comment_issue"},
 	}
-	typ, ok := known[ref.String()]
-	return typ, ok
+	return func(ref keypath.Ref) (node.Type, bool) {
+		n, ok := nodes[ref.Node]
+		if !ok {
+			return "", false
+		}
+		spec, ok := reg.Lookup(n.kind, n.typ)
+		if !ok {
+			return "", false
+		}
+		for _, o := range spec.Outputs {
+			if o.ID == ref.Key {
+				return o.Type, true
+			}
+		}
+		return "", false
+	}
 }
 
 func TestValidateConditionAcceptsEveryOperatorOfItsType(t *testing.T) {
@@ -203,7 +222,7 @@ func TestValidateConditionAcceptsEveryOperatorOfItsType(t *testing.T) {
 	}
 	for _, c := range tests {
 		t.Run(c.Left+" "+c.Operator, func(t *testing.T) {
-			if got := node.ValidateCondition(c, typesOf); len(got) != 0 {
+			if got := node.ValidateCondition(c, typesOf(t)); len(got) != 0 {
 				t.Fatalf("ValidateCondition() = %+v, want no problem", got)
 			}
 		})
@@ -272,7 +291,7 @@ func TestValidateConditionReportsEachProblem(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := node.ValidateCondition(tt.c, typesOf)
+			got := node.ValidateCondition(tt.c, typesOf(t))
 
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("ValidateCondition() = %+v, want %+v", got, tt.want)
@@ -284,7 +303,7 @@ func TestValidateConditionReportsEachProblem(t *testing.T) {
 // A key path the declarations do not know is reported by the validation of
 // the key paths (unknown_node, unknown_key): the condition adds nothing.
 func TestValidateConditionLeavesAnUnknownKeyPathToTheKeyPathCheck(t *testing.T) {
-	got := node.ValidateCondition(cond("{{ trigger.titel }}", "between", nil), typesOf)
+	got := node.ValidateCondition(cond("{{ trigger.titel }}", "between", nil), typesOf(t))
 
 	if len(got) != 0 {
 		t.Fatalf("ValidateCondition() = %+v, want no problem", got)

@@ -7,10 +7,11 @@
 // rules its declaration cannot express. An Action adds Poll, which detects
 // events (ADR 0010); a REAction adds Execute, which performs a task. The
 // condition node is not a node type: it belongs to the workflow engine
-// (ADR 0007), and has no Spec. The registry still checks and evaluates it,
-// since its Left reads a key that a node type declares: ValidateCondition
-// when a workflow is saved, EvaluateCondition at run time, and
-// ConditionOperators for about.json.
+// (ADR 0007), and has no Spec. This package still checks and evaluates it,
+// since its Left reads a key that a node type declares: the function
+// ValidateCondition when a workflow is saved, the method
+// Registry.EvaluateCondition at run time, and the function ConditionOperators
+// for about.json.
 //
 // A node type only talks to its own service, through the HTTP client it
 // receives. It never reads a token, never builds a client, never loads code

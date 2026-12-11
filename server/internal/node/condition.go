@@ -48,10 +48,15 @@ type ConditionResult struct {
 // NaN nor infinity, the format of ADR 0009.
 var decimal = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
 
-// ValidateCondition checks a condition when a workflow is saved, and returns
-// every problem found, with a path relative to the node: Left is a lone key
-// path, Operator is allowed for its type, Right is present only when the
-// operator takes one, and readable in that type.
+// ValidateCondition checks a condition when a workflow is saved, with a path
+// relative to the node: Left is a lone key path, Operator is allowed for its
+// type, Right is present only when the operator takes one, and readable in
+// that type. It returns one problem at most: each rule can only be checked
+// once the previous ones hold.
+//
+// An empty Right is present, as the contract says: is_empty with "right": ""
+// is unexpected_operand, and an empty number is invalid_operand. A client
+// sends no right for an operator whose operand is false.
 //
 // typeOf gives the declared type of the key Left names, among the nodes
 // visible from the condition. When it does not know the key, the validation
@@ -146,7 +151,9 @@ func parseOperand(typ Type, raw string) (any, bool) {
 
 // compare applies an operator to a present value in canonical form and to
 // Right, read by parseOperand. Text comparisons respect case. On a list,
-// contains looks for an equal item, not for a piece of text.
+// contains looks for an equal item, not for a piece of text. Dates are
+// compared to the second, as the messages show them (ADR 0009): a date copied
+// from a message equals the value it came from.
 func compare(value any, op string, right any) bool {
 	switch v := value.(type) {
 	case string:
@@ -160,7 +167,7 @@ func compare(value any, op string, right any) bool {
 		return ordered(op, cmp.Compare(v, r))
 	case time.Time:
 		r, _ := right.(time.Time)
-		return ordered(op, v.Compare(r))
+		return ordered(op, v.Truncate(time.Second).Compare(r.Truncate(time.Second)))
 	case bool:
 		return (op == "is_true" && v) || (op == "is_false" && !v)
 	}
