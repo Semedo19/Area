@@ -1,11 +1,15 @@
 // Command connectors talks to third-party services, declares the catalogue,
 // and exchanges and refreshes OAuth2 tokens. It is the only service that can
-// decrypt delegated tokens (ADR 0005).
+// decrypt delegated tokens (ADR 0005). The other services reach it through
+// its internal API, each with its own token (ADR 0022).
 package main
 
 import (
+	"context"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"area/server/internal/config"
 	"area/server/internal/connectors"
@@ -18,7 +22,7 @@ func main() {
 
 // run assembles the service and returns the process exit code.
 func run() int {
-	cfg, err := config.Load(os.LookupEnv)
+	cfg, err := config.LoadConnectors(os.LookupEnv)
 	if err != nil {
 		// The configured level is unknown: report at the default one.
 		logging.New(os.Stdout, slog.LevelInfo).Error("cannot start", slog.Any("error", err))
@@ -26,9 +30,16 @@ func run() int {
 	}
 	logger := logging.New(os.Stdout, cfg.LogLevel)
 
+	// docker stop sends SIGTERM, Ctrl+C sends SIGINT: both shut down gracefully.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// After the first signal, restore the default handling: a second Ctrl+C
+	// kills the process instead of waiting for the shutdown.
+	context.AfterFunc(ctx, stop)
+
 	// A badly declared node type stops the start-up (ADR 0012). The registry,
-	// and the outbound client given to every node type, will be served once
-	// the internal API of the connectors exists.
+	// and the outbound client given to every node type, will be served by the
+	// operations that need them (#48, #49).
 	if _, err := connectors.NewRegistry(); err != nil {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
@@ -40,5 +51,10 @@ func run() int {
 		slog.Duration("connect_timeout", timeouts.Connect),
 		slog.Duration("header_timeout", timeouts.Header),
 		slog.Duration("timeout", timeouts.Total))
+
+	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), logger); err != nil {
+		logger.Error("stopped on error", slog.Any("error", err))
+		return 1
+	}
 	return 0
 }
