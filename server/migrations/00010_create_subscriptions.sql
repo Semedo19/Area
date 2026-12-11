@@ -2,9 +2,9 @@
 
 -- A user's link to a service (ADR 0008): one per user and per service, so
 -- that Gmail and Calendar make two. Only the columns that the API and the
--- scheduler read live here. The connectors add the encrypted tokens with their
--- own migration (#39, #75), and the column grants below keep those columns
--- out of reach of the API and the scheduler.
+-- scheduler read live here. #39 adds the token columns and #75 encrypts
+-- them, each with its own migration; the column grants below keep those
+-- columns out of reach of the API and the scheduler.
 CREATE TABLE subscription (
   id             uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id        uuid        NOT NULL REFERENCES user_account (id) ON DELETE CASCADE,
@@ -14,8 +14,9 @@ CREATE TABLE subscription (
   -- that uses the service, until the user links it again (ADR 0008, ADR 0010)
   state          text        NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'needs_reconnect')),
   -- end of the last pause, written by the connectors when they set state back
-  -- to active; NULL until the first reconnection. The scheduler takes it as
-  -- the threshold of the workflows set to ignore what came during a pause
+  -- to active; NULL until the first reconnection. With activated_at, the
+  -- latest reconnected_at of a workflow's subscriptions sets the threshold of
+  -- a workflow set to ignore what came during a pause (ADR 0010)
   reconnected_at timestamptz,
   -- Its index starts with user_id: it also serves the cascade when an
   -- account is deleted, and the list of a user's subscriptions.

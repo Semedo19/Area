@@ -26,8 +26,8 @@ Tables présentes à ce jour :
 | `00009_create_accounts_and_sessions.sql` | colonnes de `user_account`, `user_session` | #37 |
 | `00010_create_subscriptions.sql` | `subscription`, sans les colonnes des jetons | #49 |
 
-À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39),
-les surveillances (`watch`), les occurrences, les runs et leurs étapes.
+À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39), leur
+chiffrement (#75), les surveillances (`watch`), les occurrences, les runs et leurs étapes.
 
 ```mermaid
 erDiagram
@@ -124,8 +124,9 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
 ### `subscription`
 
 Le lien d'un utilisateur à un service (ADR 0008) : une Subscription par utilisateur et par service, donc deux pour
-Gmail et Calendar. Cette migration ne crée que les colonnes que l'API et le planificateur lisent. Les connecteurs
-ajouteront les jetons chiffrés par leur propre migration (#39, #75).
+Gmail et Calendar. Cette migration ne crée que les colonnes que l'API et le planificateur lisent. #39 ajoutera les
+colonnes des jetons, que #75 chiffrera, chacune par sa propre migration : les jetons restent en clair entre les deux,
+pour que #74 garde le dump « avant » de SEC-CRYPTO.
 
 | Colonne | Type | Défaut | Règle | Source |
 | ------- | ---- | ------ | ----- | ------ |
@@ -141,8 +142,9 @@ ajouteront les jetons chiffrés par leur propre migration (#39, #75).
 - `needs_reconnect` met en pause tous les workflows qui utilisent le service, sans changer leur état (ADR 0008). Le
   planificateur le lit pour ne plus interroger une surveillance, ou pour créer des runs en attente (ADR 0010).
 - `reconnected_at` est écrit par les connecteurs quand ils remettent `state` à `active`. Pour un workflow réglé sur
-  `ignore`, le planificateur prend comme seuil `GREATEST(workflow.activated_at, subscription.reconnected_at)` :
-  `GREATEST` ignore le `NULL` d'une Subscription jamais reconnectée.
+  `ignore`, le seuil est le plus récent de `workflow.activated_at` et des `reconnected_at` de toutes les Subscriptions
+  qu'il utilise, trigger et réactions (ADR 0010). Un `reconnected_at` vide, celui d'une Subscription jamais
+  reconnectée, est ignoré.
 
 ### `workflow`
 
@@ -387,6 +389,7 @@ vide, puis :
 | `TestSubscriptionSchemaRejectsInvalidRows` | 6 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
 | `TestSubscriptionSchemaDeletesSubscriptionsWithTheirAccount` | après suppression du compte : 0 Subscription | conforme (11/12/2026) |
 | `TestSubscriptionSchemaGrants` | 4 rôles × 5 droits de table, et 3 rôles × 5 colonnes × 3 droits de colonne, comme au §5 | conforme (11/12/2026) |
+| `TestSubscriptionSchemaClosesLaterColumnsToReaders` | une colonne ajoutée après la migration, dans une transaction annulée : fermée à `area_api` et `area_scheduler`, ouverte à `area_connectors` | conforme (11/12/2026) |
 | `TestSubscriptionSchemaWorksWithTheServiceRoles` | en `area_connectors` : Subscription créée puis mise à reconnecter ; en `area_api` et `area_scheduler` : ses 5 colonnes lues ; refusés (`42501`) : un changement d'état par l'API, un ajout par le planificateur, une lecture par le worker | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
