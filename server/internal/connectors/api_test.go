@@ -40,8 +40,10 @@ type operation struct {
 	name, method, path, body string
 }
 
-var operations = []operation{
-	{"GetHealth", http.MethodGet, "/internal/health", ""},
+var health = operation{"GetHealth", http.MethodGet, "/internal/health", ""}
+
+// linkOperations are the two steps of linking a service (ADR 0016).
+var linkOperations = []operation{
 	{"BuildAuthorizationURL", http.MethodPost, "/internal/subscriptions/github/authorization-url",
 		`{"state":"s","code_challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","redirect_uri":"http://localhost:8080/api/subscriptions/github/callback"}`},
 	{"LinkSubscription", http.MethodPost, "/internal/subscriptions/github/link",
@@ -114,9 +116,10 @@ func TestInternalAPIChecksTheTokenBeforeTheBody(t *testing.T) {
 }
 
 func TestInternalAPIRefusesCallersNotAllowed(t *testing.T) {
-	for _, op := range operations {
-		for _, token := range []string{schedulerToken, workerToken} {
-			t.Run(op.name, func(t *testing.T) {
+	tokens := map[string]string{"scheduler": schedulerToken, "worker": workerToken}
+	for _, op := range append([]operation{health}, linkOperations...) {
+		for caller, token := range tokens {
+			t.Run(caller+"/"+op.name, func(t *testing.T) {
 				rec := call(t, op.method, op.path, "Bearer "+token, op.body)
 
 				wantError(t, rec, http.StatusForbidden, connectorsapi.InternalErrorCodeCallerNotAllowed)
@@ -128,7 +131,7 @@ func TestInternalAPIRefusesCallersNotAllowed(t *testing.T) {
 // Until #39 writes them, the operations of the link flow answer 500, past the
 // checks of the caller.
 func TestInternalAPILetsTheAPIReachTheLinkOperations(t *testing.T) {
-	for _, op := range operations[1:] {
+	for _, op := range linkOperations {
 		t.Run(op.name, func(t *testing.T) {
 			rec := call(t, op.method, op.path, "Bearer "+apiToken, op.body)
 
