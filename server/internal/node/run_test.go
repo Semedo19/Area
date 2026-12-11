@@ -23,7 +23,7 @@ func reactionReturning(out node.Values, err error) fakeReaction {
 func execute(t *testing.T, reaction fakeReaction, params map[string]any) (node.Values, error) {
 	t.Helper()
 	reg := mustRegistry(t, githubService(fakeAction{spec: issueOpenedSpec()}, reaction))
-	return reg.Execute(context.Background(), "github.comment_issue", params, http.DefaultClient)
+	return reg.Execute(context.Background(), "github.comment_issue", params, node.Call{HTTP: http.DefaultClient})
 }
 
 // wantNodeError checks that err is a *node.Error with this code and retry
@@ -42,7 +42,7 @@ func wantNodeError(t *testing.T, err error, code string, retryable bool, detail 
 	}
 }
 
-func TestExecutePassesTypedParamsAndClient(t *testing.T) {
+func TestExecutePassesTypedParamsClientAndAccount(t *testing.T) {
 	client := &http.Client{}
 	var got node.ExecInput
 	reaction := fakeReaction{spec: commentIssueSpec(), execute: func(_ context.Context, in node.ExecInput) (node.Values, error) {
@@ -52,7 +52,7 @@ func TestExecutePassesTypedParamsAndClient(t *testing.T) {
 	reg := mustRegistry(t, githubService(fakeAction{spec: issueOpenedSpec()}, reaction))
 	params := with(with(validComment(), "due", "2026-12-14T09:00:00Z"), "labels", []any{"bug"})
 
-	out, err := reg.Execute(context.Background(), "github.comment_issue", params, client)
+	out, err := reg.Execute(context.Background(), "github.comment_issue", params, node.Call{HTTP: client, Account: "1180000000000000000"})
 
 	if err != nil {
 		t.Fatalf("Execute: %v", err)
@@ -62,6 +62,9 @@ func TestExecutePassesTypedParamsAndClient(t *testing.T) {
 	}
 	if got.HTTP != client {
 		t.Error("the node did not receive the client given to Execute")
+	}
+	if got.Account != "1180000000000000000" {
+		t.Errorf("node account = %q, want the account given to Execute", got.Account)
 	}
 	want := node.Values{"repo": "team/area", "number": float64(12), "text": "Thanks!",
 		"due": time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC), "labels": []string{"bug"}}
@@ -111,7 +114,7 @@ func TestExecuteRejectsBeforeCallingTheNode(t *testing.T) {
 				}}
 			reg := mustRegistry(t, githubService(fakeAction{spec: issueOpenedSpec()}, reaction))
 
-			_, err := reg.Execute(context.Background(), tt.typeID, tt.params, http.DefaultClient)
+			_, err := reg.Execute(context.Background(), tt.typeID, tt.params, node.Call{HTTP: http.DefaultClient})
 
 			wantNodeError(t, err, tt.code, false, tt.detail)
 			if called {
@@ -261,7 +264,7 @@ func pollWith(t *testing.T, poll func(context.Context, node.PollInput) ([]node.O
 	t.Helper()
 	reg := mustRegistry(t, githubService(fakeAction{spec: issueOpenedSpec(), poll: poll}, fakeReaction{spec: commentIssueSpec()}))
 	since := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
-	return reg.Poll(context.Background(), "github.issue_opened", map[string]any{"repo": "team/area"}, since, http.DefaultClient)
+	return reg.Poll(context.Background(), "github.issue_opened", map[string]any{"repo": "team/area"}, since, node.Call{HTTP: http.DefaultClient, Account: "1180000000000000000"})
 }
 
 func issue(id string, at time.Time) node.Occurrence {
@@ -293,7 +296,8 @@ func TestPoll(t *testing.T) {
 	if !reflect.DeepEqual(result, want) {
 		t.Errorf("Poll() =\n%#v\nwant\n%#v", result, want)
 	}
-	if !got.Since.Equal(time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)) || got.Params["repo"] != "team/area" {
+	if !got.Since.Equal(time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)) || got.Params["repo"] != "team/area" ||
+		got.Account != "1180000000000000000" {
 		t.Errorf("node input = %+v", got)
 	}
 }
@@ -330,7 +334,7 @@ func TestPollLeavesOutMalformedOccurrences(t *testing.T) {
 
 func TestPollRejectsUnknownType(t *testing.T) {
 	reg := mustRegistry(t, defaultGithub())
-	_, err := reg.Poll(context.Background(), "github.comment_issue", validComment(), time.Now(), http.DefaultClient)
+	_, err := reg.Poll(context.Background(), "github.comment_issue", validComment(), time.Now(), node.Call{HTTP: http.DefaultClient})
 	wantNodeError(t, err, node.CodeUnknownNodeType, false, "github.comment_issue")
 }
 
@@ -346,7 +350,7 @@ func TestPollReturnsNodeErrorsUnchanged(t *testing.T) {
 
 func TestPollRejectsInvalidParams(t *testing.T) {
 	reg := mustRegistry(t, defaultGithub())
-	_, err := reg.Poll(context.Background(), "github.issue_opened", map[string]any{}, time.Now(), http.DefaultClient)
+	_, err := reg.Poll(context.Background(), "github.issue_opened", map[string]any{}, time.Now(), node.Call{HTTP: http.DefaultClient})
 	wantNodeError(t, err, node.CodeInvalidParams, false, "params.repo: missing_param")
 }
 
