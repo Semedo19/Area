@@ -1,0 +1,90 @@
+// Package discord holds the Discord service and its node types. Users link
+// it by adding the bot shared by the application to their server
+// (ADR 0019): the nodes call Discord with the bot's token, and act only in
+// the server that the user's Subscription links (node.ExecInput.Account).
+package discord
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+
+	"area/server/internal/node"
+	"area/server/internal/secret"
+)
+
+// APIURL is the address of the Discord HTTP API, at a pinned version: a new
+// version cannot change the fields the node types read. Tests give a fake
+// one to NewService and BotClient.
+const APIURL = "https://discord.com/api/v10"
+
+// webURL is the address of the links to messages that the nodes publish.
+const webURL = "https://discord.com"
+
+// userAgent names the bot as Discord asks every bot to: "DiscordBot ($url,
+// $versionNumber)".
+const userAgent = "DiscordBot (https://github.com/Semedo19/Area, 0.1)"
+
+// NewService declares Discord and its node types, calling the API at apiURL.
+func NewService(apiURL string) node.Service {
+	apiURL = strings.TrimSuffix(apiURL, "/")
+	return node.Service{
+		Spec: node.ServiceSpec{
+			ID:          "discord",
+			Name:        node.Text{"en": "Discord", "fr": "Discord"},
+			Description: node.Text{"en": "Messages in the server where you add the bot", "fr": "Messages dans le serveur où vous ajoutez le bot"},
+			// The user adds the bot to a server through OAuth2: Discord lets
+			// only a member who can manage that server do it (ADR 0019).
+			Subscription: node.SubscriptionOAuth2,
+		},
+		Reactions: []node.Reaction{sendMessage{apiURL: apiURL}},
+	}
+}
+
+// BotClient returns a copy of client that sends the bot's token, and the
+// user agent Discord asks for, with every request to apiURL, and to no other
+// scheme or host: the token never leaves for another service. The connectors
+// service gives this client to the Discord nodes, which never read the token
+// (ADR 0008). apiURL is an absolute URL, such as APIURL.
+func BotClient(client *http.Client, apiURL string, token secret.Value) *http.Client {
+	api, err := url.Parse(apiURL)
+	if err != nil {
+		// A host never matches: the token is sent nowhere.
+		api = &url.URL{}
+	}
+	next := client.Transport
+	if next == nil {
+		next = http.DefaultTransport //nolint:forbidigo // only when the caller's client has none; its timeouts stay
+	}
+	bot := *client
+	bot.Transport = botTransport{next: next, scheme: api.Scheme, host: api.Host, Token: token}
+	return &bot
+}
+
+// botTransport adds the bot's token to the requests to the Discord API.
+type botTransport struct {
+	next         http.RoundTripper
+	scheme, host string
+	// Token is exported so that fmt prints it through secret.Value, hidden:
+	// it cannot call the methods of an unexported field.
+	Token secret.Value
+}
+
+func (b botTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme == b.scheme && req.URL.Host == b.host {
+		// A RoundTripper must not change the request it was given.
+		req = req.Clone(req.Context())
+		req.Header.Set("Authorization", "Bot "+b.Token.Reveal())
+		req.Header.Set("User-Agent", userAgent)
+	}
+	return b.next.RoundTrip(req)
+}
+
+// CloseIdleConnections lets Client.CloseIdleConnections reach the pool, at
+// shutdown.
+func (b botTransport) CloseIdleConnections() {
+	type idleCloser interface{ CloseIdleConnections() }
+	if c, ok := b.next.(idleCloser); ok {
+		c.CloseIdleConnections()
+	}
+}

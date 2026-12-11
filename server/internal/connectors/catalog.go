@@ -5,6 +5,7 @@ package connectors
 
 import (
 	"area/server/internal/config"
+	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
 	"area/server/internal/node"
 )
@@ -13,6 +14,7 @@ import (
 // adds it to its service; adding a service adds one line here (ENG-EXT).
 func NewRegistry() (*node.Registry, error) {
 	return node.NewRegistry(
+		discord.NewService(discord.APIURL),
 		github.NewService(github.APIURL),
 	)
 }
