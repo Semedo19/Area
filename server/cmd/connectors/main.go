@@ -45,6 +45,11 @@ func run() int {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
 	}
+	// The bot client of the Discord nodes (discord.BotClient) will be built
+	// with the outbound client below. Without the token, they fail.
+	if !cfg.DiscordConfigured() {
+		logger.Warn("DISCORD_BOT_TOKEN is not set: the Discord nodes will fail")
+	}
 	// The connectors service is the only one that calls third-party services:
 	// outbound.New builds the client of those calls from these timeouts (#47).
 	timeouts := cfg.Outbound
