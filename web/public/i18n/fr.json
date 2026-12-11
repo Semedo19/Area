@@ -6,7 +6,10 @@
   "nav": {
     "label": "Navigation principale",
     "home": "Accueil",
-    "login": "Connexion"
+    "login": "Connexion",
+    "register": "Créer un compte",
+    "signedInAs": "Connecté : {{email}}",
+    "logout": "Se déconnecter"
   },
   "language": {
     "label": "Langue",
@@ -18,7 +21,10 @@
     "intro": "Reliez une Action d'un service à une ou plusieurs REActions."
   },
   "login": {
-    "title": "Connexion"
+    "title": "Connexion",
+    "submit": "Se connecter",
+    "noAccount": "Pas encore de compte ?",
+    "toRegister": "Créer un compte"
   },
   "notFound": {
     "title": "Page introuvable",
@@ -27,6 +33,89 @@
   "title": {
     "home": "Accueil",
     "login": "Connexion",
-    "notFound": "Page introuvable"
+    "notFound": "Page introuvable",
+    "register": "Créer un compte",
+    "confirm": "Confirmer le compte"
+  },
+  "auth": {
+    "email": "Adresse e-mail",
+    "password": "Mot de passe"
+  },
+  "register": {
+    "title": "Créer un compte",
+    "submit": "Créer mon compte",
+    "passwordHint": "Entre {{min}} et {{max}} caractères.",
+    "checkEmail": "Compte créé. Ouvrez le lien envoyé à {{email}} pour le confirmer.",
+    "haveAccount": "Déjà un compte ?",
+    "toLogin": "Se connecter"
+  },
+  "confirm": {
+    "title": "Confirmation du compte",
+    "confirming": "Confirmation en cours…",
+    "confirmed": "Votre compte est confirmé.",
+    "missing": "Ce lien de confirmation est incomplet.",
+    "toLogin": "Se connecter"
+  },
+  "resend": {
+    "title": "Recevoir un nouveau lien",
+    "submit": "Renvoyer le lien",
+    "sent": "Si un compte non confirmé utilise cette adresse, un nouveau lien vient d'être envoyé."
+  },
+  "errors": {
+    "required": "Ce champ est obligatoire.",
+    "network": "Le serveur est injoignable. Vérifiez votre connexion puis réessayez.",
+    "unexpected": "Une erreur inattendue est survenue. Réessayez.",
+    "validationSummary": "Certains champs sont à corriger.",
+    "api": {
+      "invalid_request": "La demande est invalide.",
+      "invalid_confirmation_token": "Ce lien de confirmation est inconnu, expiré ou déjà utilisé.",
+      "invalid_oauth_state": "La liaison du service a expiré ou n'est pas la vôtre. Recommencez.",
+      "oauth_exchange_failed": "Le service a refusé la liaison. Recommencez.",
+      "unauthenticated": "Votre session a expiré. Reconnectez-vous.",
+      "invalid_credentials": "Adresse e-mail ou mot de passe incorrect.",
+      "origin_not_allowed": "Cette demande vient d'une adresse non autorisée.",
+      "account_not_confirmed": "Votre compte n'est pas encore confirmé. Ouvrez le lien reçu par e-mail.",
+      "account_disabled": "Ce compte a été désactivé par un administrateur.",
+      "not_found": "Élément introuvable.",
+      "email_already_registered": "Un compte utilise déjà cette adresse e-mail.",
+      "workflow_active": "Désactivez le workflow avant de le modifier.",
+      "workflow_has_running_runs": "Une exécution de ce workflow n'est pas terminée.",
+      "workflow_modified": "Le workflow a changé entre-temps. Rechargez-le.",
+      "subscription_in_use": "Un workflow actif utilise ce service.",
+      "run_not_failed": "Seule une exécution en échec peut être relancée.",
+      "workflow_inactive": "Le workflow est désactivé : impossible de relancer.",
+      "workflow_paused": "Le workflow est en pause : impossible de relancer.",
+      "node_removed": "L'étape en échec n'existe plus dans le workflow : impossible de relancer.",
+      "too_many_requests": "Trop de tentatives. Réessayez dans quelques minutes.",
+      "internal_error": "Le serveur a rencontré une erreur. Réessayez plus tard.",
+      "connectors_unavailable": "Les services connectés sont momentanément indisponibles."
+    },
+    "validation": {
+      "invalid_email": "Adresse e-mail invalide.",
+      "password_too_short": "Le mot de passe doit compter au moins {{min}} caractères.",
+      "password_too_long": "Le mot de passe doit compter au plus {{max}} caractères.",
+      "name_empty": "Le nom est obligatoire.",
+      "name_too_long": "Le nom doit compter au plus {{max}} caractères.",
+      "no_reaction": "Ajoutez au moins une réaction.",
+      "both_branches_empty": "Au moins une branche de la condition doit contenir une réaction.",
+      "invalid_node_id": "Identifiant d'étape invalide.",
+      "duplicate_node_id": "Deux étapes portent le même identifiant ({{node}}).",
+      "node_id_reused": "Identifiant d'étape déjà utilisé auparavant.",
+      "unknown_node_type": "Type d'étape inconnu ou inadapté à cet emplacement.",
+      "deprecated_node_type": "Ce type d'étape n'est plus proposé ({{type}}).",
+      "missing_param": "Paramètre obligatoire manquant.",
+      "unknown_param": "Paramètre inconnu.",
+      "param_type_mismatch": "Valeur du mauvais type (attendu : {{type}}).",
+      "invalid_param_value": "Valeur refusée.",
+      "invalid_key_path": "Référence invalide ({{ref}}).",
+      "unknown_node": "Étape introuvable ou pas encore exécutée ({{ref}}).",
+      "unknown_key": "Cette étape ne publie pas cette donnée ({{ref}}).",
+      "key_type_mismatch": "Donnée du mauvais type ({{ref}}, attendu : {{type}}).",
+      "operator_type_mismatch": "Opérateur impossible pour ce type ({{type}}).",
+      "missing_operand": "Valeur de comparaison manquante.",
+      "unexpected_operand": "Cet opérateur n'attend pas de valeur de comparaison.",
+      "invalid_operand": "Valeur de comparaison illisible (attendu : {{type}}).",
+      "service_not_linked": "Reliez d'abord le service {{service}}."
+    }
   }
 }
