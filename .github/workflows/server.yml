@@ -240,10 +240,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # BuildKit keeps its layers in the Actions cache: when the server did
-      # not change, the build stage is neither rebuilt nor pulled, neither
-      # the golang image from Docker Hub, which limits anonymous pulls, nor
-      # the Go modules. Only the last layer of each image, the copy of its
-      # binary onto the distroless image of gcr.io, is made again.
+      # not change, nothing is compiled and nothing comes from Docker Hub,
+      # which limits anonymous pulls. migrate comes whole from the cache.
+      # The other images copy their binary out of the build stage: the
+      # first of them reads its layers, the golang image included, once
+      # from the Actions cache, and the next ones reuse them.
       # On a cache miss, the images of Docker Hub (the golang image, the
       # Dockerfile frontend) come through mirror.gcr.io, Google's public
       # cache of Docker Hub; BuildKit falls back to Docker Hub when the
