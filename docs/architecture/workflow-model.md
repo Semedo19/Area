@@ -145,6 +145,12 @@ n'est évalué : ni expression, ni code.
 
 - Les comparaisons de texte respectent la casse. Sur une liste, `contains` cherche un élément égal, pas un morceau de
   texte : « contient bug » est faux pour le label `debug`.
+- `right` s'écrit dans le format texte de son type (ADR 0009) : un nombre en notation décimale avec un point, sans
+  exposant (`3.5`) ; une date en RFC 3339 avec son fuseau (`2026-12-14T09:00:00+01:00`) ; pour une `string_list`, un
+  élément. Un `right` vide (`""`) compte comme présent, alors qu'un paramètre facultatif vide d'un nœud est retiré à
+  l'enregistrement (§3). Le builder n'envoie donc pas `right` pour un opérateur qui n'en prend pas.
+- Les dates se comparent **à la seconde**, comme les messages les écrivent (ADR 0009) : une date recopiée depuis un
+  message est égale à la valeur dont elle vient, même si le service donnait des fractions de seconde.
 - Les opérateurs sont publiés dans `about.json` (`condition_operators`), avec leur texte dans chaque langue. Les
   clients n'en codent aucun en dur.
 - Sur une valeur manquante, la condition **n'échoue pas** : la valeur se comporte comme le vide de son type
@@ -261,7 +267,7 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
   (ADR 0009) ;
 - **l'enregistrement dépend des connecteurs**, qui fournissent le catalogue (ADR 0007).
 
-## 9. État au 09/12
+## 9. État au 11/12
 
 | Élément | État |
 | ------- | ---- |
