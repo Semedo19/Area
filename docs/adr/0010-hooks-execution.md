@@ -316,7 +316,9 @@ cet ADR ne change pas ici : son passage en « Accepté » se décide en équipe.
     ignoré sans que l'utilisateur l'ait choisi.
 - **Neutres :**
   - le statut « en attente » d'un run s'ajoute à ceux de l'ADR 0013, qui le nomme `held` ;
-  - l'intervalle de polling par Action est configurable, comme la marge de recouvrement ;
+  - l'intervalle de polling est configurable (`SCHEDULER_INTERVAL`), comme la marge de recouvrement. Il est le même
+    pour toutes les Actions : un intervalle par Action, prévu ici au départ, n'a pas été retenu (#49), rien dans le
+    MVP ne le demandant ;
   - les Actions qui passent par le bot Discord commun n'ont pas d'abonnement propre : leur rattachement à une
     surveillance reste à préciser avec #85 ;
   - la politique de retry relève de l'ADR 0013 et d'ENG-RETRY (#135).
