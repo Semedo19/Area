@@ -2,11 +2,13 @@ package connectors_test
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"unicode"
 
@@ -32,16 +34,46 @@ func testRouter() http.Handler {
 	return connectors.NewRouter(callers, slog.New(slog.DiscardHandler))
 }
 
-// getHealth calls GET /internal/health with the Authorization header, if any.
-func getHealth(t *testing.T, authorization string) *httptest.ResponseRecorder {
+// operation is a request to one operation of the internal contract, with a
+// body that follows the contract.
+type operation struct {
+	name, method, path, body string
+}
+
+var health = operation{"GetHealth", http.MethodGet, "/internal/health", ""}
+
+// linkOperations are the two steps of linking a service (ADR 0016).
+var linkOperations = []operation{
+	{"BuildAuthorizationURL", http.MethodPost, "/internal/subscriptions/github/authorization-url",
+		`{"state":"s","code_challenge":"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM","redirect_uri":"http://localhost:8080/api/subscriptions/github/callback"}`},
+	{"LinkSubscription", http.MethodPost, "/internal/subscriptions/github/link",
+		`{"user_id":"00000000-0000-0000-0000-000000000001","code":"c","code_verifier":"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk","redirect_uri":"http://localhost:8080/api/subscriptions/github/callback"}`},
+}
+
+// call sends a request to the internal API with the Authorization header, if
+// any.
+func call(t *testing.T, method, path, authorization, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/internal/health", nil)
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), method, path, reader)
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
 	rec := httptest.NewRecorder()
 	testRouter().ServeHTTP(rec, req)
 	return rec
+}
+
+// getHealth calls GET /internal/health with the Authorization header, if any.
+func getHealth(t *testing.T, authorization string) *httptest.ResponseRecorder {
+	t.Helper()
+	return call(t, http.MethodGet, "/internal/health", authorization, "")
 }
 
 func TestInternalAPIAnswersAllowedCallers(t *testing.T) {
@@ -75,9 +107,52 @@ func TestInternalAPIRefusesUnknownCallers(t *testing.T) {
 	}
 }
 
+// The token is checked before the body is read: an unknown caller learns
+// nothing about what the operation expects.
+func TestInternalAPIChecksTheTokenBeforeTheBody(t *testing.T) {
+	rec := call(t, http.MethodPost, "/internal/subscriptions/github/link", "", "not json")
+
+	wantError(t, rec, http.StatusUnauthorized, connectorsapi.InternalErrorCodeUnauthenticated)
+}
+
 func TestInternalAPIRefusesCallersNotAllowed(t *testing.T) {
-	for _, token := range []string{schedulerToken, workerToken} {
-		wantError(t, getHealth(t, "Bearer "+token), http.StatusForbidden, connectorsapi.InternalErrorCodeCallerNotAllowed)
+	tokens := map[string]string{"scheduler": schedulerToken, "worker": workerToken}
+	for _, op := range append([]operation{health}, linkOperations...) {
+		for caller, token := range tokens {
+			t.Run(caller+"/"+op.name, func(t *testing.T) {
+				rec := call(t, op.method, op.path, "Bearer "+token, op.body)
+
+				wantError(t, rec, http.StatusForbidden, connectorsapi.InternalErrorCodeCallerNotAllowed)
+			})
+		}
+	}
+}
+
+// Until #39 writes them, the operations of the link flow answer 500, past the
+// checks of the caller.
+func TestInternalAPILetsTheAPIReachTheLinkOperations(t *testing.T) {
+	for _, op := range linkOperations {
+		t.Run(op.name, func(t *testing.T) {
+			rec := call(t, op.method, op.path, "Bearer "+apiToken, op.body)
+
+			wantError(t, rec, http.StatusInternalServerError, connectorsapi.InternalErrorCodeInternalError)
+		})
+	}
+}
+
+func TestInternalAPIRefusesInvalidRequests(t *testing.T) {
+	tests := []struct {
+		name, body string
+	}{
+		{"a body that is not JSON", "not json"},
+		{"a body larger than the limit", `{"state":"` + strings.Repeat("s", connectors.MaxBodyBytes) + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := call(t, http.MethodPost, "/internal/subscriptions/github/authorization-url", "Bearer "+apiToken, tt.body)
+
+			wantError(t, rec, http.StatusBadRequest, connectorsapi.InternalErrorCodeInvalidRequest)
+		})
 	}
 }
 
