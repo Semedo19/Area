@@ -1,7 +1,8 @@
 # 0005. Découpage du serveur en microservices et accès à la base
 
 - **Statut :** Proposé ; modifié par l'ADR 0010 (droits en base : le planificateur crée aussi les runs) et par
-  l'ADR 0016 (le client termine la liaison OAuth2) ; droits précisés par les ADR 0013, 0014 et 0017
+  l'ADR 0016 (le client termine la liaison OAuth2) ; droits précisés par les ADR 0013, 0014 et 0017 ;
+  authentification des appels internes tranchée par l'ADR 0022 (un jeton par service appelant)
 - **Date :** 2026-12-03
 - **Décideurs :** Guillaume (proposition), à valider par Orion et Thiago (backend), et Orion et Lucas (base de données)
 - **Pourquoi un ADR :** le découpage fixe les programmes à développer, les échanges entre eux, les droits en base, le
@@ -115,5 +116,6 @@ Le PoC appuie le choix de la base partagée et des rôles. Il ne prouve pas le d
     utilisateur applicatif unique (ADR 0002, #28) ;
   - l'API interne des connecteurs est décrite dans un contrat séparé de l'API publique,
     `server/contracts/connectors.yaml` (ADR 0011) ;
-  - l'authentification des appels internes reste à choisir ;
+  - l'authentification des appels internes est tranchée par l'ADR 0022 : un jeton par service appelant, et les
+    appelants permis de chaque opération déclarés dans le contrat interne ;
   - si le planificateur est lancé deux fois par erreur, les contraintes `UNIQUE` de l'ADR 0010 refusent les doublons.

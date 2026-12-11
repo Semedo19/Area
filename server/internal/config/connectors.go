@@ -1,0 +1,84 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+
+	"area/server/internal/secret"
+)
+
+// Environment variables of the internal API of the connectors (ADR 0022).
+const (
+	// Read by the connectors service: the token of each calling service.
+	EnvConnectorsTokenAPI       = "CONNECTORS_TOKEN_API"
+	EnvConnectorsTokenScheduler = "CONNECTORS_TOKEN_SCHEDULER"
+	EnvConnectorsTokenWorker    = "CONNECTORS_TOKEN_WORKER"
+	// Read by a calling service: where the internal API is, and its own token.
+	EnvConnectorsURL   = "CONNECTORS_URL"
+	EnvConnectorsToken = "CONNECTORS_TOKEN"
+)
+
+// minCallerTokenLength is the shortest token a calling service may have.
+// `openssl rand -hex 32` gives 64 characters.
+const minCallerTokenLength = 32
+
+// CallerTokens are the tokens of the services that call the connectors
+// (ADR 0022). Each one tells the connectors which service is calling.
+type CallerTokens struct {
+	API       secret.Value
+	Scheduler secret.Value
+	Worker    secret.Value
+}
+
+// Connectors holds the settings of the connectors service.
+type Connectors struct {
+	Config
+	CallerTokens CallerTokens
+}
+
+// LoadConnectors reads the configuration of the connectors service through
+// lookup. Like Load, it reports every invalid variable at once.
+func LoadConnectors(lookup LookupFunc) (Connectors, error) {
+	cfg, sharedErr := parseShared(lookup)
+	tokens, tokensErr := parseCallerTokens(lookup)
+	if err := errors.Join(sharedErr, tokensErr); err != nil {
+		return Connectors{}, invalid(err)
+	}
+	return Connectors{Config: cfg, CallerTokens: tokens}, nil
+}
+
+// parseCallerTokens reads the three tokens. Each one is required and long
+// enough, and no two are equal: two callers with the same token could not be
+// told apart. The errors name the variables, never a token.
+func parseCallerTokens(lookup LookupFunc) (CallerTokens, error) {
+	keys := []string{EnvConnectorsTokenAPI, EnvConnectorsTokenScheduler, EnvConnectorsTokenWorker}
+	values := make([]string, len(keys))
+	var errs []error
+	for i, key := range keys {
+		value, err := parseToken(lookup, key)
+		values[i] = value
+		errs = append(errs, err)
+	}
+	for i := range keys {
+		for j := i + 1; j < len(keys); j++ {
+			if values[i] != "" && values[i] == values[j] {
+				errs = append(errs, fmt.Errorf("%s and %s must differ", keys[i], keys[j]))
+			}
+		}
+	}
+	tokens := CallerTokens{API: secret.New(values[0]), Scheduler: secret.New(values[1]), Worker: secret.New(values[2])}
+	return tokens, errors.Join(errs...)
+}
+
+// parseToken reads a required token of at least minCallerTokenLength
+// characters. On error, it returns an empty token.
+func parseToken(lookup LookupFunc, key string) (string, error) {
+	value, ok := read(lookup, key)
+	if !ok {
+		return "", fmt.Errorf("%s must be set", key)
+	}
+	if len(value) < minCallerTokenLength {
+		return "", fmt.Errorf("%s must be at least %d characters long", key, minCallerTokenLength)
+	}
+	return value, nil
+}

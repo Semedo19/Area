@@ -5,16 +5,26 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"area/server/internal/api"
 	"area/server/internal/auth"
 	"area/server/internal/config"
+	"area/server/internal/connectorsclient"
 	"area/server/internal/database"
 	"area/server/internal/logging"
+)
+
+// The start-up check of the connectors: long enough for both services to
+// start together in the compose.
+const (
+	connectorsCheckDuration = 30 * time.Second
+	connectorsCheckInterval = 2 * time.Second
 )
 
 func main() {
@@ -23,7 +33,7 @@ func main() {
 
 // run assembles the service and returns the process exit code.
 func run() int {
-	cfg, err := config.Load(os.LookupEnv)
+	cfg, err := config.LoadAPI(os.LookupEnv)
 	if err != nil {
 		// The configured level is unknown: report at the default one.
 		logging.New(os.Stdout, slog.LevelInfo).Error("cannot start", slog.Any("error", err))
@@ -49,9 +59,51 @@ func run() int {
 	}
 	accounts := auth.NewService(auth.NewPostgresStore(pool), logger)
 
+	connectors, err := connectorsclient.New(cfg.Connectors)
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	// The API serves even while the connectors do not answer: only the
+	// operations that need them fail until then.
+	go checkConnectors(ctx, connectors, logger)
+
 	if err := api.Run(ctx, cfg.Port, api.NewServer(accounts, cfg.WebOrigin), logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}
 	return 0
+}
+
+// checkConnectors tells, once, whether the API reaches the connectors with its
+// token (ADR 0022). It calls their health operation until it answers, for at
+// most connectorsCheckDuration, then logs the outcome. A refusal ends it at
+// once: the token of the API is wrong, and trying again would not change it.
+func checkConnectors(ctx context.Context, client *connectorsclient.Client, logger *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, connectorsCheckDuration)
+	defer cancel()
+	ticker := time.NewTicker(connectorsCheckInterval)
+	defer ticker.Stop()
+	var cause error
+	for {
+		err := client.Health(ctx)
+		switch {
+		case err == nil:
+			logger.InfoContext(ctx, "connectors reachable")
+			return
+		case errors.Is(err, connectorsclient.ErrRefused):
+			logger.ErrorContext(ctx, "connectors refuse the token of the API", slog.Any("error", err))
+			return
+		case ctx.Err() == nil || cause == nil:
+			// A try cut short by the end of the check says nothing about the
+			// connectors: the cause stays the one of the last complete try.
+			cause = err
+		}
+		select {
+		case <-ctx.Done():
+			logger.WarnContext(ctx, "connectors not reachable", slog.Any("error", cause))
+			return
+		case <-ticker.C:
+		}
+	}
 }

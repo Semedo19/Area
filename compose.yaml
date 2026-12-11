@@ -56,9 +56,43 @@ services:
       DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
       # Optional: unset, the web client can neither log in nor change data.
       WEB_ORIGIN: ${WEB_ORIGIN:-}
+      # Internal API of the connectors, reached with the token of the API
+      # (ADR 0022).
+      CONNECTORS_URL: http://connectors:8080/internal
+      CONNECTORS_TOKEN: ${CONNECTORS_TOKEN_API:?set CONNECTORS_TOKEN_API in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      connectors:
+        condition: service_started
+    restart: unless-stopped
+
+  # The only service that calls third-party services and decrypts the
+  # delegated tokens (ADR 0005). The API, the scheduler and the worker reach
+  # its internal API, each with its own token (ADR 0022). No port is published
+  # on the host.
+  connectors:
+    build:
+      context: ./server
+      target: connectors
+      additional_contexts:
+        contracts: ./contracts
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      DB_USER: area_connectors
+      DB_PASSWORD: ${DB_CONNECTORS_PASSWORD:?set DB_CONNECTORS_PASSWORD in .env}
+      CONNECTORS_TOKEN_API: ${CONNECTORS_TOKEN_API:?set CONNECTORS_TOKEN_API in .env}
+      CONNECTORS_TOKEN_SCHEDULER: ${CONNECTORS_TOKEN_SCHEDULER:?set CONNECTORS_TOKEN_SCHEDULER in .env}
+      CONNECTORS_TOKEN_WORKER: ${CONNECTORS_TOKEN_WORKER:?set CONNECTORS_TOKEN_WORKER in .env}
+      # Optional: the timeouts of the calls to third-party services.
+      OUTBOUND_CONNECT_TIMEOUT: ${OUTBOUND_CONNECT_TIMEOUT:-}
+      OUTBOUND_HEADER_TIMEOUT: ${OUTBOUND_HEADER_TIMEOUT:-}
+      OUTBOUND_TIMEOUT: ${OUTBOUND_TIMEOUT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -66,7 +100,7 @@ services:
 
   # Polls the Actions every SCHEDULER_INTERVAL, records the new items once and
   # creates their runs (ADR 0010). A single instance (ADR 0005). Until the
-  # connectors service exists, every poll fails and is logged.
+  # connectors can poll an Action (#49), every poll fails and is logged.
   scheduler:
     build:
       context: ./server

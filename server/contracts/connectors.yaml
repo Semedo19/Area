@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: AREA connectors internal API
+  version: 0.1.0
+  description: |
+    Internal contract between the connectors service and the other services of the server: the
+    API, the scheduler and the worker (ADR 0005, ADR 0011). The web and mobile clients never call
+    it, and the connectors are not published on the host. The server code and the client are
+    generated from this file, like those of the public API (ADR 0006).
+
+
+    Every request carries the token of its calling service, `Authorization: Bearer <token>`
+    (ADR 0022). Each service has its own token, and each operation lists the services allowed to
+    call it in `x-callers`, among `api`, `scheduler` and `worker`:
+    - no token, a token of another scheme, or an unknown token: `401` (`unauthenticated`);
+    - a known caller that the operation does not list: `403` (`caller_not_allowed`).
+
+    The connectors service keeps the same list of callers per operation in its code, and a test
+    keeps the two equal.
+  license:
+    name: MIT
+    url: https://opensource.org/license/mit
+servers:
+  - url: /internal
+tags:
+  - name: health
+    description: State of the connectors service
+security:
+  - caller: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Check that the connectors service answers
+      description: |
+        Answers as soon as the service serves requests. Read by the API for its own health
+        endpoint (SYS-HEALTH).
+      x-callers: [api]
+      responses:
+        "200":
+          description: The service answers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CallerNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  securitySchemes:
+    caller:
+      type: http
+      scheme: bearer
+      description: |
+        Token of the calling service (ADR 0022): `CONNECTORS_TOKEN_API`, `CONNECTORS_TOKEN_SCHEDULER`
+        or `CONNECTORS_TOKEN_WORKER` on the connectors side, `CONNECTORS_TOKEN` on the caller side.
+  responses:
+    Unauthenticated:
+      description: No token, a token of another scheme, or an unknown token (`unauthenticated`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InternalError"
+    CallerNotAllowed:
+      description: The calling service is not listed in the `x-callers` of the operation (`caller_not_allowed`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InternalError"
+    InternalError:
+      description: Unexpected error of the connectors service (`internal_error`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InternalError"
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    InternalErrorCode:
+      type: string
+      description: |
+        Stable code of an error of the internal API. The operations to come (#39, #48, #49) add
+        their own codes.
+      enum: [unauthenticated, caller_not_allowed, internal_error]
+    InternalError:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          $ref: "#/components/schemas/InternalErrorCode"
+        message:
+          type: string
+          description: Technical detail, without any secret.
