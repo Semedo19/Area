@@ -74,7 +74,7 @@ pas.
 
 Mise en œuvre :
 - tables `watch` (`UNIQUE (subscription_id, action, params)`, avec le curseur de polling), `occurrence`
-  (`UNIQUE (watch_id, occurrence_id)`) et `run` (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent
+  (`UNIQUE (watch_id, external_id)`, l'identifiant de l'élément dans le service) et `run` (`UNIQUE (workflow_id, occurrence_id)`). Ces contraintes remplacent
   celle de l'ADR 0002. Aucune table ne relie un workflow à sa surveillance : la création des runs retrouve les
   workflows concernés à partir de leur trigger ;
 - `watch.params` contient les paramètres du trigger sous une forme canonique, en `JSONB` : les paramètres facultatifs

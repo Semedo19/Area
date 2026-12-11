@@ -11,6 +11,11 @@
 //
 // It runs as a single instance (ADR 0005). Were it started twice, the UNIQUE
 // constraints of ADR 0010 would absorb the duplicates.
+//
+// Known limit: a watch always has a subscription. The trigger of a service
+// without one (subscription none in the catalogue, or an Action of the shared
+// Discord bot, #85) gets no watch: it is never polled, and its workflow never
+// starts, without any error (docs/architecture/persistence-model.md).
 package scheduler
 
 import (
