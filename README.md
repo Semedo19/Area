@@ -19,14 +19,15 @@ docker compose up -d --wait
 commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
 description ; `deploy/check-env-example.sh` vérifie qu'aucune ne manque.
 
-Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et construit l'APK Android du
-client mobile.
+Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API, lance le worker et construit
+l'APK Android du client mobile.
 
 | Service | Résultat |
 | ------- | -------- |
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
 | `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
+| `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) ; à l'arrêt, laisse 8 s aux runs en cours pour finir. Tant que l'exécuteur de run n'existe pas, il annule chaque run reçu et le journalise |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
@@ -156,17 +157,18 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
 | `PORT` | port HTTP, sur toutes les interfaces | 1 à 65535 | `8080` |
-| `LOG_LEVEL` | niveau minimal des logs ; dans le compose, réglable dans `.env` pour `migrate` et `api` | `debug`, `info`, `warn`, `error` | `info` |
+| `LOG_LEVEL` | niveau minimal des logs ; dans le compose, réglable dans `.env` pour `migrate`, `api` et `worker` | `debug`, `info`, `warn`, `error` | `info` |
 | `DB_HOST` | hôte de PostgreSQL | `db` dans le compose, `localhost` hors Docker | aucun |
 | `DB_PORT` | port de PostgreSQL | 1 à 65535 | `5432` |
 | `DB_NAME` | base | la valeur de `POSTGRES_DB` | aucun |
 | `DB_USER` | rôle du service (ADR 0014) | `area_migrator`, `area_api`… | aucun |
 | `DB_PASSWORD` | mot de passe de ce rôle, jamais affiché | celui de `.env` | aucun |
+| `WORKER_MAX_RUNS` | worker seul : nombre de runs exécutés en même temps (ENG-ASYNC) | 1 à 10000 | aucun : le worker ne démarre pas sans elle |
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
-passe du rôle, pour l'API `WEB_ORIGIN` et, s'il est réglé, `LOG_LEVEL`. Au démarrage, l'API vérifie que la base répond,
-et s'arrête sinon.
+passe du rôle, pour l'API `WEB_ORIGIN`, pour le worker `WORKER_MAX_RUNS` et, s'il est réglé, `LOG_LEVEL`. Au
+démarrage, l'API et le worker vérifient que la base répond, et s'arrêtent sinon.
 
 Le service des connecteurs est le seul à appeler des services tiers. Tous ses appels passent par le client de
 `internal/outbound`, borné par trois délais ; le lint refuse le client par défaut de Go, qui n'en a aucun. Un délai
