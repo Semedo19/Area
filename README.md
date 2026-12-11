@@ -106,6 +106,9 @@ Go, un module dans `server/` (ADR 0001, ADR 0011). Un exécutable par service da
 service, construite par `server/Dockerfile` (une cible par service). Pour l'instant, seuls `migrate` et l'API
 tournent. Toutes les opérations
 du contrat sont montées sous `/api`, et répondent `500 internal_error` tant que leur fonctionnalité n'est pas écrite.
+Déjà écrites : l'inscription et la connexion locales, web et mobile, la déconnexion et `GET /me` (#37). Toute
+opération que le contrat ne déclare pas publique exige une session (ADR 0008) ; les mots de passe sont hachés par
+Argon2id (ADR 0020).
 
 Le code généré depuis le contrat, la copie du contrat et les fichiers de Swagger UI ne sont pas commités :
 `go generate ./...` les produit, après un clone et après chaque changement de `contracts/openapi.yaml`. Sans lui, le
@@ -155,9 +158,10 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `DB_NAME` | base | la valeur de `POSTGRES_DB` | aucun |
 | `DB_USER` | rôle du service (ADR 0014) | `area_migrator`, `area_api`… | aucun |
 | `DB_PASSWORD` | mot de passe de ce rôle, jamais affiché | celui de `.env` | aucun |
+| `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
-Le compose fixe ces variables pour chaque service. Seules deux viennent de `.env` : le nom de la base
-(`POSTGRES_DB`) et le mot de passe du rôle.
+Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
+passe du rôle et, pour l'API, `WEB_ORIGIN`. Au démarrage, l'API vérifie que la base répond, et s'arrête sinon.
 
 ### Logs
 

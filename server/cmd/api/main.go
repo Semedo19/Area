@@ -11,7 +11,9 @@ import (
 	"syscall"
 
 	"area/server/internal/api"
+	"area/server/internal/auth"
 	"area/server/internal/config"
+	"area/server/internal/database"
 	"area/server/internal/logging"
 )
 
@@ -36,7 +38,18 @@ func run() int {
 	// kills the process instead of waiting for the shutdown.
 	context.AfterFunc(ctx, stop)
 
-	if err := api.Run(ctx, cfg, logger); err != nil {
+	pool, err := database.Open(ctx, cfg.Database)
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	defer pool.Close()
+	if cfg.WebOrigin == "" {
+		logger.Warn("WEB_ORIGIN is unset: the web client can neither log in nor change data")
+	}
+	accounts := auth.NewService(auth.NewPostgresStore(pool), logger)
+
+	if err := api.Run(ctx, cfg.Port, api.NewServer(accounts, cfg.WebOrigin), logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}

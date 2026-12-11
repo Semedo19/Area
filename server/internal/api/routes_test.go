@@ -16,7 +16,7 @@ import (
 
 func serve(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo))
+	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), newServer())
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	if body != "" {
@@ -131,7 +131,7 @@ func TestBodyLargerThanTheLimitIsAnInvalidRequest(t *testing.T) {
 
 func TestRequestLogKeepsTheRoute(t *testing.T) {
 	var logs strings.Builder
-	router := api.NewRouter(logging.New(&logs, slog.LevelInfo))
+	router := api.NewRouter(logging.New(&logs, slog.LevelInfo), newServer())
 
 	router.ServeHTTP(httptest.NewRecorder(),
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/workflows/not-a-uuid", nil))

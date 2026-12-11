@@ -25,6 +25,7 @@ const (
 	EnvDBName     = "DB_NAME"
 	EnvDBUser     = "DB_USER"
 	EnvDBPassword = "DB_PASSWORD"
+	EnvWebOrigin  = "WEB_ORIGIN"
 )
 
 const (
@@ -43,6 +44,11 @@ type Config struct {
 	LogLevel slog.Level
 	// Database is where the service connects, and with which role.
 	Database Database
+	// WebOrigin is the origin of the web client, such as
+	// https://area.example.com: the only one allowed to log in on the web,
+	// and to send the session cookie on a request that changes data
+	// (ADR 0008). Empty, none is.
+	WebOrigin string
 }
 
 // Database holds the connection settings of PostgreSQL (ADR 0017). Each
@@ -65,10 +71,11 @@ func Load(lookup LookupFunc) (Config, error) {
 	port, portErr := parsePort(lookup, EnvPort, defaultPort)
 	level, levelErr := parseLogLevel(lookup)
 	db, dbErr := parseDatabase(lookup)
-	if err := errors.Join(portErr, levelErr, dbErr); err != nil {
+	webOrigin, webOriginErr := parseWebOrigin(lookup)
+	if err := errors.Join(portErr, levelErr, dbErr, webOriginErr); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
-	return Config{Port: port, LogLevel: level, Database: db}, nil
+	return Config{Port: port, LogLevel: level, Database: db, WebOrigin: webOrigin}, nil
 }
 
 // read returns the value of key, and false when it is unset or empty.

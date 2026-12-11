@@ -1,8 +1,9 @@
 # Modèle de persistance
 
-Version 0, du 09/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
+Version 1, du 10/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
 contraintes, leurs cascades et les droits de chaque service. Elle suit les ADR 0002 (PostgreSQL), 0007 (modèle de
-workflow), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`) et 0017 (pilote et migrations). La forme d'un
+workflow), 0008 (sessions), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`), 0017 (pilote et migrations)
+et 0020 (hachage des mots de passe). La forme d'un
 workflow et ses règles sont expliquées dans [le modèle de workflow](workflow-model.md).
 
 ## 1. En bref
@@ -12,7 +13,9 @@ workflow et ses règles sont expliquées dans [le modèle de workflow](workflow-
   (ADR 0007). La base refuse seule les formes interdites qui tiennent dans une ligne, même si le code a un bug.
   Les règles qui portent sur plusieurs lignes restent au serveur (§3).
 - Tous les identifiants sont des **uuid**, tirés par PostgreSQL (`gen_random_uuid()`).
-- Supprimer un compte supprime ses workflows, puis leurs nœuds, **sans code** : `ON DELETE CASCADE`.
+- Supprimer un compte supprime ses sessions et ses workflows, puis leurs nœuds, **sans code** : `ON DELETE CASCADE`.
+- La base ne garde d'un mot de passe que son haché Argon2id (ADR 0020), et d'une session que l'empreinte SHA-256 de
+  son jeton (ADR 0008) : une copie des tables n'ouvre aucune session et ne donne aucun mot de passe en clair.
 
 Tables présentes à ce jour :
 
@@ -20,16 +23,27 @@ Tables présentes à ce jour :
 | --------- | ------ | ----- |
 | `00001_create_workflows.sql` | `user_account` (clé seule), `workflow`, `workflow_node` | #30 |
 | `00002_river_002.sql` à `00008_river_008.sql` | `river_job`, `river_leader`, `river_queue`, `river_notification` : la file de travail, reprise de River v0.51.2, une migration par version de son schéma (ADR 0017) | #45 |
+| `00009_create_accounts_and_sessions.sql` | colonnes de `user_account`, `user_session` | #37 |
 
-À venir, chacune par sa propre migration : les colonnes des comptes (#37), les Subscriptions, les surveillances
+À venir, chacune par sa propre migration : la confirmation des comptes (#79), les Subscriptions, les surveillances
 (`watch`), les occurrences, les runs et leurs étapes.
 
 ```mermaid
 erDiagram
   user_account ||--o{ workflow : "possède (cascade)"
+  user_account ||--o{ user_session : "ouvre (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   user_account {
     uuid id PK
+    text email
+    text password_hash
+    timestamptz created_at
+  }
+  user_session {
+    bytea token_hash PK
+    uuid user_id FK
+    timestamptz created_at
+    timestamptz last_seen_at
   }
   workflow {
     uuid id PK
@@ -58,13 +72,45 @@ erDiagram
 
 ### `user_account`
 
-Le compte qui possède les workflows. #30 ne crée que sa clé, pour que `workflow.user_id` soit une vraie clé
-étrangère dès la première migration. La tâche des comptes (#37) ajoute les autres colonnes (e-mail, mot de passe
-haché…) et les droits sur la table, par `ALTER TABLE`.
+Le compte d'un utilisateur, qui possède ses workflows et ses sessions. #30 a créé sa clé seule, pour que
+`workflow.user_id` soit une vraie clé étrangère dès la première migration ; #37 ajoute les autres colonnes par
+`ALTER TABLE`.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `id` | `uuid` | `gen_random_uuid()` | clé primaire | contrat |
+| `email` | `text` | | non nul ; 3 à 254 caractères ; unique sans tenir compte de la casse | contrat |
+| `password_hash` | `text` | | haché Argon2id au format PHC (`$argon2id$…`) ; vide pour un compte OIDC, sans mot de passe | ADR 0020, ADR 0008 |
+| `created_at` | `timestamptz` | `now()` | non nul | contrat |
+
+- L'adresse est gardée telle que saisie. L'index unique `user_account_email_key` porte sur `lower(email)` :
+  `Alice@example.com` et `alice@example.com` désignent le même compte. Il sert aussi à la connexion, qui cherche par
+  `lower(email)`.
+- La confirmation du compte (#79) et sa désactivation (ENG-ADMIN) ajouteront leurs colonnes. D'ici là, un compte se
+  connecte dès son inscription.
+
+### `user_session`
+
+Une session ouverte par un client, web ou mobile (ADR 0008).
 
 | Colonne | Type | Défaut | Règle |
 | ------- | ---- | ------ | ----- |
-| `id` | `uuid` | `gen_random_uuid()` | clé primaire |
+| `token_hash` | `bytea` | | clé primaire ; SHA-256 du jeton, 32 octets |
+| `user_id` | `uuid` | | compte existant ; supprimée avec lui |
+| `created_at` | `timestamptz` | `now()` | non nul ; date de la connexion |
+| `last_seen_at` | `timestamptz` | `now()` | non nul ; dernière utilisation, réécrite au plus une fois par heure |
+
+- Le client reçoit 32 octets aléatoires, la base n'en garde que l'empreinte : une copie de la table n'ouvre aucune
+  session.
+- L'expiration se calcule à la lecture, par l'API : 14 jours sans utilisation, ou 30 jours après `created_at`. Une
+  session trouvée expirée est supprimée sur le moment. Une session expirée jamais relue reste en base : aucune tâche ne
+  purge encore la table.
+- Une connexion web réussie supprime la session du cookie qu'elle remplace : le navigateur perd ce jeton et ne
+  pourrait plus la fermer.
+- Une fois la session lue, la réponse ne dépend plus d'une écriture : si `last_seen_at` ne peut pas être réécrit, ou
+  une session expirée ou remplacée supprimée, l'API le journalise et la requête continue.
+- Un index `user_session_user_id_idx` sert la cascade à la suppression d'un compte, et la suppression de toutes ses
+  sessions quand il est désactivé (ENG-ADMIN).
 
 ### `workflow`
 
@@ -151,6 +197,12 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `workflow_next_node_seq_check` | un `next_node_seq` inférieur à 1 |
 | `workflow_pause_policy_check` | une `pause_policy` autre que `process` ou `ignore` |
 | `active_has_activation_date` | un workflow actif sans `activated_at` |
+| `user_account_email_check` | une adresse de moins de 3 ou de plus de 254 caractères |
+| `user_account_email_key` | deux comptes de même adresse, casse ignorée (index unique sur `lower(email)`) |
+| `user_account_password_hash_check` | un mot de passe stocké autrement qu'en haché Argon2id, en clair par exemple |
+| `user_session_pkey` | deux sessions de même jeton |
+| `user_session_token_hash_check` | une empreinte qui ne fait pas 32 octets |
+| `user_session_user_id_fkey` | une session d'un compte qui n'existe pas |
 
 Quand une ligne viole plusieurs contraintes, PostgreSQL rapporte la première dans cet ordre :
 1. les `NOT NULL` ;
@@ -181,9 +233,11 @@ qui dépendent du catalogue (types existants, paramètres, key paths) relèvent 
 ```mermaid
 flowchart LR
   a["DELETE user_account"] -->|"ON DELETE CASCADE"| w["ses workflows"] -->|"ON DELETE CASCADE"| n["leurs nœuds"]
+  a -->|"ON DELETE CASCADE"| s["ses sessions"]
 ```
 
-- Supprimer un compte supprime ses workflows et leurs nœuds, dans la même instruction (ADR 0005, SEC-GDPR).
+- Supprimer un compte supprime ses sessions, ses workflows et leurs nœuds, dans la même instruction (ADR 0005,
+  ADR 0008, SEC-GDPR).
 - Supprimer un workflow supprime ses nœuds. L'historique de ses runs suivra la même règle quand la table des runs
   existera.
 - **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
@@ -202,16 +256,19 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 
 | Table | `area_api` | `area_scheduler` | `area_worker` | `area_connectors` |
 | ----- | ---------- | ---------------- | ------------- | ----------------- |
-| `user_account` | — | — | — | — |
+| `user_account` | lecture, `INSERT` | — | — | — |
+| `user_session` | lecture, `INSERT`, `DELETE`, `UPDATE (last_seen_at)` | — | — | — |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
 | `river_leader`, `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
 
-« Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. `area_api` n'a aucun droit sur `user_account`, et peut pourtant
-créer un workflow : PostgreSQL vérifie une clé étrangère avec les droits du propriétaire de la table, pas avec ceux du
-rôle qui écrit. Les droits sur `user_account` arrivent avec ses colonnes (#37).
+« Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. Seule l'API lit les comptes et les sessions. Elle ne modifie
+d'une session que sa date de dernière utilisation. Changer un mot de passe ou supprimer un compte (SEC-GDPR) ajoutera
+ses droits avec sa tâche. PostgreSQL vérifie une clé étrangère avec les droits du propriétaire de la table, pas avec
+ceux du rôle qui écrit : les autres services n'ont pas besoin de lire `user_account` pour écrire une ligne qui le
+référence.
 
 Pour les tables de River :
 - l'API (rejeu d'un run) et le planificateur (nouveaux runs) insèrent des tâches. L'insertion de River renvoie la
@@ -274,18 +331,29 @@ Les règles viennent de l'ADR 0017 :
 Les tests de `server/internal/database/schema_test.go` et `river_test.go` jouent les vraies migrations sur un schéma
 vide, puis :
 
-| Test | Résultat attendu | Résultat (09/12/2026) |
+| Test | Résultat attendu | Résultat (10/12/2026) |
 | ---- | ---------------- | --------------------- |
 | `TestWorkflowSchemaAcceptsValidShapes` | une AREA, cinq réactions, une condition avec deux branches, une condition avec une branche vide : acceptées | conforme |
 | `TestWorkflowSchemaRejectsInvalidShapes` | 22 formes interdites, chacune refusée par la contrainte attendue (§3) | conforme |
 | `TestWorkflowSchemaLeavesMultiRowRulesToTheServer` | 7 formes interdites que la base accepte, une par règle laissée au serveur (§3) | conforme |
 | `TestWorkflowSchemaDeletesWorkflowsWithTheirAccount` | après suppression du compte : 0 workflow, 0 nœud | conforme |
-| `TestWorkflowSchemaGrants` | 4 rôles × 3 tables × 4 droits, comme au §5 | conforme |
-| `TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts` | en `area_api` : workflow créé ; lecture de `user_account` refusée | conforme |
+| `TestWorkflowSchemaGrants` | 4 rôles × 4 tables × 4 droits de table, comme au §5 | conforme |
+| `TestWorkflowSchemaAPICreatesWorkflow` | en `area_api` : workflow créé | conforme |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
 | `TestRiverWorkerRunsTheQueueAndItsMaintenance` | en `area_worker`, avec `worker.RiverConfig` (reindexer désactivé) : élu leader, tâche du planificateur exécutée, tâche périodique insérée par le leader, tâche terminée depuis 2 jours supprimée, tâche bloquée en `running` reprise, file inutilisée supprimée, aucun avertissement ni erreur dans les logs de River | conforme (10/12/2026) |
+
+Les tests de `server/internal/auth/postgres_test.go` jouent aussi les migrations, puis utilisent les comptes et les
+sessions en `area_api`, ce qui vérifie ses droits par colonne :
+
+| Test | Résultat attendu | Résultat (10/12/2026) |
+| ---- | ---------------- | --------------------- |
+| `TestPostgresStoreFindsAnAccountWhateverTheCaseOfItsAddress` | compte retrouvé par une autre casse, adresse gardée telle que saisie | conforme |
+| `TestPostgresStoreRefusesATakenAddressWhateverItsCase` | seconde inscription refusée par `user_account_email_key` | conforme |
+| `TestPostgresStoreReportsAnUnknownAddress` | aucun compte pour une adresse inconnue | conforme |
+| `TestPostgresStoreRefusesAPasswordThatIsNotHashed` | mot de passe en clair refusé par `user_account_password_hash_check` | conforme |
+| `TestPostgresStoreKeepsTouchesAndDeletesASession` | session créée, relue, date d'utilisation réécrite, supprimée | conforme |
 
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 
@@ -297,5 +365,5 @@ export TEST_API_DATABASE_URL="postgres://area_api:<mot de passe>@127.0.0.1:5432/
 export TEST_SCHEDULER_DATABASE_URL="postgres://area_scheduler:<mot de passe>@127.0.0.1:5432/area"
 export TEST_WORKER_DATABASE_URL="postgres://area_worker:<mot de passe>@127.0.0.1:5432/area"
 export TEST_CONNECTORS_DATABASE_URL="postgres://area_connectors:<mot de passe>@127.0.0.1:5432/area"
-cd server && go test -count=1 -v ./internal/database
+cd server && go test -count=1 -v ./internal/database ./internal/auth
 ```

@@ -53,6 +53,8 @@ services:
       DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       DB_USER: area_api
       DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
+      # Optional: unset, the web client can neither log in nor change data.
+      WEB_ORIGIN: ${WEB_ORIGIN:-}
     ports:
       - "8080:8080"
     depends_on:

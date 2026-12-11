@@ -255,13 +255,20 @@ func TestWorkflowSchemaGrants(t *testing.T) {
 	// Rights of each service role (ADR 0010, ADR 0014). A table or a
 	// privilege left out must be refused.
 	want := map[string]map[string][]string{
-		"area_api":        {"workflow": all, "workflow_node": all},
+		"area_api": {
+			"user_account": {"SELECT", "INSERT"},
+			// plus UPDATE (last_seen_at), a column grant that
+			// has_table_privilege does not count
+			"user_session":  {"SELECT", "INSERT", "DELETE"},
+			"workflow":      all,
+			"workflow_node": all,
+		},
 		"area_scheduler":  {"workflow": read, "workflow_node": read},
 		"area_worker":     {"workflow": read, "workflow_node": read},
 		"area_connectors": {},
 	}
 	for role, tables := range want {
-		for _, table := range []string{"user_account", "workflow", "workflow_node"} {
+		for _, table := range []string{"user_account", "user_session", "workflow", "workflow_node"} {
 			for _, privilege := range all {
 				var got bool
 				err := conn.QueryRow(ctx, "SELECT has_table_privilege($1, $2, $3)",
@@ -277,10 +284,10 @@ func TestWorkflowSchemaGrants(t *testing.T) {
 	}
 }
 
-// TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts shows that
-// area_api needs no right on user_account: PostgreSQL checks a foreign key
-// with the rights of the table owner, not of the caller.
-func TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts(t *testing.T) {
+// TestWorkflowSchemaAPICreatesWorkflow shows that area_api can write a
+// workflow with its own role. The foreign key to user_account is checked with
+// the rights of the table owner, not of the caller.
+func TestWorkflowSchemaAPICreatesWorkflow(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
 	apiConfig := connConfigFromEnv(t, envAPIURL)
 	schema := migratorConfig.RuntimeParams["search_path"]
@@ -292,12 +299,6 @@ func TestWorkflowSchemaAPICreatesWorkflowWithoutReadingAccounts(t *testing.T) {
 
 	if _, err := insertWorkflow(ctx, api, mvpWorkflow()); err != nil {
 		t.Fatalf("area_api: %v", err)
-	}
-
-	_, err := api.Exec(ctx, "SELECT id FROM user_account")
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != insufficientPrivilege {
-		t.Fatalf("area_api reading user_account: got error %v, want %s (permission denied)", err, insufficientPrivilege)
 	}
 }
 
@@ -311,7 +312,7 @@ func migratedSchema(t *testing.T) (context.Context, *pgx.ConnConfig, *pgx.Conn) 
 		t.Fatalf("migrate: %v", err)
 	}
 	conn := connect(t, ctx, connConfig)
-	if _, err := conn.Exec(ctx, "INSERT INTO user_account (id) VALUES ($1)", ownerID); err != nil {
+	if _, err := conn.Exec(ctx, "INSERT INTO user_account (id, email) VALUES ($1, 'owner@example.com')", ownerID); err != nil {
 		t.Fatalf("create account: %v", err)
 	}
 	return ctx, connConfig, conn
