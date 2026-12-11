@@ -12,8 +12,11 @@ info:
     Every request carries the token of its calling service, `Authorization: Bearer <token>`
     (ADR 0022). Each service has its own token, and each operation lists the services allowed to
     call it in `x-callers`, among `api`, `scheduler` and `worker`:
-    - no token, a token of another scheme, or an unknown token: `401` (`unauthenticated`);
-    - a known caller that the operation does not list: `403` (`caller_not_allowed`).
+    - no token, a token of another scheme, or an unknown token: `401` (`unauthenticated`). The
+      token is checked before the request is read, whatever its body;
+    - a known caller that the operation does not list: `403` (`caller_not_allowed`);
+    - a request that does not follow this contract, or a body over 64 KiB: `400`
+      (`invalid_request`).
 
     The connectors service keeps the same list of callers per operation in its code, and a test
     keeps the two equal.
@@ -25,6 +28,8 @@ servers:
 tags:
   - name: health
     description: State of the connectors service
+  - name: subscriptions
+    description: Linking a service to a user (ADR 0016)
 security:
   - caller: []
 paths:
@@ -50,7 +55,110 @@ paths:
           $ref: "#/components/responses/CallerNotAllowed"
         "500":
           $ref: "#/components/responses/InternalError"
+  /subscriptions/{service}/authorization-url:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    post:
+      operationId: buildAuthorizationURL
+      tags: [subscriptions]
+      summary: Build the address of the consent page of a service
+      description: |
+        First step of linking a service (ADR 0016). The API has created the `state` and the PKCE
+        verifier, bound to the user of the session. It sends the `state`, the S256 challenge of
+        the verifier and its own callback address. The connectors add the client id, the scopes
+        and the other parameters of the service, and the challenge when the service accepts PKCE.
+        They store nothing.
+      x-callers: [api]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizationRequest"
+      responses:
+        "200":
+          description: Address of the consent page, to open in the browser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizationURL"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CallerNotAllowed"
+        "404":
+          $ref: "#/components/responses/UnknownService"
+        "503":
+          $ref: "#/components/responses/ServiceNotConfigured"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /subscriptions/{service}/link:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    post:
+      operationId: linkSubscription
+      tags: [subscriptions]
+      summary: Exchange the authorization code and record the Subscription
+      description: |
+        Last step of linking a service (ADR 0016), once the API has checked that the `state`
+        belongs to the user of the session, and consumed it. The connectors exchange the code with
+        the client secret, and the PKCE verifier when the service accepts PKCE. They then create
+        the Subscription of the user for this service, or update it, with its tokens (ADR 0008):
+        its state becomes `active`, and `reconnected_at` is set when it was `needs_reconnect`
+        (ADR 0010). No token is ever returned.
+      x-callers: [api]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LinkRequest"
+      responses:
+        "200":
+          description: The service is linked, or linked again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          description: |
+            A request that does not follow this contract (`invalid_request`), or a code that the
+            service refuses: unknown, expired, already used, or issued for another verifier or
+            callback address (`code_rejected`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CallerNotAllowed"
+        "404":
+          $ref: "#/components/responses/UnknownService"
+        "502":
+          description: |
+            The service did not answer the exchange, or gave an answer that cannot be read
+            (`provider_unavailable`). Nothing is recorded; the user links the service again later.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceNotConfigured"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
+  parameters:
+    ServiceId:
+      name: service
+      in: path
+      required: true
+      description: Catalogue id of a service (`github`).
+      schema:
+        type: string
+        pattern: ^[a-z][a-z0-9_]*$
   securitySchemes:
     caller:
       type: http
@@ -59,6 +167,28 @@ components:
         Token of the calling service (ADR 0022): `CONNECTORS_TOKEN_API`, `CONNECTORS_TOKEN_SCHEDULER`
         or `CONNECTORS_TOKEN_WORKER` on the connectors side, `CONNECTORS_TOKEN` on the caller side.
   responses:
+    InvalidRequest:
+      description: A request that does not follow this contract (`invalid_request`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InternalError"
+    UnknownService:
+      description: |
+        No service of the catalogue has this id, or the service is not linked through OAuth2
+        (`unknown_service`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InternalError"
+    ServiceNotConfigured:
+      description: |
+        The service is linked through OAuth2, but its client id or secret is not set on this server
+        (`service_not_configured`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/InternalError"
     Unauthenticated:
       description: No token, a token of another scheme, or an unknown token (`unauthenticated`).
       content:
@@ -86,12 +216,79 @@ components:
         status:
           type: string
           enum: [ok]
+    AuthorizationRequest:
+      type: object
+      additionalProperties: false
+      required: [state, code_challenge, redirect_uri]
+      properties:
+        state:
+          type: string
+          minLength: 1
+          description: The `state` created by the API, passed to the service as it is.
+        code_challenge:
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          description: |
+            S256 challenge of the PKCE verifier (RFC 7636): the base64url, without padding, of its
+            SHA-256. Ignored for a service that does not accept PKCE.
+        redirect_uri:
+          type: string
+          format: uri
+          description: Callback address of the API for this service, declared at the service.
+    AuthorizationURL:
+      type: object
+      additionalProperties: false
+      required: [authorization_url]
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+          description: Consent page of the service, to open in the browser.
+    LinkRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id, code, code_verifier, redirect_uri]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: The user who links the service, the one of the session that consumed the `state`.
+        code:
+          type: string
+          minLength: 1
+          description: Authorization code returned by the service, as the client received it.
+        code_verifier:
+          type: string
+          pattern: ^[A-Za-z0-9._~-]{43,128}$
+          description: PKCE verifier kept by the API with the `state` (RFC 7636).
+        redirect_uri:
+          type: string
+          format: uri
+          description: The callback address given to buildAuthorizationURL for this `state`.
+    Subscription:
+      type: object
+      additionalProperties: false
+      description: The link of the user to the service, without any token.
+      required: [service, state]
+      properties:
+        service:
+          type: string
+          description: Catalogue id of the service.
+        state:
+          type: string
+          enum: [active, needs_reconnect]
     InternalErrorCode:
       type: string
-      description: |
-        Stable code of an error of the internal API. The operations to come (#39, #48, #49) add
-        their own codes.
-      enum: [unauthenticated, caller_not_allowed, internal_error]
+      description: Stable code of an error of the internal API.
+      enum:
+        - invalid_request
+        - unauthenticated
+        - caller_not_allowed
+        - unknown_service
+        - code_rejected
+        - provider_unavailable
+        - service_not_configured
+        - internal_error
     InternalError:
       type: object
       additionalProperties: false

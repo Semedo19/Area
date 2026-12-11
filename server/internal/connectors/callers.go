@@ -29,7 +29,9 @@ const (
 // services that may call it: its x-callers.
 // TestInternalAPIAllowedCallersAreTheContractOnes keeps the two equal.
 var allowedCallers = map[string][]Caller{
-	"GetHealth": {CallerAPI},
+	"GetHealth":             {CallerAPI},
+	"BuildAuthorizationURL": {CallerAPI},
+	"LinkSubscription":      {CallerAPI},
 }
 
 // callerToken pairs a calling service with its token.
@@ -81,21 +83,35 @@ func bearerToken(r *http.Request) string {
 	return token
 }
 
-// authorize is the strict middleware of the internal API (ADR 0022): it tells
-// the calling service from its token, and lets through only the callers that
-// the operation allows. A refusal is logged with the operation, and the
-// caller when it is known, never with the token.
-func authorize(callers Callers, logger *slog.Logger) connectorsapi.StrictMiddlewareFunc {
+type callerKey struct{}
+
+// authenticate is the first check of the internal API (ADR 0022). It runs
+// before the request is read: a request without a known token gets 401,
+// whatever its body. The calling service goes on in the context. A refusal is
+// logged with the route, never with the token.
+func authenticate(callers Callers, logger *slog.Logger) connectorsapi.MiddlewareFunc {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			caller, ok := callers.identify(bearerToken(r))
+			if !ok {
+				logger.WarnContext(r.Context(), "internal call refused: unknown caller", slog.String("route", r.Pattern))
+				writeError(w, http.StatusUnauthorized, connectorsapi.InternalErrorCodeUnauthenticated,
+					"missing or unknown caller token")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller)))
+		})
+	}
+}
+
+// authorize is the strict middleware of the internal API (ADR 0022): it lets
+// through only the callers that the operation allows. A refusal is logged
+// with the operation and the caller.
+func authorize(logger *slog.Logger) connectorsapi.StrictMiddlewareFunc {
 	return func(next connectorsapi.StrictHandlerFunc, operationID string) connectorsapi.StrictHandlerFunc {
 		allowed := allowedCallers[operationID]
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-			caller, ok := callers.identify(bearerToken(r))
-			if !ok {
-				logger.WarnContext(ctx, "internal call refused: unknown caller", slog.String("operation", operationID))
-				writeError(w, http.StatusUnauthorized, connectorsapi.InternalErrorCodeUnauthenticated,
-					"missing or unknown caller token")
-				return nil, nil
-			}
+			caller, _ := ctx.Value(callerKey{}).(Caller)
 			if !slices.Contains(allowed, caller) {
 				logger.WarnContext(ctx, "internal call refused: caller not allowed",
 					slog.String("operation", operationID), slog.String("caller", string(caller)))
