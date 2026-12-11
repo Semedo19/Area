@@ -110,7 +110,8 @@ Une case vide : pas d'étape pour ce nœud.
 ## 5. Nouvel essai
 
 - Les essais et leurs délais croissants sont ceux de River. Le nombre maximal d'essais et les délais sont des valeurs
-  de configuration (#135).
+  de configuration (#135). En attendant, un run a 5 essais (`jobs.MaxAttempts`) : avec les délais de River, il arrive
+  en dead letter environ 6 minutes après le premier échec.
 - Le budget est **par run** : c'est le compteur de la tâche River. Un nœud tardif dispose donc de moins d'essais qu'un
   nœud du début. Le nombre d'essais de chaque étape est enregistré, ce qui permettrait de passer à un budget par nœud
   sans changer le modèle.
@@ -262,7 +263,7 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 | `missing_value` et `invalid_params` de la substitution, résultats d'un nœud `Outdated` | mergés (`Registry.Substitute`, #171, #177) |
 | Règles de l'ADR 0013 | prouvées par son PoC (`spikes/node-failure/POC.md`, branche `spike/node-failure`) : 11 scénarios, dont aucune réaction réussie refaite, les deux `403` distingués, le rejeu après correction et le doublon après un délai dépassé |
 | Non couvert par le PoC | la condition, deux rejeux simultanés, le `401` d'un jeton non renouvelable, un nœud ajouté avant le nœud en échec, la tâche de rattrapage périodique, la fenêtre de rétention |
-| Exécuteur de run | #48 |
+| Exécuteur de run | écrit et testé sur PostgreSQL (`worker.NewExecutor`, #48, `server/internal/database/executor_test.go` : run réussi dans chaque branche, échec définitif, dernier essai, échec avant la condition, nouvel essai, jeton refusé, connecteurs injoignables, rejeu, `node_removed`) ; branché dans le worker avec l'API interne des connecteurs (#205), d'ici là les runs attendent sans perdre d'essai (`worker.MissingExecutor`) |
 | Planificateur et runs `held` créés pendant une pause | #49 |
 | Nouveaux essais en configuration | #135 |
 | Protection des REActions contre les doublons | #136 |
