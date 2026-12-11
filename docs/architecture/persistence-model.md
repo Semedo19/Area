@@ -26,9 +26,10 @@ Tables présentes à ce jour :
 | `00009_create_accounts_and_sessions.sql` | colonnes de `user_account`, `user_session` | #37 |
 | `00010_create_subscriptions.sql` | `subscription`, sans les colonnes des jetons | #49 |
 | `00011_create_watches.sql` | `watch` | #49 |
+| `00012_create_occurrences.sql` | `occurrence` | #49 |
 
 À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39), leur
-chiffrement (#75), les occurrences, les runs et leurs étapes.
+chiffrement (#75), les runs et leurs étapes.
 
 ```mermaid
 erDiagram
@@ -37,6 +38,7 @@ erDiagram
   user_account ||--o{ subscription : "relie (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   subscription ||--o{ watch : "surveillée par (cascade)"
+  watch ||--o{ occurrence : "a vu (cascade)"
   user_account {
     uuid id PK
     text email
@@ -74,6 +76,12 @@ erDiagram
     text action
     jsonb params
     timestamptz cursor
+  }
+  occurrence {
+    uuid id PK
+    uuid watch_id FK
+    text external_id
+    timestamptz occurred_at
   }
   workflow_node {
     uuid workflow_id PK, FK
@@ -235,6 +243,25 @@ la plus ancienne activation de ses workflows, et supprime celles qu'aucun workfl
 - Le curseur ne bouge pas tant que la Subscription est à reconnecter : à la reconnexion, l'interrogation reprend où
   elle s'était arrêtée.
 
+### `occurrence`
+
+Un élément trouvé en interrogeant une surveillance, enregistré une seule fois par surveillance même si plusieurs
+interrogations le renvoient : c'est la déduplication des hooks. Elle ne garde que ce qui sert à la déduplication.
+
+| Colonne | Type | Défaut | Règle |
+| ------- | ---- | ------ | ----- |
+| `id` | `uuid` | `gen_random_uuid()` | clé primaire |
+| `watch_id` | `uuid` | | surveillance existante ; supprimée avec elle |
+| `external_id` | `text` | | 1 à 512 caractères ; l'identifiant de l'élément dans le service (tableau de l'ADR 0010) |
+| `occurred_at` | `timestamptz` | | non nul ; date de l'élément dans le service, à sa première lecture |
+
+- `UNIQUE (watch_id, external_id)` est la déduplication. L'ADR 0010 appelle cette colonne « identifiant
+  d'occurrence » ; elle s'appelle `external_id` pour ne pas se confondre avec `run.occurrence_id`, qui pointe l'`id`
+  de la ligne.
+- La purge supprime les occurrences plus anciennes que la fenêtre de rétention (`OCCURRENCE_RETENTION`, 30 jours par
+  défaut), par l'index `occurrence_occurred_at_idx`. Un élément plus ancien que la fenêtre est ignoré à
+  l'interrogation, pour qu'une occurrence purgée ne revienne pas comme nouvelle.
+
 ## 3. Ce que la base garantit
 
 Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le donne (`ConstraintName` dans pgx) :
@@ -270,6 +297,9 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `watch_action_check` | une Action qui n'est pas de la forme `service.nom` |
 | `watch_params_check` | des `params` qui ne sont pas un objet JSON |
 | `watch_subscription_id_fkey` | une surveillance d'une Subscription qui n'existe pas |
+| `occurrence_watch_id_external_id_key` | deux occurrences du même élément pour une surveillance : la déduplication |
+| `occurrence_external_id_check` | un identifiant vide ou de plus de 512 caractères |
+| `occurrence_watch_id_fkey` | une occurrence d'une surveillance qui n'existe pas |
 | `subscription_user_id_service_key` | deux Subscriptions d'un compte au même service |
 | `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
 | `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
@@ -305,7 +335,7 @@ qui dépendent du catalogue (types existants, paramètres, key paths) relèvent 
 flowchart LR
   a["DELETE user_account"] -->|"ON DELETE CASCADE"| w["ses workflows"] -->|"ON DELETE CASCADE"| n["leurs nœuds"]
   a -->|"ON DELETE CASCADE"| s["ses sessions"]
-  a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"] -->|"ON DELETE CASCADE"| wa["leurs surveillances"]
+  a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"] -->|"ON DELETE CASCADE"| wa["leurs surveillances"] -->|"ON DELETE CASCADE"| o["leurs occurrences"]
 ```
 
 - Supprimer un compte supprime ses sessions, ses Subscriptions, ses workflows et leurs nœuds, dans la même
@@ -313,7 +343,7 @@ flowchart LR
   suppression, relève des connecteurs (#128).
 - Supprimer un workflow supprime ses nœuds. L'historique de ses runs suivra la même règle quand la table des runs
   existera.
-- Supprimer une Subscription supprime ses surveillances.
+- Supprimer une Subscription supprime ses surveillances et leurs occurrences.
 - **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
   lignes de nœuds dans une transaction (ADR 0007). Une clé étrangère vers `workflow_node` aurait donc deux effets,
   aussi mauvais l'un que l'autre :
@@ -336,6 +366,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `watch` | — | lecture, écriture | — | — |
+| `occurrence` | — | lecture, `INSERT`, `DELETE` | — | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
 | `river_leader`, `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
@@ -368,7 +399,8 @@ Pour les tables de River :
   désactivé dans la configuration River du worker, `worker.RiverConfig` (§6).
 
 Pour les tables des hooks (ADR 0010) :
-- le planificateur seul tient les surveillances ;
+- le planificateur seul tient les surveillances et les occurrences. Il ne modifie jamais une occurrence : il
+  l'enregistre, puis la purge ;
 
 ## 6. Choix et coûts acceptés
 
@@ -431,6 +463,9 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestWatchSchemaRejectsInvalidRows` | 5 lignes interdites, chacune refusée par la contrainte attendue (§3), dont des `params` identiques dans un autre ordre | conforme (11/12/2026) |
 | `TestWatchSchemaDeletesWatchesWithTheirSubscription` | après suppression de la Subscription : 0 surveillance | conforme (11/12/2026) |
 | `TestWatchSchemaGrants` | 4 rôles × 5 droits de table, comme au §5 | conforme (11/12/2026) |
+| `TestOccurrenceSchemaRejectsInvalidRows` | 3 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
+| `TestOccurrenceSchemaDeletesOccurrencesWithTheirWatch` | après suppression de la Subscription : 0 occurrence | conforme (11/12/2026) |
+| `TestOccurrenceSchemaGrants` | 4 rôles × 5 droits de table, comme au §5 | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
