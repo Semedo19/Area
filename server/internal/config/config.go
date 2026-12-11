@@ -72,15 +72,29 @@ type LookupFunc func(key string) (value string, ok bool)
 // Load reads the configuration through lookup. It reports every invalid
 // variable at once, not only the first one.
 func Load(lookup LookupFunc) (Config, error) {
+	cfg, err := parseShared(lookup)
+	if err != nil {
+		return Config{}, invalid(err)
+	}
+	return cfg, nil
+}
+
+// parseShared reads the settings shared by the services, and joins the
+// errors of every invalid variable.
+func parseShared(lookup LookupFunc) (Config, error) {
 	port, portErr := parsePort(lookup, EnvPort, defaultPort)
 	level, levelErr := parseLogLevel(lookup)
 	db, dbErr := parseDatabase(lookup)
 	webOrigin, webOriginErr := parseWebOrigin(lookup)
 	timeouts, outboundErr := parseOutbound(lookup)
 	if err := errors.Join(portErr, levelErr, dbErr, webOriginErr, outboundErr); err != nil {
-		return Config{}, fmt.Errorf("invalid configuration: %w", err)
+		return Config{}, err
 	}
 	return Config{Port: port, LogLevel: level, Database: db, WebOrigin: webOrigin, Outbound: timeouts}, nil
+}
+
+func invalid(err error) error {
+	return fmt.Errorf("invalid configuration: %w", err)
 }
 
 // read returns the value of key, and false when it is unset or empty.

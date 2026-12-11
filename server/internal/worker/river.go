@@ -8,9 +8,9 @@ import (
 	"github.com/riverqueue/river"
 )
 
-// RiverConfig returns the River configuration of the worker. cmd/worker
-// builds its client with it (#46), and so do the tests that run River as
-// area_worker: they check the configuration that is deployed.
+// RiverConfig returns the River configuration of the worker. Run builds its
+// client with it, and so do the tests that run River as area_worker: they
+// check the configuration that is deployed.
 //
 // The reindexer is off: REINDEX needs the table owner or the MAINTAIN
 // privilege on river_job, and area_worker has neither
