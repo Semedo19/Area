@@ -9,7 +9,8 @@
     "login": "Log in",
     "register": "Sign up",
     "signedInAs": "Signed in as {{email}}",
-    "logout": "Log out"
+    "logout": "Log out",
+    "menu": "Menu"
   },
   "language": {
     "label": "Language",

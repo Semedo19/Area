@@ -8,72 +8,100 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { fieldErrors, FieldError, toUiError, UiError } from '../../core/api-errors';
-import { FieldErrors } from '../../shared/field-errors/field-errors';
+import { toUiError, UiError } from '../../core/api-errors';
+import { applyServerErrors, messages, PASSWORD_LIMITS } from '../../core/form-errors';
 import { ResendConfirmation } from '../../shared/resend-confirmation/resend-confirmation';
-
-const PASSWORD_MIN = 8;
-const PASSWORD_MAX = 128;
-
-type Field = 'email' | 'password';
 
 @Component({
   selector: 'app-register',
-  imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, FieldErrors, ResendConfirmation],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    TranslocoPipe,
+    MatButtonModule,
+    MatCardModule,
+    MatFormFieldModule,
+    MatInputModule,
+    ResendConfirmation,
+  ],
   template: `
-    <h1>{{ 'register.title' | transloco }}</h1>
-    @if (registeredEmail(); as email) {
-      <div #done class="form-success" role="status" tabindex="-1">
-        <p>{{ 'register.checkEmail' | transloco: { email } }}</p>
-      </div>
-      <section aria-labelledby="resend-title">
-        <h2 id="resend-title">{{ 'resend.title' | transloco }}</h2>
-        <app-resend-confirmation [initialEmail]="email" />
-      </section>
-      <p>
-        <a routerLink="/login">{{ 'register.toLogin' | transloco }}</a>
-      </p>
-    } @else {
-      <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-        @if (error(); as err) {
-          <div #summary class="form-error" role="alert" tabindex="-1">
-            {{ err.key | transloco }}
-          </div>
-        }
-        <label for="email">{{ 'auth.email' | transloco }}</label>
-        <input
-          id="email"
-          type="email"
-          autocomplete="email"
-          formControlName="email"
-          [attr.aria-invalid]="errorsFor('email').length > 0"
-          [attr.aria-describedby]="errorsFor('email').length ? 'email-error' : null"
-        />
-        <app-field-errors fieldId="email" [errors]="errorsFor('email')" />
+    <div class="page">
+      <mat-card class="card" appearance="outlined">
+        <mat-card-content>
+          <h1>{{ 'register.title' | transloco }}</h1>
+          @if (registeredEmail(); as email) {
+            <div #done class="form-success" role="status" tabindex="-1">
+              {{ 'register.checkEmail' | transloco: { email } }}
+            </div>
+            <section aria-labelledby="resend-title">
+              <h2 id="resend-title">{{ 'resend.title' | transloco }}</h2>
+              <app-resend-confirmation [initialEmail]="email" />
+            </section>
+            <p class="card-footer">
+              <a routerLink="/login">{{ 'register.toLogin' | transloco }}</a>
+            </p>
+          } @else {
+            @if (error(); as err) {
+              <div #summary class="form-error" role="alert" tabindex="-1">
+                {{ err.key | transloco }}
+              </div>
+            }
+            <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'auth.email' | transloco }}</mat-label>
+                <input
+                  matInput
+                  id="email"
+                  type="email"
+                  autocomplete="email"
+                  formControlName="email"
+                />
+                <mat-error id="email-error">
+                  @for (m of messages(form.controls.email); track m.key) {
+                    {{ m.key | transloco: m.params }}
+                  }
+                </mat-error>
+              </mat-form-field>
 
-        <label for="password">{{ 'auth.password' | transloco }}</label>
-        <input
-          id="password"
-          type="password"
-          autocomplete="new-password"
-          formControlName="password"
-          [attr.aria-invalid]="errorsFor('password').length > 0"
-          aria-describedby="password-hint"
-        />
-        <p id="password-hint" class="hint">{{ 'register.passwordHint' | transloco: limits }}</p>
-        <app-field-errors fieldId="password" [errors]="errorsFor('password')" />
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'auth.password' | transloco }}</mat-label>
+                <input
+                  matInput
+                  id="password"
+                  type="password"
+                  autocomplete="new-password"
+                  formControlName="password"
+                />
+                <mat-hint>{{ 'register.passwordHint' | transloco: limits }}</mat-hint>
+                <mat-error id="password-error">
+                  @for (m of messages(form.controls.password); track m.key) {
+                    {{ m.key | transloco: m.params }}
+                  }
+                </mat-error>
+              </mat-form-field>
 
-        <button type="submit" [disabled]="pending()">{{ 'register.submit' | transloco }}</button>
-      </form>
-      <p>
-        {{ 'register.haveAccount' | transloco }}
-        <a routerLink="/login">{{ 'register.toLogin' | transloco }}</a>
-      </p>
-    }
+              <div class="form-actions">
+                <button mat-flat-button type="submit" [disabled]="pending()">
+                  {{ 'register.submit' | transloco }}
+                </button>
+              </div>
+            </form>
+            <p class="card-footer">
+              {{ 'register.haveAccount' | transloco }}
+              <a routerLink="/login">{{ 'register.toLogin' | transloco }}</a>
+            </p>
+          }
+        </mat-card-content>
+      </mat-card>
+    </div>
   `,
 })
 export class Register {
@@ -82,9 +110,9 @@ export class Register {
   private readonly summary = viewChild<ElementRef<HTMLElement>>('summary');
   private readonly done = viewChild<ElementRef<HTMLElement>>('done');
 
-  protected readonly limits = { min: `${PASSWORD_MIN}`, max: `${PASSWORD_MAX}` };
+  protected readonly messages = messages;
+  protected readonly limits = PASSWORD_LIMITS;
   protected readonly pending = signal(false);
-  protected readonly submitted = signal(false);
   protected readonly error = signal<UiError | null>(null);
   protected readonly registeredEmail = signal<string | null>(null);
   protected readonly form = new FormGroup({
@@ -93,32 +121,14 @@ export class Register {
       nonNullable: true,
       validators: [
         Validators.required,
-        Validators.minLength(PASSWORD_MIN),
-        Validators.maxLength(PASSWORD_MAX),
+        Validators.minLength(Number(PASSWORD_LIMITS.min)),
+        Validators.maxLength(Number(PASSWORD_LIMITS.max)),
       ],
     }),
   });
 
-  protected errorsFor(field: Field): readonly Pick<FieldError, 'key' | 'params'>[] {
-    const control = this.form.controls[field];
-    if (this.submitted() && control.hasError('required')) {
-      return [{ key: 'errors.required', params: {} }];
-    }
-    if (this.submitted() && control.hasError('minlength')) {
-      return [{ key: 'errors.validation.password_too_short', params: this.limits }];
-    }
-    if (this.submitted() && control.hasError('maxlength')) {
-      return [{ key: 'errors.validation.password_too_long', params: this.limits }];
-    }
-    const server = fieldErrors(this.error(), field);
-    if (this.error()?.code === 'email_already_registered' && field === 'email') {
-      return [{ key: 'errors.api.email_already_registered', params: {} }];
-    }
-    return server;
-  }
-
   protected async submit(): Promise<void> {
-    this.submitted.set(true);
+    this.form.markAllAsTouched();
     if (this.form.invalid || this.pending()) {
       return;
     }
@@ -130,7 +140,9 @@ export class Register {
       this.registeredEmail.set(credentials.email);
       this.focus(this.done);
     } catch (error: unknown) {
-      this.error.set(toUiError(error));
+      const uiError = toUiError(error);
+      this.error.set(uiError);
+      applyServerErrors(this.form, uiError);
       this.focus(this.summary);
     } finally {
       this.pending.set(false);
