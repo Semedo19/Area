@@ -37,6 +37,7 @@ describe('Login page', () => {
       'Adresse e-mail ou mot de passe incorrect.',
     );
     expect((page.root().querySelector('#password') as HTMLInputElement).value).toBe('');
+    expect(page.root().querySelector('#password-error')).toBeNull();
     await vi.waitFor(() => expect(document.activeElement?.getAttribute('role')).toBe('alert'));
     expect(TestBed.inject(Router).url).toBe('/login');
   });
@@ -55,9 +56,11 @@ describe('Login page', () => {
   it('asks for the empty fields without calling the API', async () => {
     const page = await openPage('/login');
     await page.submit();
-    page.harness.detectChanges();
-    expect(page.root().querySelectorAll('.field-error').length).toBe(2);
-    expect(page.root().querySelector('#email')?.getAttribute('aria-invalid')).toBe('true');
+    await page.settle();
+    expect(page.root().querySelectorAll('mat-error').length).toBe(2);
+    const email = page.root().querySelector('#email') as HTMLInputElement;
+    expect(email.getAttribute('aria-describedby')).toContain('email-error');
+    expect(email.getAttribute('aria-required')).toBe('true');
     page.backend.expectNone('/api/auth/session');
   });
 });

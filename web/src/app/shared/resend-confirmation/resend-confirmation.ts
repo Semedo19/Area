@@ -1,39 +1,64 @@
 import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
 import { AuthService } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError, UiError } from '../../core/api-errors';
+import { messages } from '../../core/form-errors';
 
 @Component({
   selector: 'app-resend-confirmation',
-  imports: [ReactiveFormsModule, TranslocoPipe],
+  imports: [
+    ReactiveFormsModule,
+    TranslocoPipe,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+  ],
   template: `
     <form class="resend" (ngSubmit)="submit()" novalidate>
-      <label for="resend-email">{{ 'auth.email' | transloco }}</label>
-      <input
-        id="resend-email"
-        type="email"
-        autocomplete="email"
-        [formControl]="email"
-        [attr.aria-invalid]="email.invalid && email.touched"
-      />
-      <button type="submit" [disabled]="pending()">{{ 'resend.submit' | transloco }}</button>
-      <p role="status">
-        @if (sent()) {
-          {{ 'resend.sent' | transloco }}
-        }
-        @if (error(); as err) {
-          <span class="form-error">{{ err.key | transloco }}</span>
-        }
-      </p>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'auth.email' | transloco }}</mat-label>
+        <input matInput id="resend-email" type="email" autocomplete="email" [formControl]="email" />
+        <mat-error>
+          @for (m of messages(email); track m.key) {
+            {{ m.key | transloco: m.params }}
+          }
+        </mat-error>
+      </mat-form-field>
+      <button mat-stroked-button type="submit" [disabled]="pending()">
+        {{ 'resend.submit' | transloco }}
+      </button>
     </form>
+    <div role="status">
+      @if (sent()) {
+        <p class="form-success">{{ 'resend.sent' | transloco }}</p>
+      }
+      @if (error(); as err) {
+        <p class="form-error">{{ err.key | transloco }}</p>
+      }
+    </div>
+  `,
+  styles: `
+    .resend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.5rem;
+    }
+    mat-form-field {
+      flex: 1 1 14rem;
+    }
   `,
 })
 export class ResendConfirmation implements OnInit {
   private readonly auth = inject(AuthService);
 
   readonly initialEmail = input('');
+  protected readonly messages = messages;
   protected readonly email = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required],

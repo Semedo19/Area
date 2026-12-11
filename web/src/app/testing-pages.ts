@@ -3,8 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Routes } from '@angular/router';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { authInterceptor } from './core/auth.interceptor';
+import { TouchedErrorStateMatcher } from './core/error-state';
 import { Confirm } from './pages/confirm/confirm';
 import { Login } from './pages/login/login';
 import { Register } from './pages/register/register';
@@ -28,6 +30,7 @@ export async function openPage(url: string) {
       provideRouter(routes),
       provideHttpClient(withInterceptors([authInterceptor])),
       provideHttpClientTesting(),
+      { provide: ErrorStateMatcher, useClass: TouchedErrorStateMatcher },
     ],
   });
   const harness = await RouterTestingHarness.create(url);
