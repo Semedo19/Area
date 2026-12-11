@@ -32,6 +32,8 @@ tags:
     description: State of the connectors service
   - name: subscriptions
     description: Linking a service to a user (ADR 0016)
+  - name: reactions
+    description: REActions executed for the worker
 security:
   - caller: []
 paths:
@@ -156,6 +158,50 @@ paths:
                 $ref: "#/components/schemas/InternalError"
         "503":
           $ref: "#/components/responses/ServiceNotConfigured"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /reactions/execute:
+    post:
+      operationId: executeReaction
+      tags: [reactions]
+      summary: Execute a REAction for the owner of a workflow
+      description: |
+        Executes one REAction of a run (ADR 0013), with the parameters the worker has already
+        substituted (ADR 0009). The connectors check the parameters against the declaration of the
+        node type, call the service, and check the published keys against it.
+
+        A failure of the node is an answer, not an error of this API: `422` with the code that the
+        connector chose in the closed list of `ReactionErrorCode`, and whether a new try is worth
+        it. The worker records it in the step. Any other answer means that the call itself failed,
+        and the worker counts it as `connectors_unavailable`.
+
+        `run_id` and `node_id` only tie the logs of the worker and of the connectors together.
+      x-callers: [worker]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecuteReactionRequest"
+      responses:
+        "200":
+          description: The REAction succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReactionResult"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CallerNotAllowed"
+        "422":
+          description: The REAction failed, as its connector classified it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReactionFailure"
         "500":
           $ref: "#/components/responses/InternalError"
 components:
@@ -312,3 +358,66 @@ components:
         message:
           type: string
           description: Technical detail, without any secret.
+    ExecuteReactionRequest:
+      type: object
+      additionalProperties: false
+      required: [run_id, node_id, user_id, node_type, params]
+      properties:
+        run_id:
+          type: string
+          format: uuid
+        node_id:
+          type: string
+          pattern: "^node_[1-9][0-9]*$"
+        user_id:
+          type: string
+          format: uuid
+          description: Owner of the workflow, whose subscription to the service is used.
+        node_type:
+          type: string
+          description: Identifier of the REAction in the catalogue, such as `discord.send_message`.
+        params:
+          type: object
+          additionalProperties: true
+          description: Parameters after key path substitution, each with its declared JSON type.
+    ReactionResult:
+      type: object
+      additionalProperties: false
+      required: [outputs]
+      properties:
+        outputs:
+          type: object
+          additionalProperties: true
+          description: Keys published by the REAction, as its declaration gives them.
+    ReactionErrorCode:
+      type: string
+      description: |
+        Code of a failed REAction: the codes of `StepErrorCode` in the public contract that a
+        connector may choose (ADR 0013). The worker adds its own (`connectors_unavailable`,
+        `node_removed`, `worker_lost`), and substitution adds `missing_value`. A test keeps this list
+        inside `StepErrorCode`.
+      enum:
+        - service_unavailable
+        - rate_limited
+        - network_error
+        - timeout
+        - invalid_response
+        - bad_request
+        - forbidden
+        - not_found
+        - token_rejected
+        - invalid_params
+        - unknown_node_type
+    ReactionFailure:
+      type: object
+      additionalProperties: false
+      required: [code, message, retryable]
+      properties:
+        code:
+          $ref: "#/components/schemas/ReactionErrorCode"
+        message:
+          type: string
+          description: Readable detail, without any token nor secret, recorded in the step.
+        retryable:
+          type: boolean
+          description: Whether a new try is worth it (temporary failure).

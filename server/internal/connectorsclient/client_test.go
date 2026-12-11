@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"area/server/internal/config"
 	"area/server/internal/connectors"
 	"area/server/internal/connectorsclient"
+	"area/server/internal/node"
 	"area/server/internal/secret"
 )
 
@@ -28,7 +32,8 @@ func connectorsServer(t *testing.T) *httptest.Server {
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
 	logger := slog.New(slog.DiscardHandler)
-	server := httptest.NewServer(connectors.NewRouter(callers, connectors.NewServer(nil, nil, nil, logger), logger))
+	server := httptest.NewServer(connectors.NewRouter(callers,
+		connectors.NewServer(testRegistry(), nil, nil, http.DefaultClient, logger), logger))
 	t.Cleanup(server.Close)
 	return server
 }
@@ -81,5 +86,92 @@ func TestClientReportsUnreachableConnectors(t *testing.T) {
 
 	if err == nil || errors.Is(err, connectorsclient.ErrRefused) || !strings.Contains(err.Error(), "reach the connectors") {
 		t.Fatalf("Health() = %v, want an error that the connectors are unreachable", err)
+	}
+}
+
+func text(s string) node.Text { return node.Text{"en": s, "fr": s} }
+
+// postNode is a REAction that succeeds, or fails as its "outcome" param says.
+type postNode struct{}
+
+func (postNode) Spec() node.Spec {
+	return node.Spec{
+		ID: "chat.post", Name: text("Post"), Description: text("Post"),
+		Params:  []node.Param{{ID: "outcome", Type: node.TypeString, Required: true, Name: text("outcome"), Description: text("outcome")}},
+		Outputs: []node.Output{{ID: "url", Type: node.TypeString, Name: text("url")}},
+	}
+}
+
+func (postNode) Validate(node.Values) []node.ParamError { return nil }
+
+func (postNode) Execute(_ context.Context, in node.ExecInput) (node.Values, error) {
+	if in.Params["outcome"] == "ok" {
+		return node.Values{"url": "https://chat.test/1"}, nil
+	}
+	return nil, node.Temporary(node.CodeRateLimited, "the service answered 429")
+}
+
+func testRegistry() *node.Registry {
+	reg, err := node.NewRegistry(node.Service{
+		Spec:      node.ServiceSpec{ID: "chat", Name: text("Chat"), Description: text("Chat"), Subscription: node.SubscriptionOAuth2},
+		Reactions: []node.Reaction{postNode{}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return reg
+}
+
+func reaction(outcome string) connectorsclient.Reaction {
+	return connectorsclient.Reaction{
+		RunID: uuid.New(), NodeID: "node_2", UserID: uuid.New(), NodeType: "chat.post",
+		Params: map[string]any{"outcome": outcome},
+	}
+}
+
+func TestClientExecutesAReaction(t *testing.T) {
+	server := connectorsServer(t)
+
+	out, err := client(t, server.URL, workerToken).ExecuteReaction(context.Background(), reaction("ok"))
+
+	if err != nil || out["url"] != "https://chat.test/1" {
+		t.Fatalf("ExecuteReaction() = %v, %v, want the url", out, err)
+	}
+}
+
+// The failure of the node comes back as the *node.Error its connector
+// classified, for the worker to record.
+func TestClientReturnsTheFailureOfTheNode(t *testing.T) {
+	server := connectorsServer(t)
+
+	_, err := client(t, server.URL, workerToken).ExecuteReaction(context.Background(), reaction("rate_limited"))
+
+	var failure *node.Error
+	if !errors.As(err, &failure) || failure.Code != node.CodeRateLimited || !failure.Retryable {
+		t.Fatalf("ExecuteReaction() = %v, want the temporary rate_limited failure", err)
+	}
+}
+
+// A refusal of the connectors is a wrong configuration of the caller, not a
+// failure of the node.
+func TestClientReportsARefusedExecution(t *testing.T) {
+	server := connectorsServer(t)
+
+	_, err := client(t, server.URL, schedulerToken).ExecuteReaction(context.Background(), reaction("ok"))
+
+	if !errors.Is(err, connectorsclient.ErrRefused) || errors.As(err, new(*node.Error)) {
+		t.Fatalf("ExecuteReaction() = %v, want ErrRefused", err)
+	}
+}
+
+func TestClientReportsUnreachableConnectorsOnExecution(t *testing.T) {
+	server := connectorsServer(t)
+	url := server.URL
+	server.Close()
+
+	_, err := client(t, url, workerToken).ExecuteReaction(context.Background(), reaction("ok"))
+
+	if err == nil || errors.As(err, new(*node.Error)) || !strings.Contains(err.Error(), "reach the connectors") {
+		t.Fatalf("ExecuteReaction() = %v, want an error that the connectors are unreachable", err)
 	}
 }

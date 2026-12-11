@@ -39,10 +39,9 @@ func run() int {
 	// kills the process instead of waiting for the shutdown.
 	context.AfterFunc(ctx, stop)
 
-	// A badly declared node type stops the start-up (ADR 0012). The registry,
-	// and the outbound client given to every node type, will be served by the
-	// operations that need them (#48, #49).
-	if _, err := connectors.NewRegistry(); err != nil {
+	// A badly declared node type stops the start-up (ADR 0012).
+	registry, err := connectors.NewRegistry()
+	if err != nil {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
 	}
@@ -53,6 +52,7 @@ func run() int {
 		slog.Duration("connect_timeout", timeouts.Connect),
 		slog.Duration("header_timeout", timeouts.Header),
 		slog.Duration("timeout", timeouts.Total))
+	client := outbound.New(timeouts)
 
 	pool, err := database.Open(ctx, cfg.Database)
 	if err != nil {
@@ -64,7 +64,7 @@ func run() int {
 	// The services linked through OAuth2 (ADR 0016), and the OAuth App of
 	// GitHub (ADR 0019).
 	providers := connectors.NewProviders(cfg.GitHub)
-	server := connectors.NewServer(providers, connectors.NewPostgresStore(pool), outbound.New(timeouts), logger)
+	server := connectors.NewServer(registry, providers, connectors.NewPostgresStore(pool), client, logger)
 
 	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))

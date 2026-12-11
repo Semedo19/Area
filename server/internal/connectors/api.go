@@ -10,20 +10,24 @@ import (
 
 	"area/server/internal/generated/connectorsapi"
 	"area/server/internal/httpserver"
+	"area/server/internal/node"
 )
 
 // BaseURL is the prefix of every route of the internal API, the servers entry
 // of server/contracts/connectors.yaml.
 const BaseURL = "/internal"
 
-// MaxBodyBytes bounds the body of a request. The largest body of the
-// internal contract, a link request, stays far below.
+// MaxBodyBytes bounds the body of a request. The largest bodies of the
+// internal contract, a link request and the params of a REAction, stay far
+// below.
 const MaxBodyBytes = 64 << 10
 
 // Server implements every operation of the internal contract
-// (connectorsapi.StrictServerInterface). The operations that poll an Action
-// (#49) and run a REAction (#48) come with their tickets.
+// (connectorsapi.StrictServerInterface). The operation that polls an Action
+// (#49) comes with its ticket.
 type Server struct {
+	// registry holds the node types of every service.
+	registry *node.Registry
 	// providers are the services linked through OAuth2, by catalogue id.
 	providers map[string]OAuth2Provider
 	store     SubscriptionStore
@@ -36,10 +40,11 @@ type Server struct {
 
 var _ connectorsapi.StrictServerInterface = (*Server)(nil)
 
-// NewServer returns the operations of the connectors: providers link their
-// services, store keeps the subscriptions, client calls the services.
-func NewServer(providers map[string]OAuth2Provider, store SubscriptionStore, client *http.Client, logger *slog.Logger) *Server {
-	return &Server{providers: providers, store: store, client: client, logger: logger, now: time.Now}
+// NewServer returns the operations of the connectors: registry runs the node
+// types, providers link their services, store keeps the subscriptions, client
+// calls the services.
+func NewServer(registry *node.Registry, providers map[string]OAuth2Provider, store SubscriptionStore, client *http.Client, logger *slog.Logger) *Server {
+	return &Server{registry: registry, providers: providers, store: store, client: client, logger: logger, now: time.Now}
 }
 
 // GetHealth answers as soon as the service serves requests (SYS-HEALTH).
