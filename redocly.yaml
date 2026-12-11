@@ -2,8 +2,6 @@
 #   npx -y @redocly/cli@2.44.0 lint --lint-config=error
 # --lint-config=error fait échouer le lint sur une faute dans ce fichier (règle
 # mal nommée, where mal écrit), qui sinon désactive une règle en silence.
-# Le contrat interne server/contracts/connectors.yaml s'ajoutera à apis dans la
-# PR qui le crée.
 # recommended-strict : chaque règle du jeu recommended est une erreur, pas un
 # avertissement. Un endpoint sans réponse d'erreur fait donc échouer la CI ;
 # une exception se justifie dans .redocly.lint-ignore.yaml.
@@ -13,6 +11,8 @@ extends:
 apis:
   public:
     root: contracts/openapi.yaml
+  internal:
+    root: server/contracts/connectors.yaml
 
 rules:
   # ADR 0006 : un objet refuse les champs non déclarés. Chaque objet déclare

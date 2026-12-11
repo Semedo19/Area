@@ -1,0 +1,11 @@
+# oapi-codegen configuration of the internal API of the connectors (ADR 0005,
+# ADR 0011, ADR 0022), run by go generate (generate.go). The output holds the
+# server of the connectors and the client of the services that call them. It is
+# never committed.
+package: connectorsapi
+output: ../generated/connectorsapi/connectorsapi.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  client: true
