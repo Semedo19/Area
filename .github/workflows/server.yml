@@ -34,8 +34,11 @@ on:
 permissions:
   contents: read
 
-# On a pull request, a new push cancels the run still in progress. On main,
-# every merge gets its own complete run, and the weekly run its own group.
+# On a pull request, a new push cancels the run still in progress. On main, a
+# run in progress is never cancelled; GitHub keeps only one waiting run per
+# group, so a third merge replaces the waiting run of the second. The latest
+# merge always gets its run, which is the one the mirror reads. The weekly
+# run has its own group.
 concurrency:
   group: server-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -74,15 +77,19 @@ jobs:
         run: go vet ./...
 
       # The linter version is pinned here (ADR 0011). The action runs
-      # golangci-lint run and keeps its analysis cache between runs.
+      # golangci-lint run and keeps its analysis cache between runs. With the
+      # formatters of .golangci.yml, run also fails on a badly formatted file.
       - name: Lint
+        id: lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.16.0
           working-directory: server
 
-      # The binary the action installed, on the PATH.
-      - name: Format
+      # When Lint fails, shows the formatting changes to make, if any. The
+      # binary the action installed is on the PATH.
+      - name: Formatting diff
+        if: failure() && steps.lint.outcome == 'failure'
         run: golangci-lint fmt --diff
 
   test:
@@ -155,13 +162,13 @@ jobs:
       - name: Generate
         run: go generate ./...
 
-      # A database test without its URL is skipped, not failed: the last
-      # check makes sure that none was skipped here.
+      # A database test without its URL is skipped, not failed. Here every
+      # test must run: a skipped test, whatever its reason, fails the job.
       - name: Tests
         run: |
           go test -race -count=1 -v ./... 2>&1 | tee "$RUNNER_TEMP/test.log"
-          if grep -q 'no database to test' "$RUNNER_TEMP/test.log"; then
-            echo "::error::database tests were skipped"
+          if grep -- '--- SKIP' "$RUNNER_TEMP/test.log"; then
+            echo "::error::tests were skipped"
             exit 1
           fi
 
@@ -205,9 +212,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # BuildKit keeps its layers in the Actions cache: when the server did
-      # not change, nothing is built and nothing is pulled, neither the
-      # golang image from Docker Hub, which limits anonymous pulls, nor the
-      # Go modules.
+      # not change, the build stage is neither rebuilt nor pulled, neither
+      # the golang image from Docker Hub, which limits anonymous pulls, nor
+      # the Go modules. Only the last layer of each image, the copy of its
+      # binary onto the distroless image of gcr.io, is made again.
       # On a cache miss, the images of Docker Hub (the golang image, the
       # Dockerfile frontend) come through mirror.gcr.io, Google's public
       # cache of Docker Hub; BuildKit falls back to Docker Hub when the
@@ -222,8 +230,10 @@ jobs:
       # One build per target of server/Dockerfile, as compose.yaml builds
       # them: a go generate that needs a tool missing from the golang image
       # fails here, not on the next docker compose up. The targets share
-      # their build stage: the first build makes it and writes the cache, the
-      # others reuse it from the same builder.
+      # their build stage: migrate writes it to the Actions cache (mode=max
+      # keeps the build stage), and every build reads it from there. A
+      # cache imported by one build is not reused by the next one, so each
+      # build needs its own cache-from, or the golang image is pulled again.
       - name: Build migrate
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -241,6 +251,7 @@ jobs:
           build-contexts: contracts=contracts
           target: scheduler
           push: false
+          cache-from: type=gha,scope=server-images
 
       - name: Build worker
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -249,6 +260,7 @@ jobs:
           build-contexts: contracts=contracts
           target: worker
           push: false
+          cache-from: type=gha,scope=server-images
 
       - name: Build connectors
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -257,6 +269,7 @@ jobs:
           build-contexts: contracts=contracts
           target: connectors
           push: false
+          cache-from: type=gha,scope=server-images
 
       - name: Build api
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -265,3 +278,4 @@ jobs:
           build-contexts: contracts=contracts
           target: api
           push: false
+          cache-from: type=gha,scope=server-images
