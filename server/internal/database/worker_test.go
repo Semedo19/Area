@@ -123,24 +123,36 @@ func TestWorkerLetsRunsInProgressFinishOnStop(t *testing.T) {
 	}
 }
 
-func TestWorkerCancelsRunsWithoutExecutor(t *testing.T) {
+// TestWorkerKeepsRunsWithoutExecutor: until the executor exists, a run job is
+// put back for later, without counting an attempt, and logged: no run is
+// lost.
+func TestWorkerKeepsRunsWithoutExecutor(t *testing.T) {
 	ctx, scheduler, workerPool, migrator := workerSetup(t)
 	ids := queueRuns(t, ctx, scheduler, 1)
 
 	logs := &recordedLogs{}
 	stopWorker := startWorker(t, ctx, workerPool, 1, worker.MissingExecutor(slog.New(logs)), slog.New(logs))
 
-	waitFor(t, 30*time.Second, "the job to be cancelled", func() bool {
-		return rowExists(ctx, migrator, "SELECT true FROM river_job WHERE id = $1 AND state = 'cancelled'", ids[0])
+	waitFor(t, 30*time.Second, "the job to be put back for later", func() bool {
+		return rowExists(ctx, migrator, `SELECT true FROM river_job WHERE id = $1 AND state = 'scheduled'
+			AND scheduled_at > now() + interval '4 minutes'`, ids[0])
 	})
 	stopWorker()
 
+	var attempt, maxAttempts int
+	err := migrator.QueryRow(ctx, "SELECT attempt, max_attempts FROM river_job WHERE id = $1", ids[0]).Scan(&attempt, &maxAttempts)
+	if err != nil {
+		t.Fatalf("read the job: %v", err)
+	}
+	if attempt >= maxAttempts {
+		t.Fatalf("attempt %d of %d: the wait used up the attempts", attempt, maxAttempts)
+	}
 	logged := false
-	for _, record := range logs.atLeast(slog.LevelError) {
-		logged = logged || record.Message == "run not executed: no executor yet"
+	for _, record := range logs.atLeast(slog.LevelWarn) {
+		logged = logged || record.Message == "run waiting: no executor yet"
 	}
 	if !logged {
-		t.Fatal("the run left undone was not logged")
+		t.Fatal("the waiting run was not logged")
 	}
 }
 

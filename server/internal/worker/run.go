@@ -2,7 +2,6 @@ package worker
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -18,12 +17,15 @@ import (
 
 const (
 	// stopTimeout is how long the runs in progress may take to finish once
-	// the worker is asked to stop. It stays under the 10 s that Docker waits
-	// before killing a container. A run still going is then cancelled, and
+	// the worker is asked to stop. It stays under the stop_grace_period of the
+	// worker in compose.yaml (10 s), after which Docker kills it. A run still going is then cancelled, and
 	// River takes it back later (ADR 0010).
 	stopTimeout = 8 * time.Second
 	// cancelTimeout bounds the wait for the cancelled runs to return.
 	cancelTimeout = time.Second
+	// waitForExecutor is how long a run job waits before the worker takes it
+	// again, while no executor exists.
+	waitForExecutor = 5 * time.Minute
 )
 
 // Executor executes the workflow run runID. An error makes River try the job
@@ -47,16 +49,15 @@ func Workers(execute Executor) *river.Workers {
 	return workers
 }
 
-// errNoExecutor ends the run jobs while no executor exists.
-var errNoExecutor = errors.New("the run executor is not implemented yet")
-
-// MissingExecutor stands in for the run executor until it exists. It cancels
-// each job, so that River does not try it again, and logs the run left
-// undone. No service creates runs yet.
+// MissingExecutor stands in for the run executor until it exists. It
+// snoozes each job: River takes it again after waitForExecutor, without
+// counting an attempt, so that no run is lost (ENG-ASYNC) and the waiting runs
+// go as soon as the executor exists. It logs each run left waiting.
 func MissingExecutor(logger *slog.Logger) Executor {
 	return func(_ context.Context, runID uuid.UUID) error {
-		logger.Error("run not executed: no executor yet", slog.String("run_id", runID.String()))
-		return river.JobCancel(errNoExecutor)
+		logger.Warn("run waiting: no executor yet", slog.String("run_id", runID.String()),
+			slog.String("retry_in", waitForExecutor.String()))
+		return river.JobSnooze(waitForExecutor)
 	}
 }
 

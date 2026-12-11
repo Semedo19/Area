@@ -27,7 +27,7 @@ l'APK Android du client mobile.
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
 | `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
-| `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) ; à l'arrêt, laisse 8 s aux runs en cours pour finir. Tant que l'exécuteur de run n'existe pas, il annule chaque run reçu et le journalise |
+| `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) ; à l'arrêt, laisse 8 s aux runs en cours pour finir. Tant que l'exécuteur de run n'existe pas, il remet chaque run reçu à 5 minutes plus tard, sans compter d'essai, et le journalise : aucun run n'est perdu |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
