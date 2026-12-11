@@ -112,6 +112,11 @@ Une case vide : pas d'étape pour ce nœud.
 - Les essais et leurs délais croissants sont ceux de River. Le nombre maximal d'essais et les délais sont des valeurs
   de configuration (#135). En attendant, un run a 5 essais (`jobs.MaxAttempts`) : avec les délais de River, il arrive
   en dead letter environ 6 minutes après le premier échec.
+- Un essai dure au plus 5 minutes (`jobs.RunTimeout`, au lieu de la minute de River par défaut), de quoi exécuter un
+  workflow de 4 réactions ou plus : chaque appel du worker aux connecteurs est borné à 30 s, au-dessus du délai des
+  appels aux services (`OUTBOUND_TIMEOUT`, 15 s par défaut). Au-delà, River coupe l'essai : le nœud en cours échoue en
+  `timeout`, temporaire, et cet échec est enregistré malgré la coupure. Il en va de même quand un arrêt du worker coupe
+  l'essai. #135 en fera une valeur de configuration.
 - Le budget est **par run** : c'est le compteur de la tâche River. Un nœud tardif dispose donc de moins d'essais qu'un
   nœud du début. Le nombre d'essais de chaque étape est enregistré, ce qui permettrait de passer à un budget par nœud
   sans changer le modèle.
@@ -174,6 +179,9 @@ Un worker tué pendant le dernier essai laisse le run `running` : River abandonn
 le premier nœud qui n'a pas réussi, les nœuds suivants `skipped`, et se rejoue ensuite comme tout run de la dead
 letter. La période de cette tâche est une valeur de configuration (#135).
 
+Une erreur de la base au dernier essai a le même effet : le worker ne peut pas écrire l'échec, le run reste `running`,
+et seule cette tâche le rattrape.
+
 ## 9. Statuts
 
 ```mermaid
@@ -213,12 +221,12 @@ Un run « en cours » bloque la modification et la suppression du workflow (ADR 
 | ----- | ---- |
 | `succeeded` | résultat enregistré ; pour la condition, la branche prise |
 | `failed` | dernier essai en échec : code, message, nombre d'essais. Dans un run `retrying`, le nœud sera réessayé |
-| `skipped` | pas exécutée, parce qu'un nœud précédent a arrêté le run (`failed`) |
+| `skipped` | pas exécutée, parce qu'un nœud précédent a arrêté le run (`failed`). Un run rejoué peut finir `succeeded` en la gardant, pour un nœud supprimé depuis (Précisions) |
 
 ### Précisions de cette page
 
-L'ADR 0013 ne traite pas trois cas. Cette page les précise, en restant dans ses règles et dans les droits de
-l'ADR 0010 :
+L'ADR 0013 ne traite pas les cas suivants, ou laisse au worker le choix de l'implémentation. Cette page les précise,
+en restant dans ses règles et dans les droits de l'ADR 0010 :
 - **échec avant la condition** : quand une réaction de la chaîne principale arrête le run, la condition n'a pas été
   évaluée, et aucune branche n'est prise. La condition est `skipped`, et aucune réaction des deux branches n'a
   d'étape, comme une branche non prise. Au rejeu, la condition est évaluée avec la définition actuelle ;
@@ -227,7 +235,21 @@ l'ADR 0010 :
   n'a d'étape. Au rejeu, la condition est évaluée de nouveau avec la définition actuelle ;
 - **run `held` qui finit `ignored`** : les nœuds qui suivent le nœud en échec restent sans étape. `skipped` reste
   réservé aux runs arrêtés par un échec, et le planificateur, qui passe le run `ignored`, n'écrit que son statut,
-  pas ses étapes.
+  pas ses étapes ;
+- **`node_removed`** : seule l'étape en échec prend ce code. Les nœuds qui la suivaient n'ont pas d'étape : le chemin
+  a changé, et rien n'est exécuté ;
+- **rejeu après la suppression d'un nœud `skipped`** : le run peut finir `succeeded` en gardant l'étape `skipped` du
+  nœud supprimé, que plus rien n'exécute. L'historique (#73) la montre telle quelle, avec le `node_type` qu'elle avait ;
+- **valeurs relues d'un essai précédent** : le worker marque toujours `Outdated` les clés publiées qu'il relit de la
+  base, trigger compris, sans chercher si la déclaration a changé. Si elle n'a pas changé, cela ne change rien : ces
+  valeurs ont déjà été vérifiées par `Execute` ou `Poll`. Sinon, une clé absente ou d'un autre type compte comme
+  manquante (§7). Aucune colonne en plus ;
+- **erreur de la base** : une écriture ou une lecture du worker qui échoue n'est pas un échec du nœud. Le run reste
+  `running`, la tâche est rendue en erreur, et River la reprend comme un nouvel essai, qui reprend le run au premier
+  nœud qui n'a pas réussi. Au dernier essai, le run reste `running` (§8) ;
+- **échec de l'appel aux connecteurs** : une erreur que les connecteurs n'ont pas classée (injoignables, refus
+  `401`/`403` d'une mauvaise configuration, réponse hors contrat) devient `connectors_unavailable`, temporaire.
+  L'erreur est journalisée, jamais enregistrée. Un essai coupé (délai dépassé, arrêt du worker) donne `timeout` (§5).
 
 ## 10. Garanties et limites acceptées
 
@@ -254,7 +276,7 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 - **chaque connecteur classe ses erreurs** : un classement faux donne des essais inutiles ou une dead letter
   prématurée. `HOWTOCONTRIBUTE.md` l'expliquera (#109).
 
-## 11. État au 09/12
+## 11. État au 11/12
 
 | Élément | État |
 | ------- | ---- |
@@ -263,7 +285,8 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 | `missing_value` et `invalid_params` de la substitution, résultats d'un nœud `Outdated` | mergés (`Registry.Substitute`, #171, #177) |
 | Règles de l'ADR 0013 | prouvées par son PoC (`spikes/node-failure/POC.md`, branche `spike/node-failure`) : 11 scénarios, dont aucune réaction réussie refaite, les deux `403` distingués, le rejeu après correction et le doublon après un délai dépassé |
 | Non couvert par le PoC | la condition, deux rejeux simultanés, le `401` d'un jeton non renouvelable, un nœud ajouté avant le nœud en échec, la tâche de rattrapage périodique, la fenêtre de rétention |
-| Exécuteur de run | écrit et testé sur PostgreSQL (`worker.NewExecutor`, #48, `server/internal/database/executor_test.go` : run réussi dans chaque branche, échec définitif, dernier essai, échec avant la condition, nouvel essai, jeton refusé, connecteurs injoignables, rejeu, `node_removed`) ; branché dans le worker avec l'API interne des connecteurs (#205), d'ici là les runs attendent sans perdre d'essai (`worker.MissingExecutor`) |
+| Exécuteur de run | écrit, branché et testé sur PostgreSQL (`worker.NewExecutor`, #48). `server/internal/database/executor_test.go` : run réussi dans chaque branche et avec la branche prise vide, échec définitif, dernier essai, échec avant la condition, échec de la condition, nouvel essai et lecture des clés d'un essai précédent, essai coupé, jeton refusé puis reprise, connecteurs injoignables, rejeu, `node_removed` (nœud supprimé ou déplacé dans l'autre branche). `worker_test.go` : un run mis en file passe par River jusqu'à l'exécuteur |
+| Exécution d'une REAction par les connecteurs | opération `executeReaction` du contrat interne (`server/contracts/connectors.yaml`), permise au seul worker (ADR 0022) ; testée dans `server/internal/connectors` et `server/internal/connectorsclient` |
 | Planificateur et runs `held` créés pendant une pause | #49 |
 | Nouveaux essais en configuration | #135 |
 | Protection des REActions contre les doublons | #136 |

@@ -10,8 +10,9 @@ CREATE TABLE run_step (
   -- the node of the workflow, kept when the node is deleted later: the
   -- history keeps its type, here, and needs no foreign key to it
   node_id        text        NOT NULL CHECK (node_id ~ '^node_[1-9][0-9]*$'),
-  -- order of execution in the run, from 1: the order of the contract's steps.
-  -- The worker sets it, one run at a time; a step done again keeps its place
+  -- place of the step in the run, from 1, the order of the contract's steps:
+  -- the order in which each step was first written, which a step done again
+  -- keeps. The worker sets it; River runs one job per run at a time
   seq            integer     NOT NULL CHECK (seq >= 1),
   kind           text        NOT NULL CHECK (kind IN ('reaction', 'condition')),
   -- catalogue id of the REAction, as it ran; NULL for the condition

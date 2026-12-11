@@ -367,7 +367,7 @@ transaction : une réaction réussie n'est jamais refaite.
 | ------- | ---- | ------ | ----- | ------ |
 | `run_id` | `uuid` | | run existant ; supprimée avec lui | ADR 0013 |
 | `node_id` | `text` | | `node_N` ; gardé quand le nœud est supprimé, sans clé étrangère (§4) | contrat |
-| `seq` | `integer` | | ≥ 1, unique dans le run : l'ordre d'exécution, celui des `steps` du contrat | contrat |
+| `seq` | `integer` | | ≥ 1, unique dans le run : l'ordre de première écriture des étapes, celui des `steps` du contrat | contrat |
 | `kind` | `text` | | `reaction` ou `condition` | contrat |
 | `node_type` | `text` | | `service.nom` de la réaction, tel qu'elle a tourné ; vide pour la condition | contrat |
 | `status` | `text` | | `succeeded`, `failed` ou `skipped` | contrat, `StepStatus` |
@@ -380,8 +380,12 @@ transaction : une réaction réussie n'est jamais refaite.
 
 - Clé primaire `(run_id, node_id)` : un nœud a au plus une étape par run. Un nœud réessayé, ou repris au rejeu,
   remplace son étape, qui garde sa place (`seq`).
-- `seq` est calculé par le worker à l'insertion (le plus grand du run, plus un) : un seul worker tient un run à la
-  fois, grâce à la prise conditionnelle (ADR 0013, §4). Il ne demande pas de séquence, donc aucun `USAGE` en plus.
+- `seq` est calculé par le worker à l'insertion (le plus grand du run, plus un). Un seul worker écrit les étapes d'un
+  run à la fois : River ne donne qu'une tâche par run à un seul worker. La prise conditionnelle (ADR 0013, §4) ne suffit
+  pas : elle accepte un run `running`, celui d'un essai coupé. Le calcul ne demande pas de séquence, donc aucun `USAGE`
+  en plus.
+- `seq` est l'ordre de **première écriture** de chaque étape, pas toujours l'ordre d'exécution : un nœud ajouté au
+  rejeu avant le nœud en échec s'exécute avant lui, mais prend la place suivante. Le nœud en échec garde la sienne.
 - La base ne vérifie pas que le code d'erreur est dans la liste fermée du contrat, seulement sa forme : la liste
   vit dans le contrat et dans `server/internal/node`, et l'agrandir ne demande pas de migration.
 
