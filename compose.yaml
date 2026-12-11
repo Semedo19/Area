@@ -56,12 +56,18 @@ services:
       DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
       # Optional: unset, the web client can neither log in nor change data.
       WEB_ORIGIN: ${WEB_ORIGIN:-}
+      # Internal API of the connectors, reached with the token of the API
+      # (ADR 0022).
+      CONNECTORS_URL: http://connectors:8080/internal
+      CONNECTORS_TOKEN: ${CONNECTORS_TOKEN_API:?set CONNECTORS_TOKEN_API in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8080:8080"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      connectors:
+        condition: service_started
     restart: unless-stopped
 
   # The only service that calls third-party services and decrypts the

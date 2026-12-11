@@ -27,7 +27,7 @@ planificateur et le worker, et construit l'APK Android du client mobile.
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
 | `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
-| `connectors` | les connecteurs, seuls à appeler les services tiers et à déchiffrer les jetons délégués (ADR 0005). Leur API interne, sous `/internal`, n'est pas publiée sur l'hôte : l'API, le planificateur et le worker la joignent, chacun avec son propre jeton (ADR 0022). |
+| `connectors` | les connecteurs, seuls à appeler les services tiers et à déchiffrer les jetons délégués (ADR 0005). Leur API interne, sous `/internal`, n'est pas publiée sur l'hôte : l'API, le planificateur et le worker la joignent, chacun avec son propre jeton (ADR 0022). Au démarrage, l'API journalise `connectors reachable`, ou `connectors not reachable` avec la cause |
 | `scheduler` | le planificateur : interroge les Actions toutes les `SCHEDULER_INTERVAL`, enregistre chaque élément une seule fois et crée ses runs (ADR 0010). Tant que les connecteurs ne savent pas interroger une Action, chaque interrogation échoue et est journalisée, sans rien perdre |
 | `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) ; à l'arrêt, laisse 8 s aux runs en cours pour finir. Tant que l'exécuteur de run n'existe pas, il remet chaque run reçu à 5 minutes plus tard, sans compter d'essai, et le journalise : aucun run n'est perdu |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
@@ -134,10 +134,14 @@ DB_USER=area_migrator DB_PASSWORD="$DB_MIGRATOR_PASSWORD" go run ./cmd/migrate
 export CONNECTORS_TOKEN_API CONNECTORS_TOKEN_SCHEDULER CONNECTORS_TOKEN_WORKER
 DB_USER=area_connectors DB_PASSWORD="$DB_CONNECTORS_PASSWORD" PORT=8081 go run ./cmd/connectors &
 export DB_USER=area_api DB_PASSWORD="$DB_API_PASSWORD"
+export CONNECTORS_URL=http://localhost:8081/internal CONNECTORS_TOKEN="$CONNECTORS_TOKEN_API"
 go run ./cmd/api                     # écoute sur le port 8080
 PORT=9090 LOG_LEVEL=debug go run ./cmd/api
 go test -race ./...
 ```
+
+L'API ne démarre pas sans `CONNECTORS_URL` ni `CONNECTORS_TOKEN`. Elle sert quand même si les connecteurs ne répondent
+pas : elle le journalise au démarrage, et seules les opérations qui en ont besoin échouent.
 
 Si le compose tourne déjà, son service `api` occupe le port 8080 : l'arrêter d'abord (`docker compose stop api`),
 ou lancer l'API sur un autre port (`PORT=9090`).
@@ -171,10 +175,13 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `SCHEDULER_POLL_MARGIN` | planificateur seul : ce que chaque interrogation relit avant le curseur (ADR 0010) | `0s` à `1h` | `1m` |
 | `OCCURRENCE_RETENTION` | planificateur seul : durée pendant laquelle un élément reste en mémoire pour la déduplication ; un élément plus ancien est ignoré | `1h` à `8760h` | `720h` (30 jours) |
 | `CONNECTORS_TOKEN_API`, `CONNECTORS_TOKEN_SCHEDULER`, `CONNECTORS_TOKEN_WORKER` | connecteurs seuls : jeton de chaque service qui les appelle (ADR 0022), jamais affiché | au moins 32 caractères, tous différents (`openssl rand -hex 32`) | aucun : les connecteurs ne démarrent pas sans eux |
+| `CONNECTORS_URL` | API : adresse de l'API interne des connecteurs | URL `http` ou `https`, sans utilisateur, requête ni fragment (`http://connectors:8080/internal` dans le compose) | aucune : l'API ne démarre pas sans elle |
+| `CONNECTORS_TOKEN` | API : son propre jeton auprès des connecteurs, jamais affiché | la valeur de `CONNECTORS_TOKEN_API` | aucun : l'API ne démarre pas sans lui |
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
-passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, pour l'API `WEB_ORIGIN`, pour le planificateur `SCHEDULER_INTERVAL` (et, si elles sont réglées,
+passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, pour l'API `WEB_ORIGIN` et son jeton
+(`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL` (et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`), pour le worker `WORKER_MAX_RUNS` et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
 
