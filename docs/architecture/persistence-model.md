@@ -1,6 +1,6 @@
 # Modèle de persistance
 
-Version 2, du 11/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
+Version 3, du 11/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
 contraintes, leurs cascades et les droits de chaque service. Elle suit les ADR 0002 (PostgreSQL), 0007 (modèle de
 workflow), 0008 (sessions et Subscriptions), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`), 0017 (pilote
 et migrations) et 0020 (hachage des mots de passe). La forme d'un workflow et ses règles sont expliquées dans [le
@@ -25,9 +25,10 @@ Tables présentes à ce jour :
 | `00002_river_002.sql` à `00008_river_008.sql` | `river_job`, `river_leader`, `river_queue`, `river_notification` : la file de travail, reprise de River v0.51.2, une migration par version de son schéma (ADR 0017) | #45 |
 | `00009_create_accounts_and_sessions.sql` | colonnes de `user_account`, `user_session` | #37 |
 | `00010_create_subscriptions.sql` | `subscription`, sans les colonnes des jetons | #49 |
+| `00011_create_watches.sql` | `watch` | #49 |
 
 À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39), leur
-chiffrement (#75), les surveillances (`watch`), les occurrences, les runs et leurs étapes.
+chiffrement (#75), les occurrences, les runs et leurs étapes.
 
 ```mermaid
 erDiagram
@@ -35,6 +36,7 @@ erDiagram
   user_account ||--o{ user_session : "ouvre (cascade)"
   user_account ||--o{ subscription : "relie (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
+  subscription ||--o{ watch : "surveillée par (cascade)"
   user_account {
     uuid id PK
     text email
@@ -65,6 +67,13 @@ erDiagram
     integer next_node_seq
     timestamptz created_at
     timestamptz updated_at
+  }
+  watch {
+    uuid id PK
+    uuid subscription_id FK
+    text action
+    jsonb params
+    timestamptz cursor
   }
   workflow_node {
     uuid workflow_id PK, FK
@@ -206,6 +215,26 @@ Une ligne par nœud. Le workflow du MVP s'écrit ainsi :
 
 Clé primaire : `(workflow_id, node_id)`.
 
+### `watch`
+
+Une surveillance (ADR 0010) : une Action d'une Subscription, avec les paramètres du trigger. Les workflows qui
+surveillent la même chose la partagent, et le service n'est interrogé qu'une fois pour tous. Seul le planificateur la
+lit et l'écrit : à chaque cycle, il crée une surveillance pour chaque trigger actif qui n'en a pas, avec un curseur à
+la plus ancienne activation de ses workflows, et supprime celles qu'aucun workflow actif n'utilise plus.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `id` | `uuid` | `gen_random_uuid()` | clé primaire | |
+| `subscription_id` | `uuid` | | Subscription existante ; supprimée avec elle | ADR 0010 |
+| `action` | `text` | | identifiant du catalogue, `service.nom` | contrat, `NodeType` |
+| `params` | `jsonb` | `'{}'` | un objet JSON : les paramètres du trigger, sous la forme canonique enregistrée par l'API | ADR 0010 |
+| `cursor` | `timestamptz` | | non nul ; l'interrogation suivante part du curseur moins la marge | ADR 0010 |
+
+- `UNIQUE (subscription_id, action, params)` : un workflow retrouve sa surveillance par simple égalité. `jsonb`
+  normalise l'ordre des clés et les espaces, et la forme canonique de l'API retire les paramètres facultatifs vides.
+- Le curseur ne bouge pas tant que la Subscription est à reconnecter : à la reconnexion, l'interrogation reprend où
+  elle s'était arrêtée.
+
 ## 3. Ce que la base garantit
 
 Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le donne (`ConstraintName` dans pgx) :
@@ -237,6 +266,10 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `user_session_pkey` | deux sessions de même jeton |
 | `user_session_token_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `user_session_user_id_fkey` | une session d'un compte qui n'existe pas |
+| `watch_subscription_id_action_params_key` | deux surveillances de la même chose, même avec les clés de `params` dans un autre ordre |
+| `watch_action_check` | une Action qui n'est pas de la forme `service.nom` |
+| `watch_params_check` | des `params` qui ne sont pas un objet JSON |
+| `watch_subscription_id_fkey` | une surveillance d'une Subscription qui n'existe pas |
 | `subscription_user_id_service_key` | deux Subscriptions d'un compte au même service |
 | `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
 | `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
@@ -272,7 +305,7 @@ qui dépendent du catalogue (types existants, paramètres, key paths) relèvent 
 flowchart LR
   a["DELETE user_account"] -->|"ON DELETE CASCADE"| w["ses workflows"] -->|"ON DELETE CASCADE"| n["leurs nœuds"]
   a -->|"ON DELETE CASCADE"| s["ses sessions"]
-  a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"]
+  a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"] -->|"ON DELETE CASCADE"| wa["leurs surveillances"]
 ```
 
 - Supprimer un compte supprime ses sessions, ses Subscriptions, ses workflows et leurs nœuds, dans la même
@@ -280,6 +313,7 @@ flowchart LR
   suppression, relève des connecteurs (#128).
 - Supprimer un workflow supprime ses nœuds. L'historique de ses runs suivra la même règle quand la table des runs
   existera.
+- Supprimer une Subscription supprime ses surveillances.
 - **Aucune table ne doit pointer `workflow_node` par clé étrangère.** Enregistrer un workflow remplace toutes ses
   lignes de nœuds dans une transaction (ADR 0007). Une clé étrangère vers `workflow_node` aurait donc deux effets,
   aussi mauvais l'un que l'autre :
@@ -301,6 +335,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `subscription` | lecture des 5 colonnes de 00010 | lecture des 5 colonnes de 00010 | — | lecture, écriture |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
+| `watch` | — | lecture, écriture | — | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
 | `river_leader`, `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
@@ -331,6 +366,9 @@ Pour les tables de River :
 - `river_notification` ne sert à River que sous SQLite : aucun rôle n'y a de droit ;
 - le worker n'a pas `MAINTAIN` sur `river_job`, que demande le reindexer de River (`REINDEX`) : ce reindexer est
   désactivé dans la configuration River du worker, `worker.RiverConfig` (§6).
+
+Pour les tables des hooks (ADR 0010) :
+- le planificateur seul tient les surveillances ;
 
 ## 6. Choix et coûts acceptés
 
@@ -374,8 +412,7 @@ Les règles viennent de l'ADR 0017 :
 
 ## 8. Preuve
 
-Les tests de `server/internal/database/schema_test.go` et `river_test.go` jouent les vraies migrations sur un schéma
-vide, puis :
+Les tests de `server/internal/database/` jouent les vraies migrations sur un schéma vide, puis :
 
 | Test | Résultat attendu | Résultat (10/12/2026) |
 | ---- | ---------------- | --------------------- |
@@ -391,6 +428,9 @@ vide, puis :
 | `TestSubscriptionSchemaGrants` | 4 rôles × 5 droits de table, et 3 rôles × 5 colonnes × 3 droits de colonne, comme au §5 | conforme (11/12/2026) |
 | `TestSubscriptionSchemaClosesLaterColumnsToReaders` | une colonne ajoutée après la migration, dans une transaction annulée : fermée à `area_api` et `area_scheduler`, ouverte à `area_connectors` | conforme (11/12/2026) |
 | `TestSubscriptionSchemaWorksWithTheServiceRoles` | en `area_connectors` : Subscription créée puis mise à reconnecter ; en `area_api` et `area_scheduler` : ses 5 colonnes lues ; refusés (`42501`) : un changement d'état par l'API, un ajout par le planificateur, une lecture par le worker | conforme (11/12/2026) |
+| `TestWatchSchemaRejectsInvalidRows` | 5 lignes interdites, chacune refusée par la contrainte attendue (§3), dont des `params` identiques dans un autre ordre | conforme (11/12/2026) |
+| `TestWatchSchemaDeletesWatchesWithTheirSubscription` | après suppression de la Subscription : 0 surveillance | conforme (11/12/2026) |
+| `TestWatchSchemaGrants` | 4 rôles × 5 droits de table, comme au §5 | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
 | `TestRiverRefusesJobsFromTheConnectors` | en `area_connectors` : insertion d'une tâche refusée (`42501`) | conforme (10/12/2026) |
