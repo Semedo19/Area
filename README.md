@@ -15,6 +15,10 @@ docker compose up -d --wait
 `--wait` rend la main quand chaque service est prêt (healthcheck au vert). S'il manque une variable dans `.env`,
 `docker compose` refuse de démarrer et la nomme.
 
+`.env.example` décrit chaque variable que le compose lit dans `.env`, avec une valeur factice sans danger. Les lignes
+commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
+description ; `deploy/check-env-example.sh` vérifie qu'aucune ne manque.
+
 Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et construit l'APK Android du
 client mobile.
 
@@ -152,7 +156,7 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
 | `PORT` | port HTTP, sur toutes les interfaces | 1 à 65535 | `8080` |
-| `LOG_LEVEL` | niveau minimal des logs | `debug`, `info`, `warn`, `error` | `info` |
+| `LOG_LEVEL` | niveau minimal des logs ; dans le compose, réglable dans `.env` pour `migrate` et `api` | `debug`, `info`, `warn`, `error` | `info` |
 | `DB_HOST` | hôte de PostgreSQL | `db` dans le compose, `localhost` hors Docker | aucun |
 | `DB_PORT` | port de PostgreSQL | 1 à 65535 | `5432` |
 | `DB_NAME` | base | la valeur de `POSTGRES_DB` | aucun |
@@ -161,7 +165,8 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
-passe du rôle et, pour l'API, `WEB_ORIGIN`. Au démarrage, l'API vérifie que la base répond, et s'arrête sinon.
+passe du rôle, pour l'API `WEB_ORIGIN` et, s'il est réglé, `LOG_LEVEL`. Au démarrage, l'API vérifie que la base répond,
+et s'arrête sinon.
 
 ### Logs
 

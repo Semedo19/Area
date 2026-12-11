@@ -35,6 +35,7 @@ services:
       DB_NAME: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       DB_USER: area_migrator
       DB_PASSWORD: ${DB_MIGRATOR_PASSWORD:?set DB_MIGRATOR_PASSWORD in .env}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       db:
         condition: service_healthy
@@ -55,6 +56,7 @@ services:
       DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
       # Optional: unset, the web client can neither log in nor change data.
       WEB_ORIGIN: ${WEB_ORIGIN:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8080:8080"
     depends_on:
