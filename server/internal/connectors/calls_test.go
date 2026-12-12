@@ -222,6 +222,23 @@ func TestExecuteReactionPausesTheSubscriptionOfARefusedToken(t *testing.T) {
 	}
 }
 
+// A pause that the database refuses is an error of the connectors: the
+// worker gets a 500, sees connectors_unavailable and tries again, and the
+// text of the error is not answered.
+func TestExecuteReactionAnswersAPauseThatFails(t *testing.T) {
+	api, _ := chatService(t)
+	store := subscriptions(map[subscriptionKey]connectors.Subscription{
+		{owner, "chat"}: {State: "active", Access: secret.New("revoked")},
+	})
+	store.pauseFailure = errors.New("dial tcp db:5432: secret-canary")
+
+	rec := executeAs(t, subscribedRouter(t, api.URL, store), owner, "chat.whoami")
+	wantError(t, rec, http.StatusInternalServerError, connectorsapi.InternalErrorCodeInternalError)
+	if strings.Contains(rec.Body.String(), "secret-canary") {
+		t.Errorf("answered %s, want no text of the error", rec.Body)
+	}
+}
+
 // A database that cannot be read is an error of the connectors, never a
 // failure of the node, and its text is not answered.
 func TestExecuteReactionAnswersAnUnreadableStore(t *testing.T) {
