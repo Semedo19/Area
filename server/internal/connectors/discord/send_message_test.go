@@ -25,7 +25,7 @@ const (
 	otherGuild  = "1180000000000000002"
 	channelID   = "1190000000000000001"
 	messageID   = "1200000000000000001"
-	botToken    = "bot-token-canary"
+	botCanary   = "bot-token-canary"
 )
 
 // fakeDiscord answers each "METHOD /path" with a status and a body, and
@@ -103,7 +103,7 @@ func startDiscord(t *testing.T, answers map[string]answer) (*fakeDiscord, *node.
 	if err != nil {
 		t.Fatalf("NewRegistry: %v", err)
 	}
-	return fake, reg, discord.BotClient(server.Client(), apiURL, secret.New(botToken))
+	return fake, reg, discord.BotClient(server.Client(), apiURL, secret.New(botCanary))
 }
 
 func params(channel, text string) map[string]any {
@@ -125,7 +125,7 @@ func wantNodeError(t *testing.T, err error, code string, retryable bool) {
 	if nodeErr.Code != code || nodeErr.Retryable != retryable {
 		t.Errorf("error = %+v, want code %q, retryable %v", nodeErr, code, retryable)
 	}
-	if strings.Contains(err.Error(), botToken) {
+	if strings.Contains(err.Error(), botCanary) {
 		t.Errorf("error %q quotes the bot token", err)
 	}
 }
@@ -146,7 +146,7 @@ func TestSendMessagePostsInTheLinkedServer(t *testing.T) {
 		t.Errorf("calls = %v, want the channel check, then the message", got)
 	}
 	post := fake.last()
-	if post.auth != "Bot "+botToken || !strings.HasPrefix(post.agent, "DiscordBot (") {
+	if post.auth != "Bot "+botCanary || !strings.HasPrefix(post.agent, "DiscordBot (") {
 		t.Errorf("headers: Authorization %q, User-Agent %q", post.auth, post.agent)
 	}
 	var body struct {
@@ -382,7 +382,7 @@ func TestBotClientSendsTheTokenToDiscordOnly(t *testing.T) {
 		auth, agent = r.Header.Get("Authorization"), r.Header.Get("User-Agent")
 	}))
 	defer other.Close()
-	client := discord.BotClient(other.Client(), "https://discord.com/api/v10", secret.New(botToken))
+	client := discord.BotClient(other.Client(), "https://discord.com/api/v10", secret.New(botCanary))
 
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, other.URL, nil)
 	if err != nil {
@@ -401,12 +401,12 @@ func TestBotClientSendsTheTokenToDiscordOnly(t *testing.T) {
 
 func TestBotClientLeavesTheGivenClientUnchanged(t *testing.T) {
 	base := &http.Client{}
-	bot := discord.BotClient(base, discord.APIURL, secret.New(botToken))
+	bot := discord.BotClient(base, discord.APIURL, secret.New(botCanary))
 
 	if base.Transport != nil {
 		t.Error("BotClient changed the transport of the given client")
 	}
-	if strings.Contains(fmt.Sprintf("%v %+v %#v", bot, bot.Transport, bot.Transport), botToken) {
+	if strings.Contains(fmt.Sprintf("%v %+v %#v", bot, bot.Transport, bot.Transport), botCanary) {
 		t.Error("the printed bot client shows the token")
 	}
 }

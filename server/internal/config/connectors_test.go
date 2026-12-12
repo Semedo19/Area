@@ -18,6 +18,10 @@ const (
 	workerToken    = "worker-token-22222222222222222222222222"
 )
 
+// botCanary is the token of the Discord bot in the tests: no error and no
+// printed configuration may quote it.
+const botCanary = "bot-token-canary"
+
 func withCallerTokens(vars map[string]string) map[string]string {
 	all := withDB(map[string]string{
 		"CONNECTORS_TOKEN_API":       callerCanary,
@@ -90,19 +94,19 @@ func TestLoadConnectorsInvalidEnvironment(t *testing.T) {
 }
 
 func TestLoadConnectorsReadsTheBotToken(t *testing.T) {
-	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{"DISCORD_BOT_TOKEN": "bot-token-canary"})))
+	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvDiscordBotToken: botCanary})))
 
 	if err != nil {
 		t.Fatalf("LoadConnectors: %v", err)
 	}
-	if got.DiscordBotToken.Reveal() != "bot-token-canary" || !got.DiscordConfigured() {
+	if got.DiscordBotToken.Reveal() != botCanary || !got.DiscordConfigured() {
 		t.Error("the bot token was not read")
 	}
 	want := config.Config{Port: 8080, LogLevel: slog.LevelInfo, Database: testDB(5432), Outbound: outboundDefaults}
 	if got.Config != want {
 		t.Errorf("shared settings = %+v, want %+v", got.Config, want)
 	}
-	if printed := fmt.Sprintf("%v %+v %#v", got, got, got); strings.Contains(printed, "bot-token-canary") {
+	if printed := fmt.Sprintf("%v %+v %#v", got, got, got); strings.Contains(printed, botCanary) {
 		t.Errorf("the printed configuration shows the bot token: %s", printed)
 	}
 }
@@ -111,7 +115,7 @@ func TestLoadConnectorsReadsTheBotToken(t *testing.T) {
 func TestLoadConnectorsWithoutTheBotToken(t *testing.T) {
 	for name, vars := range map[string]map[string]string{
 		"unset": {},
-		"empty": {"DISCORD_BOT_TOKEN": ""},
+		"empty": {config.EnvDiscordBotToken: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := config.LoadConnectors(env(withCallerTokens(vars)))
@@ -126,7 +130,7 @@ func TestLoadConnectorsWithoutTheBotToken(t *testing.T) {
 }
 
 func TestLoadConnectorsReportsTheSharedVariables(t *testing.T) {
-	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{"DB_HOST": "", "DISCORD_BOT_TOKEN": "bot-token-canary"})))
+	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{"DB_HOST": "", config.EnvDiscordBotToken: botCanary})))
 
 	if err == nil {
 		t.Fatalf("LoadConnectors() = %+v, want an error", got)
@@ -134,7 +138,7 @@ func TestLoadConnectorsReportsTheSharedVariables(t *testing.T) {
 	if !strings.Contains(err.Error(), "DB_HOST") {
 		t.Errorf("error %q does not mention DB_HOST", err)
 	}
-	if strings.Contains(err.Error(), leakCanary) || strings.Contains(err.Error(), "bot-token-canary") {
+	if strings.Contains(err.Error(), leakCanary) || strings.Contains(err.Error(), botCanary) {
 		t.Errorf("error %q contains a secret", err)
 	}
 }
