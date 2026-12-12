@@ -131,7 +131,10 @@ func (s sendMessage) refused(ctx context.Context, client *http.Client, guild str
 	case failure != nil:
 		return failure
 	default:
-		return node.Permanent(node.CodeForbidden, "the bot may not see this channel or send messages in it")
+		// Discord also answers 403 for a channel of a server where the bot
+		// was never added: the message names that case too.
+		return node.Permanent(node.CodeForbidden,
+			"the bot may not see this channel or send messages in it, or the channel is in a server where the bot was not added")
 	}
 }
 
