@@ -98,6 +98,49 @@ func TestConnectorsStoreRecordsTheServerOfTheBot(t *testing.T) {
 	}
 }
 
+// Find gives each node the subscription of its own user to its own service,
+// never one of another user or of another service (#214).
+func TestConnectorsStoreFindsTheSubscriptionOfOneUserToOneService(t *testing.T) {
+	ctx, migratorConfig, migrator := migratedSchema(t)
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	owner := uuid.MustParse(ownerID)
+	other := uuid.MustParse("00000000-0000-0000-0000-000000000002")
+	if _, err := migrator.Exec(ctx, "INSERT INTO user_account (id, email) VALUES ($1, 'other@example.com')", other); err != nil {
+		t.Fatal(err)
+	}
+
+	links := []struct {
+		user    uuid.UUID
+		service string
+		tokens  connectors.Tokens
+	}{
+		{owner, "github", connectors.Tokens{Access: "owner-github"}},
+		{owner, "discord", connectors.Tokens{Account: "1572660253781262407"}},
+		{other, "github", connectors.Tokens{Access: "other-github"}},
+	}
+	for _, l := range links {
+		if _, err := store.Link(ctx, l.user, l.service, l.tokens); err != nil {
+			t.Fatalf("Link(%s, %s): %v", l.user, l.service, err)
+		}
+	}
+
+	for _, l := range links {
+		sub, err := store.Find(ctx, l.user, l.service)
+		if err != nil {
+			t.Fatalf("Find(%s, %s): %v", l.user, l.service, err)
+		}
+		if sub.State != "active" || sub.Access.Reveal() != l.tokens.Access || sub.Account != l.tokens.Account {
+			t.Fatalf("Find(%s, %s) = %q, token %q, account %q; want active, %q, %q", l.user, l.service,
+				sub.State, sub.Access.Reveal(), sub.Account, l.tokens.Access, l.tokens.Account)
+		}
+	}
+
+	// The other user never linked Discord.
+	if _, err := store.Find(ctx, other, "discord"); !errors.Is(err, connectors.ErrNotLinked) {
+		t.Fatalf("Find of a service never linked: %v, want ErrNotLinked", err)
+	}
+}
+
 // TestLinkFlowFromConsentToSubscription runs the whole link: the API opens
 // the flow and keeps the state, the browser comes back, the API ends the flow
 // with the session of the user, and the connectors exchange the code with a

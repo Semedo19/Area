@@ -75,10 +75,17 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 	return server, &received
 }
 
-// fakeStore records the subscriptions as the connectors would.
+// fakeStore records the subscriptions as the connectors would, and finds
+// those of subscriptions.
 type fakeStore struct {
-	mu     sync.Mutex
-	linked []linked
+	mu            sync.Mutex
+	linked        []linked
+	subscriptions map[subscriptionKey]connectors.Subscription
+}
+
+type subscriptionKey struct {
+	userID  uuid.UUID
+	service string
 }
 
 type linked struct {
@@ -92,6 +99,16 @@ func (s *fakeStore) Link(_ context.Context, userID uuid.UUID, service string, to
 	defer s.mu.Unlock()
 	s.linked = append(s.linked, linked{userID, service, tokens})
 	return "active", nil
+}
+
+func (s *fakeStore) Find(_ context.Context, userID uuid.UUID, service string) (connectors.Subscription, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sub, ok := s.subscriptions[subscriptionKey{userID, service}]
+	if !ok {
+		return connectors.Subscription{}, connectors.ErrNotLinked
+	}
+	return sub, nil
 }
 
 // linkRouter serves the internal API with github and discord linked through

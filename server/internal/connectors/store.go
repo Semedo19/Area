@@ -2,12 +2,15 @@ package connectors
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"area/server/internal/secret"
 )
 
 // SubscriptionStore records the subscriptions with their tokens.
@@ -15,6 +18,26 @@ type SubscriptionStore interface {
 	// Link creates the subscription of userID to service, or updates it, with
 	// tokens, and returns its state: active.
 	Link(ctx context.Context, userID uuid.UUID, service string, tokens Tokens) (string, error)
+	// Find returns the subscription of userID to service, or ErrNotLinked
+	// when the user never linked it.
+	Find(ctx context.Context, userID uuid.UUID, service string) (Subscription, error)
+}
+
+// ErrNotLinked is the answer of Find for a service that the user never
+// linked.
+var ErrNotLinked = errors.New("the service is not linked")
+
+// Subscription is what the nodes of a service need of the Subscription of a
+// user: never given to a node as is, but turned into its node.Call.
+type Subscription struct {
+	// State is active or needs_reconnect (ADR 0008).
+	State string
+	// Access is the delegated token of the user, empty for a service linked
+	// without one, such as Discord.
+	Access secret.Value
+	// Account is the Discord server where the bot was added (ADR 0019),
+	// empty for the other services.
+	Account string
 }
 
 // Querier runs SQL: a *pgxpool.Pool in the service, a *pgx.Conn in tests.
@@ -76,4 +99,28 @@ func (s *PostgresStore) Link(ctx context.Context, userID uuid.UUID, service stri
 		return "", fmt.Errorf("record the subscription: %w", err)
 	}
 	return state, nil
+}
+
+// Find reads the subscription of one user to one service: the key
+// (user_id, service) is unique, so a node never gets the token of another
+// user nor of another service.
+func (s *PostgresStore) Find(ctx context.Context, userID uuid.UUID, service string) (Subscription, error) {
+	var state string
+	var access []byte
+	var account *string
+	err := s.db.QueryRow(ctx, `
+		SELECT state, access_token, account FROM subscription
+		WHERE user_id = $1 AND service = $2`,
+		userID, service).Scan(&state, &access, &account)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Subscription{}, ErrNotLinked
+	}
+	if err != nil {
+		return Subscription{}, fmt.Errorf("read the subscription: %w", err)
+	}
+	sub := Subscription{State: state, Access: secret.New(string(access))}
+	if account != nil {
+		sub.Account = *account
+	}
+	return sub, nil
 }
