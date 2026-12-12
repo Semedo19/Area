@@ -1,8 +1,9 @@
 @use '@angular/material' as mat;
 @use './theme-colors' as theme;
 
-// Material 3, generated from the seed color of the mobile app (Colors.indigo,
-// #3F51B5), light or dark from the system setting, like the mobile.
+// Material 3 palettes generated from the colors the mobile app actually uses
+// (Flutter, colorSchemeSeed: Colors.indigo, tonalSpot variant: primary #515b92,
+// tertiary #77536d), light or dark from the system setting, like the mobile.
 html {
   color-scheme: light dark;
   @include mat.theme(
@@ -13,6 +14,14 @@ html {
       ),
       typography: system-ui,
       density: 0,
+    )
+  );
+  // Material components remove the browser outline: give them a visible
+  // focus ring for keyboard users (WCAG 2.4.7).
+  @include mat.strong-focus-indicators(
+    (
+      border-width: 3px,
+      border-color: var(--mat-sys-primary),
     )
   );
 }
