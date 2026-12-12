@@ -1,0 +1,499 @@
+{
+  "condition_operators": {
+    "boolean": [
+      {
+        "description": {
+          "en": "False when the value is missing: a missing value is neither true nor false.",
+          "fr": "Faux si la valeur manque : une valeur manquante n'est ni vraie ni fausse."
+        },
+        "id": "is_true",
+        "name": {
+          "en": "is true",
+          "fr": "est vrai"
+        },
+        "operand": false
+      },
+      {
+        "description": {
+          "en": "False when the value is missing: a missing value is neither true nor false.",
+          "fr": "Faux si la valeur manque : une valeur manquante n'est ni vraie ni fausse."
+        },
+        "id": "is_false",
+        "name": {
+          "en": "is false",
+          "fr": "est faux"
+        },
+        "operand": false
+      }
+    ],
+    "datetime": [
+      {
+        "description": {
+          "en": "The same date, compared to the second, in RFC 3339 with its time zone: 2026-12-14T09:00:00+01:00. False when the value is missing.",
+          "fr": "La même date, comparée à la seconde près, en RFC 3339 avec son fuseau : 2026-12-14T09:00:00+01:00. Faux si la valeur manque."
+        },
+        "id": "equals",
+        "name": {
+          "en": "is",
+          "fr": "est le"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Another date, compared to the second, in RFC 3339 with its time zone: 2026-12-14T09:00:00+01:00. True when the value is missing.",
+          "fr": "Une autre date, comparée à la seconde près, en RFC 3339 avec son fuseau : 2026-12-14T09:00:00+01:00. Vrai si la valeur manque."
+        },
+        "id": "not_equals",
+        "name": {
+          "en": "is not",
+          "fr": "n'est pas le"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Later than this date, compared to the second, in RFC 3339 with its time zone: 2026-12-14T09:00:00+01:00. False when the value is missing.",
+          "fr": "Plus tard que cette date, comparée à la seconde près, en RFC 3339 avec son fuseau : 2026-12-14T09:00:00+01:00. Faux si la valeur manque."
+        },
+        "id": "greater_than",
+        "name": {
+          "en": "is after",
+          "fr": "est après le"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Earlier than this date, compared to the second, in RFC 3339 with its time zone: 2026-12-14T09:00:00+01:00. False when the value is missing.",
+          "fr": "Plus tôt que cette date, comparée à la seconde près, en RFC 3339 avec son fuseau : 2026-12-14T09:00:00+01:00. Faux si la valeur manque."
+        },
+        "id": "less_than",
+        "name": {
+          "en": "is before",
+          "fr": "est avant le"
+        },
+        "operand": true
+      }
+    ],
+    "number": [
+      {
+        "description": {
+          "en": "Same number, written with a point: 3.5. False when the value is missing.",
+          "fr": "Même nombre, écrit avec un point : 3.5. Faux si la valeur manque."
+        },
+        "id": "equals",
+        "name": {
+          "en": "is equal to",
+          "fr": "est égal à"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Any other number, written with a point: 3.5. True when the value is missing.",
+          "fr": "Tout autre nombre, écrit avec un point : 3.5. Vrai si la valeur manque."
+        },
+        "id": "not_equals",
+        "name": {
+          "en": "is not equal to",
+          "fr": "est différent de"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Strictly greater than a number written with a point: 3.5. False when the value is missing.",
+          "fr": "Strictement supérieur à un nombre écrit avec un point : 3.5. Faux si la valeur manque."
+        },
+        "id": "greater_than",
+        "name": {
+          "en": "is greater than",
+          "fr": "est supérieur à"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Strictly less than a number written with a point: 3.5. False when the value is missing.",
+          "fr": "Strictement inférieur à un nombre écrit avec un point : 3.5. Faux si la valeur manque."
+        },
+        "id": "less_than",
+        "name": {
+          "en": "is less than",
+          "fr": "est inférieur à"
+        },
+        "operand": true
+      }
+    ],
+    "string": [
+      {
+        "description": {
+          "en": "Same text, capitals included. False when the value is missing.",
+          "fr": "Même texte, majuscules comprises. Faux si la valeur manque."
+        },
+        "id": "equals",
+        "name": {
+          "en": "is equal to",
+          "fr": "est égal à"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Any other text. True when the value is missing.",
+          "fr": "Tout autre texte. Vrai si la valeur manque."
+        },
+        "id": "not_equals",
+        "name": {
+          "en": "is not equal to",
+          "fr": "est différent de"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Holds this piece of text, capitals included. False when the value is missing.",
+          "fr": "Contient ce morceau de texte, majuscules comprises. Faux si la valeur manque."
+        },
+        "id": "contains",
+        "name": {
+          "en": "contains",
+          "fr": "contient"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Does not hold this piece of text. True when the value is missing.",
+          "fr": "Ne contient pas ce morceau de texte. Vrai si la valeur manque."
+        },
+        "id": "not_contains",
+        "name": {
+          "en": "does not contain",
+          "fr": "ne contient pas"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "Holds no text. True when the value is missing.",
+          "fr": "Ne contient aucun texte. Vrai si la valeur manque."
+        },
+        "id": "is_empty",
+        "name": {
+          "en": "is empty",
+          "fr": "est vide"
+        },
+        "operand": false
+      },
+      {
+        "description": {
+          "en": "Holds some text. False when the value is missing.",
+          "fr": "Contient du texte. Faux si la valeur manque."
+        },
+        "id": "is_not_empty",
+        "name": {
+          "en": "is not empty",
+          "fr": "n'est pas vide"
+        },
+        "operand": false
+      }
+    ],
+    "string_list": [
+      {
+        "description": {
+          "en": "One item equals this text, capitals included: \"bug\" does not find \"debug\". False when the list is missing.",
+          "fr": "Un élément est égal à ce texte, majuscules comprises : « bug » ne trouve pas « debug ». Faux si la liste manque."
+        },
+        "id": "contains",
+        "name": {
+          "en": "contains",
+          "fr": "contient"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "No item equals this text. True when the list is missing.",
+          "fr": "Aucun élément n'est égal à ce texte. Vrai si la liste manque."
+        },
+        "id": "not_contains",
+        "name": {
+          "en": "does not contain",
+          "fr": "ne contient pas"
+        },
+        "operand": true
+      },
+      {
+        "description": {
+          "en": "The list has no item. True when the list is missing.",
+          "fr": "La liste n'a aucun élément. Vrai si la liste manque."
+        },
+        "id": "is_empty",
+        "name": {
+          "en": "is empty",
+          "fr": "est vide"
+        },
+        "operand": false
+      },
+      {
+        "description": {
+          "en": "The list has at least one item. False when the list is missing.",
+          "fr": "La liste a au moins un élément. Faux si la liste manque."
+        },
+        "id": "is_not_empty",
+        "name": {
+          "en": "is not empty",
+          "fr": "n'est pas vide"
+        },
+        "operand": false
+      }
+    ]
+  },
+  "languages": [
+    "fr",
+    "en"
+  ],
+  "schema_version": "1.0",
+  "services": [
+    {
+      "actions": [],
+      "description": {
+        "en": "Messages in the server where you add the bot",
+        "fr": "Messages dans le serveur où vous ajoutez le bot"
+      },
+      "id": "discord",
+      "name": {
+        "en": "Discord",
+        "fr": "Discord"
+      },
+      "reactions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "The bot posts a message in a channel of your server",
+            "fr": "Le bot publie un message dans un salon de votre serveur"
+          },
+          "id": "discord.send_message",
+          "name": {
+            "en": "Send a message",
+            "fr": "Envoyer un message"
+          },
+          "outputs": [
+            {
+              "id": "message_url",
+              "name": {
+                "en": "Message link",
+                "fr": "Lien du message"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "17 to 20 digits. In Discord, turn on Developer Mode, then right-click the channel and choose Copy Channel ID. The channel must be in the server where you added the bot.",
+                "fr": "17 à 20 chiffres. Dans Discord, activez le mode développeur, puis faites un clic droit sur le salon et choisissez « Copier l'identifiant du salon ». Le salon doit être dans le serveur où vous avez ajouté le bot."
+              },
+              "id": "channel",
+              "name": {
+                "en": "Channel id",
+                "fr": "Identifiant du salon"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "Up to 2000 characters: a longer text is cut. Mentions, @everyone and @here included, notify no one.",
+                "fr": "Jusqu'à 2000 caractères : un texte plus long est coupé. Les mentions, @everyone et @here compris, ne notifient personne."
+              },
+              "id": "text",
+              "name": {
+                "en": "Message",
+                "fr": "Message"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "subscription": "oauth2"
+    },
+    {
+      "actions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "An issue is opened in a public repository",
+            "fr": "Une issue est ouverte dans un dépôt public"
+          },
+          "id": "github.issue_opened",
+          "name": {
+            "en": "New issue",
+            "fr": "Nouvelle issue"
+          },
+          "outputs": [
+            {
+              "id": "title",
+              "name": {
+                "en": "Title",
+                "fr": "Titre"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "body",
+              "name": {
+                "en": "Description",
+                "fr": "Description"
+              },
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "id": "author",
+              "name": {
+                "en": "Author",
+                "fr": "Auteur"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "labels",
+              "name": {
+                "en": "Labels",
+                "fr": "Labels"
+              },
+              "optional": false,
+              "type": "string_list"
+            },
+            {
+              "id": "url",
+              "name": {
+                "en": "Link",
+                "fr": "Lien"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "number",
+              "name": {
+                "en": "Number",
+                "fr": "Numéro"
+              },
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "id": "repo",
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "As owner/repository, e.g. octocat/hello-world. Public repositories only.",
+                "fr": "Sous la forme propriétaire/dépôt, par exemple octocat/hello-world. Dépôts publics uniquement."
+              },
+              "id": "repo",
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "description": {
+        "en": "Issues of your public repositories",
+        "fr": "Issues de vos dépôts publics"
+      },
+      "id": "github",
+      "name": {
+        "en": "GitHub",
+        "fr": "GitHub"
+      },
+      "reactions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "Posts a comment on an issue of a public repository",
+            "fr": "Publie un commentaire sur une issue d'un dépôt public"
+          },
+          "id": "github.comment_issue",
+          "name": {
+            "en": "Comment on an issue",
+            "fr": "Commenter une issue"
+          },
+          "outputs": [
+            {
+              "id": "comment_url",
+              "name": {
+                "en": "Comment link",
+                "fr": "Lien du commentaire"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "As owner/repository, e.g. octocat/hello-world. Public repositories only.",
+                "fr": "Sous la forme propriétaire/dépôt, par exemple octocat/hello-world. Dépôts publics uniquement."
+              },
+              "id": "repo",
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "The number shown after # on GitHub, e.g. 42.",
+                "fr": "Le numéro affiché après # sur GitHub, par exemple 42."
+              },
+              "id": "number",
+              "name": {
+                "en": "Issue number",
+                "fr": "Numéro de l'issue"
+              },
+              "required": true,
+              "type": "number"
+            },
+            {
+              "description": {
+                "en": "Markdown, 65536 characters at most.",
+                "fr": "En Markdown, 65536 caractères au plus."
+              },
+              "id": "text",
+              "name": {
+                "en": "Comment",
+                "fr": "Commentaire"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "subscription": "oauth2"
+    }
+  ]
+}
