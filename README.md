@@ -8,12 +8,29 @@ workflows, et un client mobile Android.
 Prérequis : Docker avec Compose v2.
 
 ```sh
-cp .env.example .env    # puis remplacer chaque valeur
+cp .env.example .env
 docker compose up -d --wait
 ```
 
 `--wait` rend la main quand chaque service est prêt (healthcheck au vert). S'il manque une variable dans `.env`,
 `docker compose` refuse de démarrer et la nomme.
+
+Les valeurs de `.env.example` suffisent pour essayer le produit sur sa machine. Les remplacer toutes avant de
+l'exposer sur un réseau. Pour relier GitHub ou Discord, il faut en plus sa propre application chez chacun (voir
+« Configuration »).
+
+Une fois la stack lancée :
+
+| Adresse | Contenu |
+| ------- | ------- |
+| `http://localhost:4200` | client web |
+| `http://localhost:8080/api/` | API, préfixe de toutes ses opérations (`GET /api/me` répond `401` sans session) |
+| `http://localhost:8080/api/docs/` | interface navigable de l'API (Swagger UI) |
+| `http://localhost:8080/api/openapi.yaml` | description OpenAPI de l'API |
+| `artifacts/area.apk` | APK Android, à installer avec `adb install artifacts/area.apk` |
+
+`docker compose ps -a` montre l'état de chaque service : tous `running`, sauf `migrate`, `Exited (0)` une fois les
+migrations jouées. `docker compose down` arrête la stack et garde les données (voir « Base de données »).
 
 `.env.example` décrit chaque variable que le compose lit dans `.env`, avec une valeur factice sans danger. Les lignes
 commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
