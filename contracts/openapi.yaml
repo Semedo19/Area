@@ -181,9 +181,11 @@ paths:
           headers:
             Set-Cookie:
               description: |
-                `area_session=<jeton>; Path=/api; HttpOnly; Secure; SameSite=Strict`. `Path=/api` :
-                le navigateur n'envoie le cookie qu'à l'API, jamais au serveur web avec les
-                fichiers statiques.
+                `area_session=<jeton>; Path=/api; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict`.
+                `Path=/api` : le navigateur n'envoie le cookie qu'à l'API, jamais au serveur web
+                avec les fichiers statiques. `Max-Age=2592000` (30 jours) : le cookie survit à la
+                fermeture du navigateur, et ne dure pas plus longtemps que la session côté serveur,
+                qui expire 30 jours après la connexion, ou plus tôt après 14 jours sans activité.
               schema:
                 type: string
         "400":
