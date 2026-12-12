@@ -25,10 +25,13 @@ const ellipsis = "…"
 // integer written in decimal, 17 to 20 digits since 2015.
 var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
 
-// mentions lets the members and roles named in a message be notified, but
-// never @everyone nor @here: a text that comes from another service, such
-// as the body of a GitHub issue, must not ping a whole server.
-var mentions = []string{"users", "roles"}
+// mentions lets no one named in a message be notified: no member, no role,
+// never @everyone nor @here. The text often comes from another service, such
+// as the body of an issue in a public repository, where anyone can write a
+// mention: it must not ping the members of the server. The mentions still
+// show in the message. It is not nil: Discord reads null as its default,
+// which notifies everyone named.
+var mentions = []string{}
 
 // sendMessage posts a message in a channel of the server that the user
 // linked, with the bot's token (ADR 0019).
@@ -54,8 +57,8 @@ func (sendMessage) Spec() node.Spec {
 				ID: "text", Type: node.TypeString, Required: true,
 				Name: node.Text{"en": "Message", "fr": "Message"},
 				Description: node.Text{
-					"en": "Up to 2000 characters: a longer text is cut. @everyone and @here notify no one.",
-					"fr": "Jusqu'à 2000 caractères : un texte plus long est coupé. @everyone et @here ne notifient personne.",
+					"en": "Up to 2000 characters: a longer text is cut. Mentions, @everyone and @here included, notify no one.",
+					"fr": "Jusqu'à 2000 caractères : un texte plus long est coupé. Les mentions, @everyone et @here compris, ne notifient personne.",
 				},
 			},
 		},
