@@ -151,6 +151,28 @@ describe('Workflows page', () => {
     expect(page.root().textContent).toContain("Reliez d'abord le service GitHub.");
   });
 
+  it('names each service to link only once when several nodes use it', async () => {
+    const page = await open();
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/workflows').flush([workflow()]);
+    await page.settle();
+    (page.root().querySelector('[role="switch"]') as HTMLButtonElement).click();
+    page.backend.expectOne('/api/workflows/w1/activate').flush(
+      {
+        errors: [
+          { code: 'service_not_linked', path: 'trigger.type', args: { service: 'github' } },
+          { code: 'service_not_linked', path: 'node_1.type', args: { service: 'github' } },
+          { code: 'service_not_linked', path: 'node_2.type', args: { service: 'discord' } },
+        ],
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await page.settle();
+    const text = page.root().textContent ?? '';
+    expect(text.split("Reliez d'abord le service GitHub.").length - 1).toBe(1);
+    expect(text).toContain("Reliez d'abord le service discord.");
+  });
+
   it('says when an active workflow is paused', async () => {
     const page = await open();
     page.backend.expectOne('/api/about.json').flush(about);

@@ -73,7 +73,7 @@ type Load = 'loading' | 'ready' | 'failed';
                         <div role="status">
                           @if (errors()[workflow.id]; as err) {
                             <p class="form-error">
-                              @for (m of err; track m.key) {
+                              @for (m of err; track $index) {
                                 {{ m.key | transloco: m.params }}
                               }
                             </p>
@@ -205,9 +205,27 @@ export class Workflows implements OnInit {
       const messages = uiError.fields.length
         ? uiError.fields.map((f) => ({ key: f.key, params: this.withServiceName(f.params) }))
         : [{ key: uiError.key, params: {} }];
-      this.errors.update((e) => ({ ...e, [id]: messages }));
+      this.errors.update((e) => ({ ...e, [id]: unique(messages) }));
     } finally {
       this.pending.update((p) => ({ ...p, [id]: false }));
     }
   }
+}
+
+interface Message {
+  readonly key: string;
+  readonly params: Readonly<Record<string, string>>;
+}
+
+/** The API reports one error per node: two GitHub nodes give the same message twice. */
+function unique(messages: readonly Message[]): Message[] {
+  const seen = new Set<string>();
+  return messages.filter((m) => {
+    const id = m.key + JSON.stringify(m.params);
+    if (seen.has(id)) {
+      return false;
+    }
+    seen.add(id);
+    return true;
+  });
 }
