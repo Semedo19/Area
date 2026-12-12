@@ -19,9 +19,10 @@ import (
 const (
 	readHeaderTimeout = 5 * time.Second
 	readTimeout       = 10 * time.Second
-	// writeTimeout also bounds the handler: a long response (streaming, large
+	// WriteTimeout also bounds the handler: a long response (streaming, large
 	// export) must extend it with http.ResponseController.SetWriteDeadline.
-	writeTimeout = 15 * time.Second
+	// A handler that runs longer loses its answer, while it keeps running.
+	WriteTimeout = 15 * time.Second
 	idleTimeout  = 60 * time.Second
 	// shutdownTimeout bounds the wait for in-flight requests. It stays under
 	// the 10 s that `docker stop` waits before it kills the container.
@@ -47,7 +48,7 @@ func Serve(ctx context.Context, listener net.Listener, handler http.Handler, log
 		Handler:           handler,
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
+		WriteTimeout:      WriteTimeout,
 		IdleTimeout:       idleTimeout,
 		// Errors of the server itself (TLS handshake, malformed request)
 		// go to the JSON logs too, instead of the standard log package.

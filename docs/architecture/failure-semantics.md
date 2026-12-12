@@ -113,8 +113,11 @@ Une case vide : pas d'étape pour ce nœud.
   de configuration (#135). En attendant, un run a 5 essais (`jobs.MaxAttempts`) : avec les délais de River, il arrive
   en dead letter environ 6 minutes après le premier échec.
 - Un essai dure au plus 5 minutes (`jobs.RunTimeout`, au lieu de la minute de River par défaut), de quoi exécuter un
-  workflow de 4 réactions ou plus : chaque appel du worker aux connecteurs est borné à 30 s, au-dessus du délai des
-  appels aux services (`OUTBOUND_TIMEOUT`, 15 s par défaut). Au-delà, River coupe l'essai : le nœud en cours échoue en
+  workflow de 4 réactions ou plus. Les délais s'emboîtent pour que le worker ne coupe jamais une REAction que les
+  connecteurs exécutent encore, ce qui la ferait exécuter deux fois au nouvel essai : chaque appel à un service est
+  borné par `OUTBOUND_TIMEOUT` (15 s par défaut, et au plus) ; les connecteurs coupent toute la REAction à 12 s
+  (`config.ReactionTimeout`), avant que leur serveur n'abandonne la réponse (15 s) ; le worker attend cette réponse
+  30 s. Une REAction coupée échoue en `timeout`, temporaire. Au-delà des 5 minutes, River coupe l'essai : le nœud en cours échoue en
   `timeout`, temporaire, et cet échec est enregistré malgré la coupure. Il en va de même quand un arrêt du worker coupe
   l'essai. #135 en fera une valeur de configuration.
 - Le budget est **par run** : c'est le compteur de la tâche River. Un nœud tardif dispose donc de moins d'essais qu'un

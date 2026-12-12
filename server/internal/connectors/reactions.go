@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"area/server/internal/config"
 	"area/server/internal/generated/connectorsapi"
 	"area/server/internal/node"
 	"area/server/internal/outbound"
@@ -16,6 +17,10 @@ import (
 // connectors themselves is a 500.
 func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.ExecuteReactionRequestObject) (connectorsapi.ExecuteReactionResponseObject, error) {
 	call := request.Body
+	// The REAction is cut before the server would drop its answer
+	// (config.ReactionTimeout): the worker always gets one, timeout included.
+	ctx, cancel := context.WithTimeout(ctx, config.ReactionTimeout)
+	defer cancel()
 	attrs := []any{
 		slog.String("run_id", call.RunId.String()), slog.String("node_id", call.NodeId),
 		slog.String("node_type", call.NodeType),

@@ -197,7 +197,7 @@ dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `time
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
-| `OUTBOUND_CONNECT_TIMEOUT` | connexion TCP, puis négociation TLS : chacune a ce délai, la phase de connexion peut donc durer le double | durée Go (`5s`, `1500ms`), de 1ms à 2 min | `5s` |
+| `OUTBOUND_CONNECT_TIMEOUT` | connexion TCP, puis négociation TLS : chacune a ce délai, la phase de connexion peut donc durer le double | durée Go (`5s`, `1500ms`), de 1ms à 15 s | `5s` |
 | `OUTBOUND_HEADER_TIMEOUT` | attente des en-têtes de la réponse, une fois la requête envoyée | idem, au plus `OUTBOUND_TIMEOUT` | `10s` |
 | `OUTBOUND_TIMEOUT` | appel entier, lecture de la réponse comprise | idem | `15s` |
 

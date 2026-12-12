@@ -19,9 +19,10 @@ import (
 	"area/server/internal/node"
 )
 
-// requestTimeout bounds a call to the connectors. It stays above the total
-// timeout of a call to a third-party service (OUTBOUND_TIMEOUT, 15 s by
-// default), which an operation may make on behalf of its caller.
+// requestTimeout bounds a call to the connectors. It stays well above the time
+// the connectors give a REAction (config.ReactionTimeout), all its calls to the
+// service included, and the write timeout of their server: the connectors
+// answer first, even with a timeout.
 const requestTimeout = 30 * time.Second
 
 // The answers of the connectors that the callers act on, each one a code of
