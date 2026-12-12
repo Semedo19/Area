@@ -1,6 +1,7 @@
-import { Component } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, inject } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { SessionService } from './core/session';
 import { LanguageSwitcher } from './shared/language-switcher/language-switcher';
 
 @Component({
@@ -9,4 +10,16 @@ import { LanguageSwitcher } from './shared/language-switcher/language-switcher';
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
-export class App {}
+export class App {
+  protected readonly session = inject(SessionService);
+  private readonly router = inject(Router);
+
+  constructor() {
+    this.session.refresh().catch(() => undefined);
+  }
+
+  protected async logout(): Promise<void> {
+    await this.session.logout().catch(() => undefined);
+    await this.router.navigateByUrl('/');
+  }
+}

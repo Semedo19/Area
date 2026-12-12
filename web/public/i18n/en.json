@@ -6,7 +6,10 @@
   "nav": {
     "label": "Main navigation",
     "home": "Home",
-    "login": "Log in"
+    "login": "Log in",
+    "register": "Sign up",
+    "signedInAs": "Signed in as {{email}}",
+    "logout": "Log out"
   },
   "language": {
     "label": "Language",
@@ -18,7 +21,10 @@
     "intro": "Connect an Action from a service to one or more REActions."
   },
   "login": {
-    "title": "Log in"
+    "title": "Log in",
+    "submit": "Log in",
+    "noAccount": "No account yet?",
+    "toRegister": "Sign up"
   },
   "notFound": {
     "title": "Page not found",
@@ -27,6 +33,89 @@
   "title": {
     "home": "Home",
     "login": "Log in",
-    "notFound": "Page not found"
+    "notFound": "Page not found",
+    "register": "Sign up",
+    "confirm": "Confirm account"
+  },
+  "auth": {
+    "email": "Email address",
+    "password": "Password"
+  },
+  "register": {
+    "title": "Sign up",
+    "submit": "Create my account",
+    "passwordHint": "Between {{min}} and {{max}} characters.",
+    "checkEmail": "Account created. Open the link sent to {{email}} to confirm it.",
+    "haveAccount": "Already have an account?",
+    "toLogin": "Log in"
+  },
+  "confirm": {
+    "title": "Account confirmation",
+    "confirming": "Confirming…",
+    "confirmed": "Your account is confirmed.",
+    "missing": "This confirmation link is incomplete.",
+    "toLogin": "Log in"
+  },
+  "resend": {
+    "title": "Get a new link",
+    "submit": "Resend the link",
+    "sent": "If an unconfirmed account uses this address, a new link has just been sent."
+  },
+  "errors": {
+    "required": "This field is required.",
+    "network": "The server cannot be reached. Check your connection and try again.",
+    "unexpected": "An unexpected error occurred. Try again.",
+    "validationSummary": "Some fields need fixing.",
+    "api": {
+      "invalid_request": "The request is invalid.",
+      "invalid_confirmation_token": "This confirmation link is unknown, expired or already used.",
+      "invalid_oauth_state": "The service link expired or is not yours. Start again.",
+      "oauth_exchange_failed": "The service refused the link. Start again.",
+      "unauthenticated": "Your session has expired. Log in again.",
+      "invalid_credentials": "Wrong email address or password.",
+      "origin_not_allowed": "This request comes from an address that is not allowed.",
+      "account_not_confirmed": "Your account is not confirmed yet. Open the link you received by email.",
+      "account_disabled": "This account was disabled by an administrator.",
+      "not_found": "Item not found.",
+      "email_already_registered": "An account already uses this email address.",
+      "workflow_active": "Turn the workflow off before editing it.",
+      "workflow_has_running_runs": "A run of this workflow is not finished.",
+      "workflow_modified": "The workflow changed in the meantime. Reload it.",
+      "subscription_in_use": "An active workflow uses this service.",
+      "run_not_failed": "Only a failed run can be replayed.",
+      "workflow_inactive": "The workflow is off: it cannot be replayed.",
+      "workflow_paused": "The workflow is paused: it cannot be replayed.",
+      "node_removed": "The failed step is no longer in the workflow: it cannot be replayed.",
+      "too_many_requests": "Too many attempts. Try again in a few minutes.",
+      "internal_error": "The server ran into an error. Try again later.",
+      "connectors_unavailable": "Connected services are temporarily unavailable."
+    },
+    "validation": {
+      "invalid_email": "Invalid email address.",
+      "password_too_short": "The password must have at least {{min}} characters.",
+      "password_too_long": "The password must have at most {{max}} characters.",
+      "name_empty": "The name is required.",
+      "name_too_long": "The name must have at most {{max}} characters.",
+      "no_reaction": "Add at least one reaction.",
+      "both_branches_empty": "At least one branch of the condition needs a reaction.",
+      "invalid_node_id": "Invalid step identifier.",
+      "duplicate_node_id": "Two steps have the same identifier ({{node}}).",
+      "node_id_reused": "Step identifier already used before.",
+      "unknown_node_type": "Unknown step type, or not allowed here.",
+      "deprecated_node_type": "This step type is no longer offered ({{type}}).",
+      "missing_param": "Required parameter missing.",
+      "unknown_param": "Unknown parameter.",
+      "param_type_mismatch": "Value of the wrong type (expected: {{type}}).",
+      "invalid_param_value": "Value refused.",
+      "invalid_key_path": "Invalid reference ({{ref}}).",
+      "unknown_node": "Step not found or not run yet ({{ref}}).",
+      "unknown_key": "This step does not publish this value ({{ref}}).",
+      "key_type_mismatch": "Value of the wrong type ({{ref}}, expected: {{type}}).",
+      "operator_type_mismatch": "Operator not available for this type ({{type}}).",
+      "missing_operand": "Comparison value missing.",
+      "unexpected_operand": "This operator takes no comparison value.",
+      "invalid_operand": "Unreadable comparison value (expected: {{type}}).",
+      "service_not_linked": "Link the {{service}} service first."
+    }
   }
 }

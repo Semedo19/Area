@@ -1,0 +1,54 @@
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { AuthService, Credentials, User } from '@api';
+import { catchError, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
+import { SKIP_LOGIN_REDIRECT } from './auth.interceptor';
+
+const NO_REDIRECT = { context: new HttpContext().set(SKIP_LOGIN_REDIRECT, true) };
+
+@Injectable({ providedIn: 'root' })
+export class SessionService {
+  private readonly auth = inject(AuthService);
+  private readonly current = signal<User | null | undefined>(undefined);
+
+  readonly user = this.current.asReadonly();
+  readonly known = computed(() => this.current() !== undefined);
+  readonly signedIn = computed(() => this.current() != null);
+
+  refresh(): Promise<User | null> {
+    return firstValueFrom(
+      this.auth.getMe('body', false, NO_REDIRECT).pipe(
+        catchError((error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            return of(null);
+          }
+          throw error;
+        }),
+        tap((user) => this.current.set(user)),
+      ),
+    );
+  }
+
+  login(credentials: Credentials): Promise<User | null> {
+    return firstValueFrom(
+      this.auth
+        .createSession(credentials, 'body', false, NO_REDIRECT)
+        .pipe(switchMap(() => this.refresh())),
+    );
+  }
+
+  logout(): Promise<void> {
+    return firstValueFrom(
+      this.auth.deleteSession('body', false, NO_REDIRECT).pipe(
+        catchError((error: unknown) => {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            return of(undefined);
+          }
+          throw error;
+        }),
+        map(() => undefined),
+        tap(() => this.current.set(null)),
+      ),
+    );
+  }
+}
