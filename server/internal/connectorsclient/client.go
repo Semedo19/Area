@@ -1,6 +1,7 @@
 // Package connectorsclient calls the internal API of the connectors service
 // (ADR 0005), with the token of the calling service (ADR 0022). The API uses
-// it to check the connectors and link the services, the worker to execute
+// it to check the connectors, read the catalogue, check the workflows and
+// link the services, the worker to execute
 // the REActions (#48); the scheduler will to poll the Actions (#49).
 package connectorsclient
 
@@ -31,6 +32,11 @@ const requestTimeout = 30 * time.Second
 // at httpserver.WriteTimeout: the client must get the 503 before that. The
 // check only computes, and answers far sooner.
 const ValidateTimeout = 5 * time.Second
+
+// AboutTimeout bounds the reading of the catalogue (ADR 0012), for the same
+// reason as ValidateTimeout. The connectors only encode a document built
+// from their registry.
+const AboutTimeout = 5 * time.Second
 
 // MaxBodyBytes is the largest body that the internal contract accepts
 // (connectors.MaxBodyBytes): above it, the connectors answer 400.
@@ -96,6 +102,23 @@ func (c *Client) Health(ctx context.Context) error {
 		return unexpected("health", response.StatusCode(), response.Body)
 	}
 	return nil
+}
+
+// About reads the catalogue of the connectors (ADR 0012), within
+// AboutTimeout. An error means that it could not be read: unreachable
+// connectors or no answer in time (ErrUnreachable), or an answer other than
+// the contract's, ErrRefused included.
+func (c *Client) About(ctx context.Context) (connectorsapi.About, error) {
+	ctx, cancel := context.WithTimeout(ctx, AboutTimeout)
+	defer cancel()
+	response, err := c.api.GetAboutWithResponse(ctx)
+	if err != nil {
+		return connectorsapi.About{}, unreachable(err)
+	}
+	if response.JSON200 == nil {
+		return connectorsapi.About{}, unexpected("about", response.StatusCode(), response.Body)
+	}
+	return *response.JSON200, nil
 }
 
 // AuthorizationURL asks the connectors for the address of the consent page of

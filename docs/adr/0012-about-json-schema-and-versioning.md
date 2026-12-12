@@ -120,7 +120,10 @@ Le document complet de l'exemple est `spikes/about-json/testdata/about.example.j
 `spike/about-json`.
 
 - Le document est généré au démarrage depuis le registre des types de nœud (ENG-EXT, #40), dans les connecteurs, qui
-  le transmettent à l'API (ADR 0005). Aucun autre catalogue n'existe, ni dans le serveur, ni dans les clients.
+  le transmettent à l'API (ADR 0005). L'API le leur redemande à chaque requête, sans le garder : il reste celui contre
+  lequel les connecteurs valident les workflows, même s'ils redémarrent seuls avec un autre registre. S'ils ne
+  répondent pas, `GET /about.json` répond `503` (`connectors_unavailable`). Aucun autre catalogue n'existe, ni dans le
+  serveur, ni dans les clients.
 - Il est validé au démarrage : chaque texte dans chaque langue, des identifiants bien formés et uniques, des types
   connus. Un type de nœud mal déclaré empêche le démarrage, au lieu d'apparaître à moitié dans les clients.
 - Un paramètre n'a pas de valeur par défaut. Un paramètre facultatif absent ou vide vaut absent, et le serveur n'en
@@ -156,7 +159,7 @@ Le document complet de l'exemple est `spikes/about-json/testdata/about.example.j
   figure pas dans leur forme canonique (ADR 0010).
 - **Ruptures** : retirer une Action non dépréciée, un paramètre ou une clé ; changer un type ; ajouter un paramètre
   obligatoire ou rendre un paramètre obligatoire ; rendre une clé facultative ; changer la forme d'abonnement d'un
-  service ; retirer une langue ou un opérateur.
+  service ; retirer une langue ou un opérateur, ou changer ce qu'attend un opérateur (`operand`).
 - Une rupture nécessaire passe par un nouvel identifiant (`github.issue_opened_v2`). L'ancien est marqué
   `deprecated`, et les workflows qui l'utilisent continuent de tourner :
   - à l'enregistrement, le serveur refuse un type déprécié que la version enregistrée du workflow n'utilisait pas
@@ -167,9 +170,9 @@ Le document complet de l'exemple est `spikes/about-json/testdata/about.example.j
 - Une Action ou une REAction dépréciée n'est retirée qu'une fois vérifié en base qu'aucun workflow ne l'utilise, et
   dans une PR distincte de sa dépréciation : le contrôle ci-dessous compare à l'instantané de `main`, qui doit déjà la
   marquer dépréciée.
-- Un instantané du document est committé dans le `testdata/` du paquet du registre (#40). Un test Go régénère le
-  document depuis le registre et le compare à une référence. Il tourne avec les autres tests du serveur
-  (`go test -race ./...`, ADR 0011) :
+- Un instantané du document est committé dans `server/internal/connectors/testdata/about.json`, à côté de la liste
+  des services du registre (#41). Un test Go régénère le document depuis le registre et le compare à une référence. Il
+  tourne avec les autres tests du serveur (`go test -race ./...`, ADR 0011) :
   - sur une PR, la référence est l'instantané de la branche cible. La CI le lit dans `main` et le passe au test par
     la variable `ABOUT_BASELINE`. Mettre à jour l'instantané dans la PR ne change donc pas la référence : une
     rupture fait échouer la CI, avec le chemin et la raison ;
@@ -248,5 +251,5 @@ Options écartées, pour ce projet :
     `oauth2` : aucune nouvelle valeur ;
   - le schéma entre dans `contracts/openapi.yaml` et `server/contracts/connectors.yaml` par une PR de contrat dédiée
     (ADR 0006) ;
-  - l'instantané se met à jour par `go test -update` sur le paquet du registre, qui refuse une rupture. Commande à
-    décrire dans `HOWTOCONTRIBUTE.md` (#109).
+  - l'instantané se met à jour par `go test ./internal/connectors -run TestAboutMatchesTheSnapshot -update`, depuis
+    `server/`, qui refuse une rupture. Commande à décrire dans `HOWTOCONTRIBUTE.md` (#109).

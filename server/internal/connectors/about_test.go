@@ -1,15 +1,114 @@
 package connectors_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"maps"
+	"net/http"
+	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+
+	"area/server/internal/catalogue"
+	"area/server/internal/connectors"
+	"area/server/internal/generated/connectorsapi"
 )
+
+// snapshot is the catalogue of the registry of the connectors service, as
+// the last pull request merged left it (ADR 0012).
+const snapshot = "testdata/about.json"
+
+// update rewrites the snapshot when the catalogue changed without breaking:
+//
+//	go test ./internal/connectors -run TestAboutMatchesTheSnapshot -update
+var update = flag.Bool("update", false, "rewrite "+snapshot+" with the catalogue, unless a change breaks")
+
+func TestGetAboutServesTheCatalogueOfTheRegistry(t *testing.T) {
+	rec := call(t, about.method, about.path, "Bearer "+apiToken, "")
+
+	var got connectorsapi.About
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("got %d %s, want 200 with the catalogue", rec.Code, rec.Body)
+	}
+	if want := catalogue.Build(testRegistry()); !reflect.DeepEqual(got, want) {
+		t.Fatalf("catalogue =\n%+v\nwant the one of the registry\n%+v", got, want)
+	}
+}
+
+// The catalogue of the registry is the committed snapshot. A pull request
+// that changes it updates the snapshot, with -update, and the reviewer reads
+// the diff.
+func TestAboutMatchesTheSnapshot(t *testing.T) {
+	current := catalogueOfTheService(t)
+	if *update {
+		breaks, err := catalogue.UpdateSnapshot(snapshot, current)
+		if err != nil {
+			t.Fatalf("update the snapshot: %v", err)
+		}
+		if len(breaks) > 0 {
+			t.Fatalf("%s not rewritten: these changes break saved workflows; deprecate the node type and add a new one instead (ADR 0012):\n%s",
+				snapshot, list(breaks))
+		}
+		return
+	}
+	want, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatalf("read the snapshot: %v", err)
+	}
+	got, err := catalogue.Encode(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("the catalogue is not %s. If the change is wanted, run\n"+
+			"\tgo test ./internal/connectors -run TestAboutMatchesTheSnapshot -update\n"+
+			"and commit the snapshot.", snapshot)
+	}
+}
+
+// No change of the catalogue breaks a saved workflow (ADR 0012). The
+// reference is the snapshot named by ABOUT_BASELINE, which the CI reads from
+// the target branch of a pull request, or else the committed snapshot.
+func TestAboutHasNoUndeclaredBreak(t *testing.T) {
+	reference := os.Getenv("ABOUT_BASELINE")
+	if reference == "" {
+		reference = snapshot
+	}
+
+	breaks, err := catalogue.Undeclared(reference, catalogueOfTheService(t))
+
+	if err != nil {
+		t.Fatalf("compare with %s: %v", reference, err)
+	}
+	if len(breaks) > 0 {
+		t.Fatalf("changes that break saved workflows, compared with %s; deprecate the node type and add a new one instead (ADR 0012):\n%s",
+			reference, list(breaks))
+	}
+}
+
+// catalogueOfTheService is the catalogue that the connectors service serves.
+func catalogueOfTheService(t *testing.T) connectorsapi.About {
+	t.Helper()
+	registry, err := connectors.NewRegistry()
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+	return catalogue.Build(registry)
+}
+
+func list(changes []catalogue.Change) string {
+	lines := make([]string, len(changes))
+	for i, c := range changes {
+		lines[i] = "\t" + c.String()
+	}
+	return strings.Join(lines, "\n")
+}
 
 // The API returns the catalogue of the connectors to its clients as it is
 // (ADR 0012): the internal About must accept exactly what the public one

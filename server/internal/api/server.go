@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 
 	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
@@ -23,17 +24,20 @@ type Server struct {
 	links *subscriptions.Service
 	// workflows keeps and checks the workflows of the users (#42).
 	workflows *workflows.Service
+	// catalogue reads about.json from the connectors (#41).
+	catalogue Catalogue
 	// webOrigin is the only Origin allowed to log in on the web, and to
 	// send the session cookie on a request that changes data
 	// (config.Config.WebOrigin).
 	webOrigin string
+	logger    *slog.Logger
 }
 
-// NewServer returns the operations of the API, on top of accounts, links and
-// flows. With an empty webOrigin, the web client can neither log in nor
-// change data.
-func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, webOrigin string) *Server {
-	return &Server{accounts: accounts, links: links, workflows: flows, webOrigin: webOrigin}
+// NewServer returns the operations of the API, on top of accounts, links,
+// flows and catalogue. With an empty webOrigin, the web client can neither
+// log in nor change data.
+func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, catalogue Catalogue, webOrigin string, logger *slog.Logger) *Server {
+	return &Server{accounts: accounts, links: links, workflows: flows, catalogue: catalogue, webOrigin: webOrigin, logger: logger}
 }
 
 var _ publicapi.StrictServerInterface = (*Server)(nil)
@@ -42,10 +46,6 @@ var _ publicapi.StrictServerInterface = (*Server)(nil)
 var notImplemented = publicapi.InternalErrorJSONResponse{
 	Code:    publicapi.ApiErrorCodeInternalError,
 	Message: "not implemented yet",
-}
-
-func (*Server) GetAbout(context.Context, publicapi.GetAboutRequestObject) (publicapi.GetAboutResponseObject, error) {
-	return publicapi.GetAbout500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
 func (*Server) ConfirmAccount(context.Context, publicapi.ConfirmAccountRequestObject) (publicapi.ConfirmAccountResponseObject, error) {

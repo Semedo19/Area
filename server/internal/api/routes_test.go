@@ -43,15 +43,11 @@ func apiError(t *testing.T, recorder *httptest.ResponseRecorder) (code, message 
 }
 
 func TestOperationsAreMountedUnderAPI(t *testing.T) {
-	// No feature implements GET /about.json yet: it answers 500
-	// internal_error, which the contract declares on every endpoint.
+	// GET /about.json needs no session: it reaches its operation.
 	recorder := serve(t, http.MethodGet, "/api/about.json", "")
 
-	if recorder.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", recorder.Code)
-	}
-	if code, _ := apiError(t, recorder); code != "internal_error" {
-		t.Fatalf("code = %q, want internal_error", code)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", recorder.Code)
 	}
 }
 
