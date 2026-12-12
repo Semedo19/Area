@@ -1,3 +1,5 @@
+//go:build live
+
 package discord_test
 
 import (
@@ -14,17 +16,18 @@ import (
 )
 
 // TestSendMessageLive posts a message in a real test channel, with the real
-// bot. It runs only when these variables are set, never in the CI:
+// bot. It is built only with the live tag, never in the CI, and needs these
+// variables:
 //
 //	DISCORD_BOT_TOKEN     token of the bot
 //	DISCORD_TEST_GUILD    id of the server where the bot was added
 //	DISCORD_TEST_CHANNEL  id of a channel of that server
 //
-// From server/: go test -run Live -v ./internal/connectors/discord/
+// From server/: go test -tags live -run Live -v ./internal/connectors/discord/
 func TestSendMessageLive(t *testing.T) {
 	token, guild, channel := os.Getenv("DISCORD_BOT_TOKEN"), os.Getenv("DISCORD_TEST_GUILD"), os.Getenv("DISCORD_TEST_CHANNEL")
 	if token == "" || guild == "" || channel == "" {
-		t.Skip("set DISCORD_BOT_TOKEN, DISCORD_TEST_GUILD and DISCORD_TEST_CHANNEL to post in a real channel")
+		t.Fatal("set DISCORD_BOT_TOKEN, DISCORD_TEST_GUILD and DISCORD_TEST_CHANNEL to post in a real channel")
 	}
 	reg, err := node.NewRegistry(discord.NewService(discord.APIURL))
 	if err != nil {
