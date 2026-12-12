@@ -479,7 +479,13 @@ lignes, ou sur la ligne du workflow et celles de ses nœuds. Elles restent à la
 - `next_node_seq` ne redescend jamais, et reste au-dessus de tout `node_N` du workflow.
 
 `TestWorkflowSchemaLeavesMultiRowRulesToTheServer` montre que la base accepte chacune de ces formes (§8). Les règles
-qui dépendent du catalogue (types existants, paramètres, key paths) relèvent aussi du serveur.
+qui dépendent du catalogue (types existants, paramètres, key paths) relèvent aussi du serveur, qui les demande aux
+connecteurs (ADR 0023).
+
+L'API (`server/internal/workflows`, #42) écrit les lignes à partir de l'arbre du contrat, qui n'a qu'un trigger et
+place la condition en dernier : la place de la condition, les branches sans condition et les positions sans trou ne
+dépendent donc que de cette écriture. Sa validation refuse un workflow sans réaction ou aux deux branches vides, et
+l'écriture de `next_node_seq` passe par `GREATEST`, qui ne le fait jamais redescendre.
 
 ## 4. Cascades
 
@@ -580,7 +586,7 @@ Pour les tables des hooks (ADR 0010) :
   la définition a changé depuis un run. Un déclencheur `BEFORE UPDATE` aurait suivi tout changement de la ligne,
   activation comprise, et fait croire à tort que la définition avait changé. Coût : l'API doit écrire `updated_at`
   elle-même, dans la requête qui augmente `version`. Une écriture qui l'oublie laisse une date fausse, sans erreur.
-  Le test de cette requête relève de #42.
+  `TestPostgresStoreReplacesTheDefinition` vérifie cette requête (#42).
 - **Reindexer de River désactivé, plutôt que `MAINTAIN` pour le worker.** Chaque nuit, le leader de River reconstruit
   les index de `river_job` (`REINDEX INDEX CONCURRENTLY`), ce qui demande d'être propriétaire de la table ou d'avoir
   `MAINTAIN` (PostgreSQL 17). `MAINTAIN` permettrait aussi `VACUUM`, `ANALYZE`, `CLUSTER` et `LOCK TABLE` sur

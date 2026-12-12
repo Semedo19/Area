@@ -186,7 +186,10 @@ nœud désigné par son identifiant :
 | références | chaque key path désigne un nœud visible, une clé qu'il déclare, d'un type accepté à cet endroit | `unknown_node`, `unknown_key`, `key_type_mismatch` |
 | condition | `left` est un key path seul ; opérateur permis pour son type ; `right` présent ou absent selon l'opérateur, et lisible dans ce type | `invalid_key_path`, `operator_type_mismatch`, `missing_operand`, `unexpected_operand`, `invalid_operand` |
 
-La liste fermée et le sens de chaque code sont dans le contrat (`ValidationErrorCode`).
+La liste fermée et le sens de chaque code sont dans le contrat (`ValidationErrorCode`). Un nœud est désigné par
+l'identifiant reçu, même mal formé ou en double : `node_0.id` pour `invalid_node_id`, `step.params.text` pour un
+paramètre de ce nœud. Une erreur sur l'ensemble du workflow porte le nom du champ (`name`, `reactions`), et
+`both_branches_empty` l'identifiant de la condition.
 
 Deux services se partagent ces vérifications (ADR 0023) :
 - l'API vérifie elle-même les familles champs et structure ;
@@ -195,7 +198,10 @@ Deux services se partagent ces vérifications (ADR 0023) :
   dans un seul `422`.
 
 Si les connecteurs sont injoignables, ou ne répondent pas en 5 s, l'enregistrement est refusé en `503`
-(`connectors_unavailable`), comme l'activation (§6).
+(`connectors_unavailable`), comme l'activation (§6). Un workflow trop gros pour leur être envoyé (plus de 8 Mio une
+fois réencodé) est refusé en `400` (`invalid_request`), sans les appeler. Un texte qui contient le caractère NUL
+(`\u0000`), que PostgreSQL ne sait garder ni dans un `text` ni dans un `jsonb`, l'est aussi, avant toute autre
+vérification.
 
 Les services reliés ne sont pas vérifiés à l'enregistrement, mais à l'activation (§6) : un brouillon ne demande aucun
 abonnement.
@@ -275,7 +281,7 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
   (ADR 0009) ;
 - **l'enregistrement dépend des connecteurs**, qui fournissent le catalogue (ADR 0007).
 
-## 9. État au 11/12
+## 9. État au 12/12
 
 | Élément | État |
 | ------- | ---- |
@@ -284,7 +290,7 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
 | Reconnaissance des key paths | mergée (`server/internal/keypath`) |
 | Schéma en base et règles qu'elle garantit | migration et tests (#30), voir [le modèle de persistance](persistence-model.md) |
 | Endpoint `about.json` généré depuis le registre | #41 |
-| API des workflows et validation de la structure | #42 |
+| API des workflows et validation de la structure | écrites (`server/internal/workflows`, `server/internal/api/workflows.go`) ; validation contre le catalogue par l'opération interne `validateWorkflow` (`server/internal/connectors/workflows.go`, ADR 0023, #42) |
 | Validation des key paths à l'enregistrement | #68 |
 | Substitution et valeur manquante | mergées (`Registry.Substitute`, `server/internal/node`, #171, #177) ; règles complétées dans l'ADR 0009 (#176) |
-| Nœud condition : opérateurs, validation et évaluation | `ValidateCondition`, `EvaluateCondition` et `ConditionOperators` (`server/internal/node`, #44) ; à appeler depuis #41, #42 et #48 |
+| Nœud condition : opérateurs, validation et évaluation | `ValidateCondition`, `EvaluateCondition` et `ConditionOperators` (`server/internal/node`, #44) ; `ValidateCondition` appelée par `validateWorkflow` (#42), `EvaluateCondition` par le worker (#48), `ConditionOperators` à appeler depuis #41 |

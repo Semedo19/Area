@@ -99,10 +99,12 @@ de la PR du contrat, puis ceux de #42, la montrent :
 | --------- | ---- | ---- |
 | seule l'API appelle l'opération | `TestInternalAPIRefusesCallersNotAllowed`, `TestInternalAPIAllowedCallersAreTheContractOnes` | montré |
 | les codes des connecteurs sont des codes du contrat public | `TestWorkflowProblemCodesAreValidationErrorCodes` | montré |
-| l'API atteint l'opération | `TestInternalAPILetsTheAPIReachValidateWorkflow` | montré (`500` jusqu'à #42) |
-| chaque règle des connecteurs refuse son cas, toutes les erreurs ensemble | tests de #42 | à montrer |
-| connecteurs arrêtés, ou sans réponse en 5 s : enregistrement et activation refusés en `503` | tests de #42 | à montrer |
-| corps réencodé au-delà de la limite interne : `400`, sans appel aux connecteurs | tests de #42 | à montrer |
+| chaque règle des connecteurs refuse son cas, sous l'identifiant reçu, dans l'ordre des nœuds | `TestValidateWorkflow*` (`server/internal/connectors`) | montré |
+| un service sans Subscription n'est pas demandé à l'activation | `TestValidateWorkflowAcceptsAValidWorkflow` | montré |
+| toutes les erreurs ensemble, celles de l'API puis celles des connecteurs | `TestCreateReturnsEveryProblemAtOnce`, `TestCreateRefusesTheShapesTheSubjectForbids` | montré |
+| connecteurs injoignables : `503` ; sans réponse : abandon dans le délai | `TestCreateAnswersWhatTheConnectorsSay`, `TestClientGivesUpOnConnectorsThatDoNotAnswer`, `TestValidateTimeoutLetsTheAPIAnswer` | montré |
+| corps réencodé au-delà de la limite interne : `400`, sans appel aux connecteurs | `TestClientDoesNotSendAWorkflowOverTheLimit`, `TestCreateAnswersWhatTheConnectorsSay` | montré |
+| la limite de l'API est celle des connecteurs | `TestMaxBodyBytesIsTheLimitOfTheConnectors` | montré |
 
 Options écartées, pour ce projet :
 - **Lecture du catalogue** : elle conviendrait si chaque type de nœud se décrivait entièrement par sa déclaration. Ici,
