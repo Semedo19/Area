@@ -4,6 +4,7 @@
 package connectors
 
 import (
+	"area/server/internal/config"
 	"area/server/internal/connectors/github"
 	"area/server/internal/node"
 )
@@ -14,4 +15,21 @@ func NewRegistry() (*node.Registry, error) {
 	return node.NewRegistry(
 		github.NewService(github.APIURL),
 	)
+}
+
+// NewProviders lists the services linked through OAuth2 (ADR 0016), by
+// catalogue id, with the client of this server there. A service whose client
+// is unset stays listed: linking it answers service_not_configured.
+func NewProviders(gitHub config.GitHub) map[string]OAuth2Provider {
+	return map[string]OAuth2Provider{
+		"github": {
+			AuthorizeURL: github.AuthorizeURL,
+			TokenURL:     github.TokenURL,
+			Scopes:       []string{github.Scope},
+			// GitHub accepts PKCE, with the S256 method only.
+			PKCE:         true,
+			ClientID:     gitHub.ClientID,
+			ClientSecret: gitHub.ClientSecret,
+		},
+	}
 }

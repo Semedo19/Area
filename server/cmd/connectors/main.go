@@ -13,7 +13,9 @@ import (
 
 	"area/server/internal/config"
 	"area/server/internal/connectors"
+	"area/server/internal/database"
 	"area/server/internal/logging"
+	"area/server/internal/outbound"
 )
 
 func main() {
@@ -52,7 +54,19 @@ func run() int {
 		slog.Duration("header_timeout", timeouts.Header),
 		slog.Duration("timeout", timeouts.Total))
 
-	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), logger); err != nil {
+	pool, err := database.Open(ctx, cfg.Database)
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	defer pool.Close()
+
+	// The services linked through OAuth2 (ADR 0016), and the OAuth App of
+	// GitHub (ADR 0019).
+	providers := connectors.NewProviders(cfg.GitHub)
+	server := connectors.NewServer(providers, connectors.NewPostgresStore(pool), outbound.New(timeouts), logger)
+
+	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}

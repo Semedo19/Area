@@ -1,0 +1,288 @@
+package connectors_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"area/server/internal/config"
+	"area/server/internal/connectors"
+	"area/server/internal/generated/connectorsapi"
+	"area/server/internal/outbound"
+	"area/server/internal/secret"
+)
+
+// Valid values of a link request (RFC 7636, appendix B).
+const (
+	challenge   = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+	verifier    = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	callbackURI = "http://localhost:8080/api/subscriptions/github/callback"
+	userID      = "00000000-0000-0000-0000-00000000000a"
+)
+
+// fakeProvider is the token endpoint of a service. The code chooses the
+// answer, so that one test covers each way an exchange ends.
+func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
+	t.Helper()
+	var received url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		received = r.PostForm
+		w.Header().Set("Content-Type", "application/json")
+		switch r.PostForm.Get("code") {
+		case "good":
+			_, _ = io.WriteString(w, `{"access_token":"at-1","refresh_token":"rt-1","expires_in":3600,"token_type":"bearer"}`)
+		case "forever":
+			_, _ = io.WriteString(w, `{"access_token":"at-2","token_type":"bearer","scope":"public_repo"}`)
+		case "github-wrong":
+			// GitHub answers its errors in a 200.
+			_, _ = io.WriteString(w, `{"error":"bad_verification_code"}`)
+		case "expired":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_grant"}`)
+		case "bad-secret":
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":"invalid_client"}`)
+		case "down":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "html":
+			_, _ = io.WriteString(w, "<html>maintenance</html>")
+		case "empty":
+			_, _ = io.WriteString(w, `{}`)
+		}
+	}))
+	t.Cleanup(server.Close)
+	return server, &received
+}
+
+// fakeStore records the subscriptions as the connectors would.
+type fakeStore struct {
+	mu     sync.Mutex
+	linked []linked
+}
+
+type linked struct {
+	userID  uuid.UUID
+	service string
+	tokens  connectors.Tokens
+}
+
+func (s *fakeStore) Link(_ context.Context, userID uuid.UUID, service string, tokens connectors.Tokens) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.linked = append(s.linked, linked{userID, service, tokens})
+	return "active", nil
+}
+
+// linkRouter serves the internal API with github linked through provider,
+// and gitlab listed without its client.
+func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http.Handler {
+	t.Helper()
+	providers := map[string]connectors.OAuth2Provider{
+		"github": {
+			AuthorizeURL: "https://provider.example/authorize?allow_signup=false", TokenURL: tokenURL,
+			Scopes: []string{"public_repo", "read:user"}, PKCE: pkce, ClientID: "area-client", ClientSecret: secret.New("area-secret"),
+		},
+		"gitlab": {AuthorizeURL: "https://gitlab.example/authorize", TokenURL: tokenURL},
+	}
+	logger := slog.New(slog.DiscardHandler)
+	callers := connectors.NewCallers(config.CallerTokens{
+		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
+	})
+	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
+	return connectors.NewRouter(callers, connectors.NewServer(providers, store, client, logger), logger)
+}
+
+// post sends a request of the API to router.
+func post(t *testing.T, router http.Handler, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiToken)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func authorizationBody(state, challenge, redirect string) string {
+	return `{"state":"` + state + `","code_challenge":"` + challenge + `","redirect_uri":"` + redirect + `"}`
+}
+
+func linkBody(user, code, verifier, redirect string) string {
+	return `{"user_id":"` + user + `","code":"` + code + `","code_verifier":"` + verifier + `","redirect_uri":"` + redirect + `"}`
+}
+
+func TestBuildAuthorizationURLAddsTheClientAndTheChallenge(t *testing.T) {
+	for _, pkce := range []bool{true, false} {
+		router := linkRouter(t, "https://provider.example/token", pkce, &fakeStore{})
+
+		rec := post(t, router, "/internal/subscriptions/github/authorization-url", authorizationBody("the-state", challenge, callbackURI))
+
+		var answer connectorsapi.AuthorizationURL
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &answer) != nil {
+			t.Fatalf("got %d %s, want 200", rec.Code, rec.Body)
+		}
+		address, _ := url.Parse(answer.AuthorizationUrl)
+		query := address.Query()
+		if address.Host != "provider.example" || address.Path != "/authorize" || query.Get("allow_signup") != "false" {
+			t.Fatalf("address = %s, want the authorize URL of the provider, with its own parameters", address)
+		}
+		want := map[string]string{
+			"response_type": "code", "client_id": "area-client", "redirect_uri": callbackURI,
+			"scope": "public_repo read:user", "state": "the-state",
+		}
+		for key, value := range want {
+			if query.Get(key) != value {
+				t.Errorf("%s = %q, want %q", key, query.Get(key), value)
+			}
+		}
+		if pkce != (query.Get("code_challenge") == challenge && query.Get("code_challenge_method") == "S256") {
+			t.Errorf("PKCE %t: challenge %q, method %q", pkce, query.Get("code_challenge"), query.Get("code_challenge_method"))
+		}
+	}
+}
+
+func TestLinkSubscriptionRecordsTheTokens(t *testing.T) {
+	provider, received := fakeProvider(t)
+	store := &fakeStore{}
+	router := linkRouter(t, provider.URL, true, store)
+
+	before := time.Now()
+	rec := post(t, router, "/internal/subscriptions/github/link", linkBody(userID, "good", verifier, callbackURI))
+
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"service":"github","state":"active"}` {
+		t.Fatalf("got %d %s, want 200 with an active subscription and no token", rec.Code, rec.Body)
+	}
+	form := map[string]string{
+		"grant_type": "authorization_code", "code": "good", "redirect_uri": callbackURI,
+		"client_id": "area-client", "client_secret": "area-secret", "code_verifier": verifier,
+	}
+	for key, value := range form {
+		if received.Get(key) != value {
+			t.Errorf("token request: %s = %q, want %q", key, received.Get(key), value)
+		}
+	}
+	got := store.linked[0]
+	if got.userID.String() != userID || got.service != "github" || got.tokens.Access != "at-1" || got.tokens.Refresh != "rt-1" {
+		t.Fatalf("recorded %+v, want the user, the service and both tokens", got)
+	}
+	if expiry := got.tokens.ExpiresAt.Sub(before); expiry < time.Hour-time.Minute || expiry > time.Hour+time.Minute {
+		t.Fatalf("access token expires in %s, want about one hour", expiry)
+	}
+}
+
+func TestLinkSubscriptionKeepsATokenWithoutExpiry(t *testing.T) {
+	provider, received := fakeProvider(t)
+	store := &fakeStore{}
+	router := linkRouter(t, provider.URL, false, store)
+
+	rec := post(t, router, "/internal/subscriptions/github/link", linkBody(userID, "forever", verifier, callbackURI))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d %s, want 200", rec.Code, rec.Body)
+	}
+	if received.Has("code_verifier") {
+		t.Fatal("the verifier went to a service that does not accept PKCE")
+	}
+	if got := store.linked[0].tokens; got.Access != "at-2" || got.Refresh != "" || !got.ExpiresAt.IsZero() {
+		t.Fatalf("recorded %+v, want an access token without refresh token nor expiry", got)
+	}
+}
+
+func TestLinkSubscriptionAnswersWhatTheServiceSays(t *testing.T) {
+	tests := []struct {
+		code   string
+		status int
+		want   connectorsapi.InternalErrorCode
+	}{
+		{"github-wrong", http.StatusBadRequest, connectorsapi.InternalErrorCodeCodeRejected},
+		{"expired", http.StatusBadRequest, connectorsapi.InternalErrorCodeCodeRejected},
+		{"bad-secret", http.StatusServiceUnavailable, connectorsapi.InternalErrorCodeServiceNotConfigured},
+		{"down", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
+		{"html", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
+		{"empty", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.code, func(t *testing.T) {
+			provider, _ := fakeProvider(t)
+			store := &fakeStore{}
+			router := linkRouter(t, provider.URL, true, store)
+
+			rec := post(t, router, "/internal/subscriptions/github/link", linkBody(userID, tt.code, verifier, callbackURI))
+
+			wantError(t, rec, tt.status, tt.want)
+			if len(store.linked) != 0 {
+				t.Fatalf("%d subscriptions recorded, want none", len(store.linked))
+			}
+		})
+	}
+}
+
+func TestLinkSubscriptionAnswersAnUnreachableService(t *testing.T) {
+	provider, _ := fakeProvider(t)
+	tokenURL := provider.URL
+	provider.Close()
+	router := linkRouter(t, tokenURL, true, &fakeStore{})
+
+	rec := post(t, router, "/internal/subscriptions/github/link", linkBody(userID, "good", verifier, callbackURI))
+
+	wantError(t, rec, http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable)
+}
+
+func TestLinkOperationsRefuseAServiceTheyCannotLink(t *testing.T) {
+	tests := []struct {
+		service string
+		status  int
+		code    connectorsapi.InternalErrorCode
+	}{
+		{"nope", http.StatusNotFound, connectorsapi.InternalErrorCodeUnknownService},
+		{"gitlab", http.StatusServiceUnavailable, connectorsapi.InternalErrorCodeServiceNotConfigured},
+	}
+	for _, tt := range tests {
+		t.Run(tt.service, func(t *testing.T) {
+			router := linkRouter(t, "https://provider.example/token", true, &fakeStore{})
+
+			wantError(t, post(t, router, "/internal/subscriptions/"+tt.service+"/authorization-url",
+				authorizationBody("s", challenge, callbackURI)), tt.status, tt.code)
+			wantError(t, post(t, router, "/internal/subscriptions/"+tt.service+"/link",
+				linkBody(userID, "good", verifier, callbackURI)), tt.status, tt.code)
+		})
+	}
+}
+
+func TestLinkOperationsCheckTheirFields(t *testing.T) {
+	tests := []struct {
+		name, path, body string
+	}{
+		{"an empty state", "authorization-url", authorizationBody("", challenge, callbackURI)},
+		{"a short challenge", "authorization-url", authorizationBody("s", challenge[:42], callbackURI)},
+		{"a relative callback", "authorization-url", authorizationBody("s", challenge, "/api/subscriptions/github/callback")},
+		{"no user", "link", `{"code":"good","code_verifier":"` + verifier + `","redirect_uri":"` + callbackURI + `"}`},
+		{"an empty code", "link", linkBody(userID, "", verifier, callbackURI)},
+		{"a short verifier", "link", linkBody(userID, "good", verifier[:42], callbackURI)},
+		{"a callback of another scheme", "link", linkBody(userID, "good", verifier, "ftp://localhost/callback")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store := &fakeStore{}
+			router := linkRouter(t, "https://provider.example/token", true, store)
+
+			rec := post(t, router, "/internal/subscriptions/github/"+tt.path, tt.body)
+
+			wantError(t, rec, http.StatusBadRequest, connectorsapi.InternalErrorCodeInvalidRequest)
+			if len(store.linked) != 0 {
+				t.Fatalf("%d subscriptions recorded, want none", len(store.linked))
+			}
+		})
+	}
+}

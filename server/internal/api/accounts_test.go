@@ -19,6 +19,8 @@ import (
 	"area/server/internal/auth"
 	"area/server/internal/auth/authtest"
 	"area/server/internal/logging"
+	"area/server/internal/subscriptions"
+	"area/server/internal/subscriptions/subscriptionstest"
 )
 
 // webOrigin is the origin of the web client in these tests.
@@ -29,9 +31,16 @@ const (
 	password = "correct horse battery"
 )
 
-// newServer returns the operations of the API on an empty in-memory store.
+// newServer returns the operations of the API on empty in-memory stores.
 func newServer() *api.Server {
-	return api.NewServer(auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler)), webOrigin)
+	return newServerWith(webOrigin, &fakeLinker{}, subscriptionstest.NewStore())
+}
+
+// newServerWith returns the operations of the API for the web client at
+// origin, with linker standing in for the connectors.
+func newServerWith(origin string, linker subscriptions.Linker, store *subscriptionstest.Store) *api.Server {
+	accounts := auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler))
+	return api.NewServer(accounts, subscriptions.NewService(store, linker, publicURL, origin), origin)
 }
 
 // client sends requests to one router, so that they share its accounts and
@@ -250,7 +259,7 @@ func TestWebLoginNeedsTheOriginOfTheWebClient(t *testing.T) {
 
 func TestWebLoginIsRefusedWithoutAConfiguredWebOrigin(t *testing.T) {
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo),
-		api.NewServer(auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler)), ""))
+		newServerWith("", &fakeLinker{}, subscriptionstest.NewStore()))
 	c := &client{t: t, router: router}
 	c.register(email, password)
 

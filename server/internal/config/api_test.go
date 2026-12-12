@@ -13,6 +13,7 @@ func withConnectorsClient(vars map[string]string) map[string]string {
 	all := withDB(map[string]string{
 		"CONNECTORS_URL":   "http://connectors:8080/internal",
 		"CONNECTORS_TOKEN": callerCanary,
+		"API_PUBLIC_URL":   "http://localhost:8080/",
 	})
 	for key, value := range vars {
 		all[key] = value
@@ -29,6 +30,7 @@ func TestLoadAPIReadsTheConnectorsClient(t *testing.T) {
 		Config: config.Config{
 			Port: 8080, LogLevel: slog.LevelInfo, Database: testDB(5432), Outbound: outboundDefaults,
 		},
+		PublicURL:  "http://localhost:8080",
 		Connectors: config.ConnectorsClient{URL: "http://connectors:8080/internal", Token: secret.New(callerCanary)},
 	}
 	if got != want {
@@ -52,6 +54,9 @@ func TestLoadAPIInvalidEnvironment(t *testing.T) {
 			wantInErr: []string{"CONNECTORS_URL"},
 		},
 		{"token is unset", map[string]string{"CONNECTORS_TOKEN": ""}, []string{"CONNECTORS_TOKEN must be set"}},
+		{"public URL is unset", map[string]string{"API_PUBLIC_URL": ""}, []string{"API_PUBLIC_URL must be set"}},
+		{"public URL has a path", map[string]string{"API_PUBLIC_URL": "http://localhost:8080/api"}, []string{"API_PUBLIC_URL"}},
+		{"public URL is relative", map[string]string{"API_PUBLIC_URL": "localhost:8080"}, []string{"API_PUBLIC_URL"}},
 		{"token is too short", map[string]string{"CONNECTORS_TOKEN": "short"}, []string{"CONNECTORS_TOKEN", "32"}},
 	}
 	for _, tt := range tests {

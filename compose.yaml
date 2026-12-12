@@ -56,6 +56,9 @@ services:
       DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
       # Optional: unset, the web client can neither log in nor change data.
       WEB_ORIGIN: ${WEB_ORIGIN:-}
+      # Address of the API as browsers and services reach it: the services
+      # send the browser back to it after their consent page (ADR 0016).
+      API_PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
       # Internal API of the connectors, reached with the token of the API
       # (ADR 0022).
       CONNECTORS_URL: http://connectors:8080/internal
@@ -88,6 +91,10 @@ services:
       CONNECTORS_TOKEN_API: ${CONNECTORS_TOKEN_API:?set CONNECTORS_TOKEN_API in .env}
       CONNECTORS_TOKEN_SCHEDULER: ${CONNECTORS_TOKEN_SCHEDULER:?set CONNECTORS_TOKEN_SCHEDULER in .env}
       CONNECTORS_TOKEN_WORKER: ${CONNECTORS_TOKEN_WORKER:?set CONNECTORS_TOKEN_WORKER in .env}
+      # Optional: the OAuth App of GitHub (ADR 0019). Unset, GitHub cannot be
+      # linked.
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       # Optional: the timeouts of the calls to third-party services.
       OUTBOUND_CONNECT_TIMEOUT: ${OUTBOUND_CONNECT_TIMEOUT:-}
       OUTBOUND_HEADER_TIMEOUT: ${OUTBOUND_HEADER_TIMEOUT:-}

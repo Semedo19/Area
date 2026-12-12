@@ -4,9 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"area/server/internal/secret"
 )
+
+// EnvAPIPublicURL is read by LoadAPI only.
+const EnvAPIPublicURL = "API_PUBLIC_URL"
 
 // ConnectorsClient tells a calling service where the internal API of the
 // connectors is, and which token to present (ADR 0022).
@@ -18,10 +22,15 @@ type ConnectorsClient struct {
 	Token secret.Value
 }
 
-// API holds the settings of the API service: the shared ones, and how it
-// reaches the connectors.
+// API holds the settings of the API service: the shared ones, its public
+// address, and how it reaches the connectors.
 type API struct {
 	Config
+	// PublicURL is the address of the API as browsers and services reach it,
+	// such as http://localhost:8080, without a trailing slash. The callback of
+	// a link flow is <PublicURL>/api/subscriptions/<service>/callback
+	// (ADR 0016).
+	PublicURL  string
 	Connectors ConnectorsClient
 }
 
@@ -29,11 +38,28 @@ type API struct {
 // Load, it reports every invalid variable at once.
 func LoadAPI(lookup LookupFunc) (API, error) {
 	cfg, sharedErr := parseShared(lookup)
+	publicURL, publicURLErr := parsePublicURL(lookup)
 	client, clientErr := parseConnectorsClient(lookup)
-	if err := errors.Join(sharedErr, clientErr); err != nil {
+	if err := errors.Join(sharedErr, publicURLErr, clientErr); err != nil {
 		return API{}, invalid(err)
 	}
-	return API{Config: cfg, Connectors: client}, nil
+	return API{Config: cfg, PublicURL: publicURL, Connectors: client}, nil
+}
+
+// parsePublicURL reads API_PUBLIC_URL, required: the services send the
+// browser back to it after their consent page. It is an origin, with no path:
+// the API is always served under /api.
+func parsePublicURL(lookup LookupFunc) (string, error) {
+	raw, ok := read(lookup, EnvAPIPublicURL)
+	if !ok {
+		return "", fmt.Errorf("%s must be set", EnvAPIPublicURL)
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !validConnectorsURL(raw) || strings.TrimSuffix(u.Path, "/") != "" {
+		return "", fmt.Errorf("%s must be an http or https address with a host, and no path, user, query or fragment, "+
+			"such as http://localhost:8080", EnvAPIPublicURL)
+	}
+	return strings.TrimSuffix(raw, "/"), nil
 }
 
 // parseConnectorsClient reads CONNECTORS_URL and CONNECTORS_TOKEN, both
@@ -58,6 +84,8 @@ func parseConnectorsClient(lookup LookupFunc) (ConnectorsClient, error) {
 	return ConnectorsClient{URL: raw, Token: secret.New(token)}, nil
 }
 
+// validConnectorsURL reports whether raw is an absolute http or https URL,
+// with a host and no user, query or fragment.
 func validConnectorsURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" &&

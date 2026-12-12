@@ -34,6 +34,9 @@ type CallerTokens struct {
 type Connectors struct {
 	Config
 	CallerTokens CallerTokens
+	// GitHub is the OAuth App through which users link GitHub; unset, they
+	// cannot.
+	GitHub GitHub
 }
 
 // LoadConnectors reads the configuration of the connectors service through
@@ -41,10 +44,11 @@ type Connectors struct {
 func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	cfg, sharedErr := parseShared(lookup)
 	tokens, tokensErr := parseCallerTokens(lookup)
-	if err := errors.Join(sharedErr, tokensErr); err != nil {
+	gitHub, gitHubErr := parseGitHub(lookup)
+	if err := errors.Join(sharedErr, tokensErr, gitHubErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
-	return Connectors{Config: cfg, CallerTokens: tokens}, nil
+	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub}, nil
 }
 
 // parseCallerTokens reads the three tokens. Each one is required and long

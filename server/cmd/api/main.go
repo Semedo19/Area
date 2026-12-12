@@ -18,6 +18,7 @@ import (
 	"area/server/internal/connectorsclient"
 	"area/server/internal/database"
 	"area/server/internal/logging"
+	"area/server/internal/subscriptions"
 )
 
 // The start-up check of the connectors: long enough for both services to
@@ -68,7 +69,9 @@ func run() int {
 	// operations that need them fail until then.
 	go checkConnectors(ctx, connectors, logger)
 
-	if err := api.Run(ctx, cfg.Port, api.NewServer(accounts, cfg.WebOrigin), logger); err != nil {
+	links := subscriptions.NewService(subscriptions.NewPostgresStore(pool), connectors, cfg.PublicURL, cfg.WebOrigin)
+
+	if err := api.Run(ctx, cfg.Port, api.NewServer(accounts, links, cfg.WebOrigin), logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}

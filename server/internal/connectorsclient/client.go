@@ -6,10 +6,13 @@ package connectorsclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/google/uuid"
 
 	"area/server/internal/config"
 	"area/server/internal/generated/connectorsapi"
@@ -20,10 +23,29 @@ import (
 // default), which an operation may make on behalf of its caller.
 const requestTimeout = 30 * time.Second
 
-// ErrRefused marks an answer that a new try would not change: the connectors
-// do not know the token of the caller (401), or the operation does not allow
-// it (403, ADR 0022).
-var ErrRefused = errors.New("refused")
+// The answers of the connectors that the callers act on, each one a code of
+// the internal contract.
+var (
+	// ErrUnreachable: the call did not reach the connectors, or got no
+	// answer in time.
+	ErrUnreachable = errors.New("unreachable")
+	// ErrRefused marks an answer that a new try would not change: the
+	// connectors do not know the token of the caller (401), or the operation
+	// does not allow it (403, ADR 0022).
+	ErrRefused = errors.New("refused")
+	// ErrUnknownService: no service of the catalogue has this id, or it is not
+	// linked through OAuth2 (404 unknown_service).
+	ErrUnknownService = errors.New("unknown service")
+	// ErrServiceNotConfigured: the client id or secret of the service is not
+	// set on the connectors (503 service_not_configured).
+	ErrServiceNotConfigured = errors.New("service not configured")
+	// ErrCodeRejected: the service refused the authorization code (400
+	// code_rejected).
+	ErrCodeRejected = errors.New("code rejected")
+	// ErrProviderUnavailable: the service did not answer the exchange, or gave
+	// an answer that cannot be read (502 provider_unavailable).
+	ErrProviderUnavailable = errors.New("provider unavailable")
+)
 
 // Client calls the internal API with the token of one calling service.
 type Client struct {
@@ -52,35 +74,74 @@ func New(settings config.ConnectorsClient) (*Client, error) {
 func (c *Client) Health(ctx context.Context) error {
 	response, err := c.api.GetHealthWithResponse(ctx)
 	if err != nil {
-		return fmt.Errorf("reach the connectors: %w", err)
+		return unreachable(err)
 	}
 	if response.JSON200 == nil {
-		return unexpected("health", response.StatusCode(), errorOf(response))
+		return unexpected("health", response.StatusCode(), response.Body)
 	}
 	return nil
 }
 
-// errorOf returns the error of the contract that a refused call carries, if
-// any.
-func errorOf(response *connectorsapi.GetHealthResponse) *connectorsapi.InternalError {
-	for _, body := range []*connectorsapi.InternalError{response.JSON401, response.JSON403, response.JSON500} {
-		if body != nil {
-			return body
-		}
+// AuthorizationURL asks the connectors for the address of the consent page of
+// service (ADR 0016): state and the S256 challenge of the PKCE verifier go to
+// the service, which comes back to redirectURI.
+func (c *Client) AuthorizationURL(ctx context.Context, service, state, challenge, redirectURI string) (string, error) {
+	response, err := c.api.BuildAuthorizationURLWithResponse(ctx, service, connectorsapi.AuthorizationRequest{
+		State: state, CodeChallenge: challenge, RedirectUri: redirectURI,
+	})
+	if err != nil {
+		return "", unreachable(err)
 	}
-	return nil
+	if response.JSON200 == nil {
+		return "", unexpected("authorization URL", response.StatusCode(), response.Body)
+	}
+	return response.JSON200.AuthorizationUrl, nil
+}
+
+// Link asks the connectors to exchange code and record the Subscription of
+// userID to service (ADR 0016). It returns the state of the Subscription.
+func (c *Client) Link(ctx context.Context, service string, userID uuid.UUID, code, verifier, redirectURI string) (string, error) {
+	response, err := c.api.LinkSubscriptionWithResponse(ctx, service, connectorsapi.LinkRequest{
+		UserId: userID, Code: code, CodeVerifier: verifier, RedirectUri: redirectURI,
+	})
+	if err != nil {
+		return "", unreachable(err)
+	}
+	if response.JSON200 == nil {
+		return "", unexpected("link", response.StatusCode(), response.Body)
+	}
+	return string(response.JSON200.State), nil
+}
+
+// unreachable wraps the error of a call that got no answer.
+func unreachable(err error) error {
+	return fmt.Errorf("reach the connectors: %w: %w", ErrUnreachable, err)
 }
 
 // unexpected describes an answer of the connectors other than the expected
-// one, with the code of the contract when the body holds one. A 401 or a 403
-// wraps ErrRefused.
-func unexpected(operation string, status int, body *connectorsapi.InternalError) error {
+// one, with the code of the contract when the body holds one, and wraps the
+// error of that code, if the callers act on it.
+func unexpected(operation string, status int, body []byte) error {
 	detail := fmt.Sprintf("HTTP %d", status)
-	if body != nil {
-		detail += " " + string(body.Code)
+	var answer connectorsapi.InternalError
+	if json.Unmarshal(body, &answer) == nil && answer.Code != "" {
+		detail += " " + string(answer.Code)
 	}
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
-		return fmt.Errorf("connectors %s: %w: %s", operation, ErrRefused, detail)
+	var kind error
+	switch {
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		kind = ErrRefused
+	case answer.Code == connectorsapi.InternalErrorCodeUnknownService:
+		kind = ErrUnknownService
+	case answer.Code == connectorsapi.InternalErrorCodeServiceNotConfigured:
+		kind = ErrServiceNotConfigured
+	case answer.Code == connectorsapi.InternalErrorCodeCodeRejected:
+		kind = ErrCodeRejected
+	case answer.Code == connectorsapi.InternalErrorCodeProviderUnavailable:
+		kind = ErrProviderUnavailable
 	}
-	return fmt.Errorf("connectors %s: %s", operation, detail)
+	if kind == nil {
+		return fmt.Errorf("connectors %s: %s", operation, detail)
+	}
+	return fmt.Errorf("connectors %s: %w: %s", operation, kind, detail)
 }

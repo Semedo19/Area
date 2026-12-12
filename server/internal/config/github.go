@@ -6,16 +6,17 @@ import (
 	"area/server/internal/secret"
 )
 
-// Environment variables of the GitHub OAuth App (ADR 0019), read by Load.
+// Environment variables of the GitHub OAuth App (ADR 0019), read by
+// LoadConnectors only.
 const (
 	EnvGitHubClientID     = "GITHUB_CLIENT_ID"
 	EnvGitHubClientSecret = "GITHUB_CLIENT_SECRET" //nolint:gosec // the name of a variable, not a credential
 )
 
 // GitHub holds the credentials of the OAuth App through which users link
-// GitHub. The connectors service exchanges the code of the link flow with
-// the secret (ADR 0005, ADR 0016); which service reads the id, to build the
-// consent address, is decided with #39.
+// GitHub. Only the connectors service reads them: it builds the consent
+// address with the id, then exchanges the code of the link with the secret
+// (ADR 0005, ADR 0016).
 type GitHub struct {
 	ClientID     string
 	ClientSecret secret.Value

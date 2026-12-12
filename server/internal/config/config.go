@@ -53,9 +53,6 @@ type Config struct {
 	// Outbound bounds the calls to third-party services. Only the connectors
 	// service makes such calls.
 	Outbound outbound.Timeouts
-	// GitHub is the OAuth App through which users link GitHub; unset, they
-	// cannot. Only the connectors service uses the secret (ADR 0016).
-	GitHub GitHub
 }
 
 // Database holds the connection settings of PostgreSQL (ADR 0017). Each
@@ -90,11 +87,10 @@ func parseShared(lookup LookupFunc) (Config, error) {
 	db, dbErr := parseDatabase(lookup)
 	webOrigin, webOriginErr := parseWebOrigin(lookup)
 	timeouts, outboundErr := parseOutbound(lookup)
-	gh, githubErr := parseGitHub(lookup)
-	if err := errors.Join(portErr, levelErr, dbErr, webOriginErr, outboundErr, githubErr); err != nil {
+	if err := errors.Join(portErr, levelErr, dbErr, webOriginErr, outboundErr); err != nil {
 		return Config{}, err
 	}
-	return Config{Port: port, LogLevel: level, Database: db, WebOrigin: webOrigin, Outbound: timeouts, GitHub: gh}, nil
+	return Config{Port: port, LogLevel: level, Database: db, WebOrigin: webOrigin, Outbound: timeouts}, nil
 }
 
 func invalid(err error) error {

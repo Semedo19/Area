@@ -5,6 +5,7 @@ import (
 
 	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
+	"area/server/internal/subscriptions"
 )
 
 // Server implements every operation of the public contract
@@ -17,16 +18,18 @@ import (
 type Server struct {
 	// accounts registers accounts and holds the sessions (#37).
 	accounts *auth.Service
+	// links runs the link flow of the services (#39).
+	links *subscriptions.Service
 	// webOrigin is the only Origin allowed to log in on the web, and to
 	// send the session cookie on a request that changes data
 	// (config.Config.WebOrigin).
 	webOrigin string
 }
 
-// NewServer returns the operations of the API, on top of accounts. With an
-// empty webOrigin, the web client can neither log in nor change data.
-func NewServer(accounts *auth.Service, webOrigin string) *Server {
-	return &Server{accounts: accounts, webOrigin: webOrigin}
+// NewServer returns the operations of the API, on top of accounts and links.
+// With an empty webOrigin, the web client can neither log in nor change data.
+func NewServer(accounts *auth.Service, links *subscriptions.Service, webOrigin string) *Server {
+	return &Server{accounts: accounts, links: links, webOrigin: webOrigin}
 }
 
 var _ publicapi.StrictServerInterface = (*Server)(nil)
@@ -61,24 +64,8 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 	return publicapi.ReplayRun500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
-func (*Server) ListSubscriptions(context.Context, publicapi.ListSubscriptionsRequestObject) (publicapi.ListSubscriptionsResponseObject, error) {
-	return publicapi.ListSubscriptions500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) AuthorizeSubscription(context.Context, publicapi.AuthorizeSubscriptionRequestObject) (publicapi.AuthorizeSubscriptionResponseObject, error) {
-	return publicapi.AuthorizeSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) SubscriptionCallback(context.Context, publicapi.SubscriptionCallbackRequestObject) (publicapi.SubscriptionCallbackResponseObject, error) {
-	return publicapi.SubscriptionCallback500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) CompleteSubscription(context.Context, publicapi.CompleteSubscriptionRequestObject) (publicapi.CompleteSubscriptionResponseObject, error) {
-	return publicapi.CompleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
 func (*Server) ListWorkflows(context.Context, publicapi.ListWorkflowsRequestObject) (publicapi.ListWorkflowsResponseObject, error) {
