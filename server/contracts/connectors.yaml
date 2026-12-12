@@ -30,6 +30,8 @@ servers:
 tags:
   - name: health
     description: State of the connectors service
+  - name: catalogue
+    description: The catalogue of the node types, for the API (ADR 0012)
   - name: subscriptions
     description: Linking a service to a user (ADR 0016)
   - name: reactions
@@ -55,6 +57,33 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CallerNotAllowed"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /about.json:
+    get:
+      operationId: getAbout
+      tags: [catalogue]
+      summary: Read the catalogue
+      description: |
+        The document of the public `GET /about.json` (ADR 0012), built from the registry of the
+        node types, the same for every user. The API reads it at each `GET /about.json` of a client,
+        and answers `503` (`connectors_unavailable`) when this call fails. `About` and the schemas
+        it uses have the shape of those of the public contract, and a test keeps them equal.
+
+        The document only changes when the connectors start with another registry. Reading it calls
+        no third-party service.
+      x-callers: [api]
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/About"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -337,6 +366,149 @@ components:
         status:
           type: string
           enum: [ok]
+    About:
+      type: object
+      additionalProperties: false
+      description: |
+        The catalogue (ADR 0012): services, Actions and REActions, their parameters and published
+        keys, the operators of the condition, and all their texts in each language. A type of value
+        or a form of subscription that a client does not know is not an enum here, as in the public
+        contract: the client leaves out the element that uses it.
+      required: [schema_version, languages, services, condition_operators]
+      properties:
+        schema_version:
+          type: string
+          pattern: ^[0-9]+\.[0-9]+$
+          description: Version of the format, major.minor. Adding a node type does not change it.
+        languages:
+          type: array
+          minItems: 2
+          description: The languages of every text.
+          items:
+            type: string
+        services:
+          type: array
+          description: The services, in the order of their registration.
+          items:
+            $ref: "#/components/schemas/AboutService"
+        condition_operators:
+          type: object
+          x-open: true
+          description: For each type of `left` (`ValueType`), its operators, in the order the builder shows them.
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/ConditionOperator"
+    AboutService:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, subscription, actions, reactions]
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+          description: Catalogue id of the service, such as `github`.
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+        subscription:
+          type: string
+          description: |
+            How the user links the service. Known values in 1.0: `oauth2`, through
+            `buildAuthorizationURL` and `linkSubscription`; `none`, no Subscription.
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutNodeType"
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutNodeType"
+    AboutNodeType:
+      type: object
+      additionalProperties: false
+      description: An Action or a REAction.
+      required: [id, name, description, deprecated, params, outputs]
+      properties:
+        id:
+          type: string
+          description: Identifier of the node type, `service.name`, such as `github.issue_opened`.
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+        deprecated:
+          type: boolean
+          description: A deprecated type is no longer offered, and is refused in a new workflow.
+        params:
+          type: array
+          items:
+            $ref: "#/components/schemas/AboutParam"
+        outputs:
+          type: array
+          description: The published keys, readable by the next nodes. Empty for a REAction that publishes nothing.
+          items:
+            $ref: "#/components/schemas/AboutOutput"
+    AboutParam:
+      type: object
+      additionalProperties: false
+      description: A parameter, without any default value.
+      required: [id, type, required, name, description]
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        type:
+          $ref: "#/components/schemas/ValueType"
+        required:
+          type: boolean
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+    AboutOutput:
+      type: object
+      additionalProperties: false
+      description: A published key. Only an optional key may be missing at run time (ADR 0009).
+      required: [id, type, optional, name]
+      properties:
+        id:
+          type: string
+          pattern: ^[a-z][a-z0-9_]*$
+        type:
+          $ref: "#/components/schemas/ValueType"
+        optional:
+          type: boolean
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+    ConditionOperator:
+      type: object
+      additionalProperties: false
+      description: An operator. Its `description` also tells its result on a missing value (ADR 0009).
+      required: [id, operand, name, description]
+      properties:
+        id:
+          type: string
+          description: Identifier of the operator, such as `contains`.
+        operand:
+          type: boolean
+          description: Whether the operator takes a `right` value.
+        name:
+          $ref: "#/components/schemas/LocalizedText"
+        description:
+          $ref: "#/components/schemas/LocalizedText"
+    LocalizedText:
+      type: object
+      x-open: true
+      description: A text in each language of `languages`, keyed by the language code.
+      additionalProperties:
+        type: string
+    ValueType:
+      type: string
+      description: |
+        Type of a parameter or of a published key (ADR 0007). Known values in 1.0: `string`,
+        `number`, `boolean`, `datetime` (RFC 3339), `string_list`.
     AuthorizationRequest:
       type: object
       additionalProperties: false
