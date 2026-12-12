@@ -33,6 +33,7 @@ var allowedCallers = map[string][]Caller{
 	"BuildAuthorizationURL": {CallerAPI},
 	"LinkSubscription":      {CallerAPI},
 	"ExecuteReaction":       {CallerWorker},
+	"ValidateWorkflow":      {CallerAPI},
 }
 
 // callerToken pairs a calling service with its token.
