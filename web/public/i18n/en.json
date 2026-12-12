@@ -116,6 +116,8 @@
       "unexpected_operand": "This operator takes no comparison value.",
       "invalid_operand": "Unreadable comparison value (expected: {{type}}).",
       "service_not_linked": "Link the {{service}} service first."
-    }
+    },
+    "sessionNotKept": "Your browser did not keep the session. Open the site through localhost or HTTPS, then try again.",
+    "logoutFailed": "Logging out failed. Try again."
   }
 }

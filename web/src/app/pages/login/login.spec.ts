@@ -41,6 +41,20 @@ describe('Login page', () => {
     expect(TestBed.inject(Router).url).toBe('/login');
   });
 
+  it('treats a session the browser did not keep as a failed login', async () => {
+    const page = await signIn('/login?returnUrl=%2Fworkflows');
+    page.backend.expectOne('/api/auth/session').flush(null, noContent);
+    const me = await vi.waitFor(() => page.backend.expectOne('/api/me'));
+    me.flush({ code: 'unauthenticated', message: 'x' }, unauthorized);
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.root().querySelector('[role="alert"]')?.textContent ?? '').toContain(
+        "Votre navigateur n'a pas gardé la session.",
+      );
+    });
+    expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fworkflows');
+  });
+
   it('offers a new confirmation link to an unconfirmed account', async () => {
     const page = await signIn('/login');
     page.backend

@@ -48,9 +48,18 @@ describe('Register page', () => {
     expect(page.root().querySelector('#email')?.getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('counts the password length in characters, as the server does', async () => {
+    const page = await fill('😀'.repeat(8));
+    const req = page.backend.expectOne('/api/auth/register');
+    req.flush(null, created);
+  });
+
   it('refuses a password that is too short before calling the API', async () => {
     const page = await fill('short');
     page.harness.detectChanges();
+    expect(page.root().querySelector('#password')?.getAttribute('aria-describedby')).toBe(
+      'password-hint password-error',
+    );
     expect(page.root().querySelector('#password-error')?.textContent).toContain(
       'au moins 8 caractères',
     );

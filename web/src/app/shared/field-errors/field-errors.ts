@@ -6,10 +6,12 @@ import { FieldError } from '../../core/api-errors';
   selector: 'app-field-errors',
   imports: [TranslocoPipe],
   template: `
-    @for (error of errors(); track error.key) {
-      <p class="field-error" [id]="fieldId() + '-error'">
-        {{ error.key | transloco: error.params }}
-      </p>
+    @if (errors().length) {
+      <div [id]="fieldId() + '-error'">
+        @for (error of errors(); track error.key) {
+          <p class="field-error">{{ error.key | transloco: error.params }}</p>
+        }
+      </div>
     }
   `,
 })

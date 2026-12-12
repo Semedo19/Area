@@ -25,6 +25,35 @@ describe('Confirm page', () => {
     expect(page.root().querySelector('#resend-email')).not.toBeNull();
   });
 
+  it('describes in text an empty address in the resend form', async () => {
+    const page = await openPage('/confirm');
+    await page.settle();
+    await page.submit('form.resend');
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.root().querySelector('#resend-email-error')?.textContent ?? '').toContain(
+        'Ce champ est obligatoire.',
+      );
+    });
+    expect(page.root().querySelector('#resend-email')?.getAttribute('aria-describedby')).toBe(
+      'resend-email-error',
+    );
+  });
+
+  it('sends a new link from the resend form', async () => {
+    const page = await openPage('/confirm');
+    await page.settle();
+    page.type('#resend-email', 'ada@example.com');
+    await page.submit('form.resend');
+    const req = page.backend.expectOne('/api/auth/confirm/resend');
+    expect(req.request.body).toEqual({ email: 'ada@example.com' });
+    req.flush(null, noContent);
+    await vi.waitFor(async () => {
+      await page.settle();
+      expect(page.root().textContent).toContain('un nouveau lien vient');
+    });
+  });
+
   it('says the link is incomplete without a token', async () => {
     const page = await openPage('/confirm');
     await page.settle();

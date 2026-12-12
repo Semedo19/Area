@@ -4,20 +4,23 @@ import { AuthService } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError, UiError } from '../../core/api-errors';
+import { FieldErrors } from '../field-errors/field-errors';
 
 @Component({
   selector: 'app-resend-confirmation',
-  imports: [ReactiveFormsModule, TranslocoPipe],
+  imports: [ReactiveFormsModule, TranslocoPipe, FieldErrors],
   template: `
-    <form class="resend" (ngSubmit)="submit()" novalidate>
+    <form class="resend" (submit)="$event.preventDefault(); submit()" novalidate>
       <label for="resend-email">{{ 'auth.email' | transloco }}</label>
       <input
         id="resend-email"
         type="email"
         autocomplete="email"
         [formControl]="email"
-        [attr.aria-invalid]="email.invalid && email.touched"
+        [attr.aria-invalid]="missing()"
+        [attr.aria-describedby]="missing() ? 'resend-email-error' : null"
       />
+      <app-field-errors fieldId="resend-email" [errors]="missing() ? required : []" />
       <button type="submit" [disabled]="pending()">{{ 'resend.submit' | transloco }}</button>
       <p role="status">
         @if (sent()) {
@@ -38,6 +41,8 @@ export class ResendConfirmation implements OnInit {
     nonNullable: true,
     validators: [Validators.required],
   });
+  protected readonly required = [{ key: 'errors.required', params: {} }];
+  protected readonly attempted = signal(false);
   protected readonly pending = signal(false);
   protected readonly sent = signal(false);
   protected readonly error = signal<UiError | null>(null);
@@ -46,7 +51,12 @@ export class ResendConfirmation implements OnInit {
     this.email.setValue(this.initialEmail());
   }
 
+  protected missing(): boolean {
+    return this.attempted() && this.email.invalid;
+  }
+
   protected async submit(): Promise<void> {
+    this.attempted.set(true);
     this.email.markAsTouched();
     if (this.email.invalid || this.pending()) {
       return;

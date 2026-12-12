@@ -91,16 +91,24 @@ export class Login {
     this.pending.set(true);
     this.error.set(null);
     try {
-      await this.session.login(this.form.getRawValue());
+      const user = await this.session.login(this.form.getRawValue());
+      if (!user) {
+        this.fail({ code: 'unexpected', key: 'errors.sessionNotKept', fields: [] });
+        return;
+      }
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
       await this.router.navigateByUrl(safeReturnUrl(returnUrl));
     } catch (error: unknown) {
-      this.error.set(toUiError(error));
-      this.form.controls.password.reset();
-      this.focus(this.summary);
+      this.fail(toUiError(error));
     } finally {
       this.pending.set(false);
     }
+  }
+
+  private fail(error: UiError): void {
+    this.error.set(error);
+    this.form.controls.password.reset();
+    this.focus(this.summary);
   }
 
   private focus(target: () => ElementRef<HTMLElement> | undefined): void {

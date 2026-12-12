@@ -116,6 +116,8 @@
       "unexpected_operand": "Cet opérateur n'attend pas de valeur de comparaison.",
       "invalid_operand": "Valeur de comparaison illisible (attendu : {{type}}).",
       "service_not_linked": "Reliez d'abord le service {{service}}."
-    }
+    },
+    "sessionNotKept": "Votre navigateur n'a pas gardé la session. Ouvrez le site par localhost ou en HTTPS, puis réessayez.",
+    "logoutFailed": "La déconnexion a échoué. Réessayez."
   }
 }

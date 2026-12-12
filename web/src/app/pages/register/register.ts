@@ -13,6 +13,7 @@ import { AuthService } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { fieldErrors, FieldError, toUiError, UiError } from '../../core/api-errors';
+import { codePointLength } from '../../core/validators';
 import { FieldErrors } from '../../shared/field-errors/field-errors';
 import { ResendConfirmation } from '../../shared/resend-confirmation/resend-confirmation';
 
@@ -62,7 +63,9 @@ type Field = 'email' | 'password';
           autocomplete="new-password"
           formControlName="password"
           [attr.aria-invalid]="errorsFor('password').length > 0"
-          aria-describedby="password-hint"
+          [attr.aria-describedby]="
+            errorsFor('password').length ? 'password-hint password-error' : 'password-hint'
+          "
         />
         <p id="password-hint" class="hint">{{ 'register.passwordHint' | transloco: limits }}</p>
         <app-field-errors fieldId="password" [errors]="errorsFor('password')" />
@@ -91,11 +94,7 @@ export class Register {
     email: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     password: new FormControl('', {
       nonNullable: true,
-      validators: [
-        Validators.required,
-        Validators.minLength(PASSWORD_MIN),
-        Validators.maxLength(PASSWORD_MAX),
-      ],
+      validators: [Validators.required, codePointLength(PASSWORD_MIN, PASSWORD_MAX)],
     }),
   });
 
