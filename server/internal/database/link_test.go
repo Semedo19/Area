@@ -141,8 +141,8 @@ func TestConnectorsStoreFindsTheSubscriptionOfOneUserToOneService(t *testing.T) 
 	}
 }
 
-// A refused token pauses its subscription, but not one linked again since
-// it was read (ADR 0008, ADR 0013).
+// A refused token pauses its subscription, once, but not one linked again
+// since it was read (ADR 0008, ADR 0013).
 func TestConnectorsStorePausesTheSubscriptionWhoseTokenWasRefused(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
 	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
@@ -171,28 +171,50 @@ func TestConnectorsStorePausesTheSubscriptionWhoseTokenWasRefused(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.NeedsReconnect(ctx, owner, l.service, seen); err != nil {
-			t.Fatal(err)
+		if paused, err := store.NeedsReconnect(ctx, owner, l.service, seen); err != nil || !paused {
+			t.Fatalf("%s: NeedsReconnect = %t, %v; want true", l.service, paused, err)
 		}
 		if got := state(l.service); got != "needs_reconnect" {
 			t.Fatalf("%s: state %q after a refused token, want needs_reconnect", l.service, got)
 		}
 	}
 
-	// Linked again during the call: the refusal of the old token pauses
-	// nothing.
+	// Linked again during the call, with a new token or with the same
+	// Discord server: the refusal seen before pauses nothing.
+	for _, l := range []struct {
+		service string
+		tokens  connectors.Tokens
+	}{
+		{"github", connectors.Tokens{Access: "new"}},
+		{"discord", connectors.Tokens{Account: "1572660253781262407"}},
+	} {
+		if _, err := store.Link(ctx, owner, l.service, l.tokens); err != nil {
+			t.Fatal(err)
+		}
+		seen, err := store.Find(ctx, owner, l.service)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Link(ctx, owner, l.service, l.tokens); err != nil {
+			t.Fatal(err)
+		}
+		if paused, err := store.NeedsReconnect(ctx, owner, l.service, seen); err != nil || paused {
+			t.Fatalf("%s: NeedsReconnect = %t, %v after a new link; want false", l.service, paused, err)
+		}
+		if got := state(l.service); got != "active" {
+			t.Fatalf("%s: state %q after the refusal of a link replaced since, want active", l.service, got)
+		}
+	}
+
+	// Two runs refused with the same Subscription: only the first pauses it.
 	seen, err := store.Find(ctx, owner, "github")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Link(ctx, owner, "github", connectors.Tokens{Access: "new"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.NeedsReconnect(ctx, owner, "github", seen); err != nil {
-		t.Fatal(err)
-	}
-	if got := state("github"); got != "active" {
-		t.Fatalf("state %q after the refusal of a token replaced since, want active", got)
+	for i, want := range []bool{true, false} {
+		if paused, err := store.NeedsReconnect(ctx, owner, "github", seen); err != nil || paused != want {
+			t.Fatalf("refusal %d: NeedsReconnect = %t, %v; want %t", i+1, paused, err, want)
+		}
 	}
 }
 

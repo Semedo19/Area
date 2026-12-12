@@ -23,8 +23,9 @@ type SubscriptionStore interface {
 	Find(ctx context.Context, userID uuid.UUID, service string) (Subscription, error)
 	// NeedsReconnect pauses the subscription that Find returned as seen,
 	// once the service refused its token: its state becomes needs_reconnect
-	// (ADR 0008, ADR 0013). A subscription linked again since is left as is.
-	NeedsReconnect(ctx context.Context, userID uuid.UUID, service string, seen Subscription) error
+	// (ADR 0008, ADR 0013), and it returns true. A subscription changed since
+	// it was read, linked again or already paused, is left as is: false.
+	NeedsReconnect(ctx context.Context, userID uuid.UUID, service string, seen Subscription) (bool, error)
 }
 
 // ErrNotLinked is the answer of Find for a service that the user never
@@ -42,6 +43,9 @@ type Subscription struct {
 	// Account is the Discord server where the bot was added (ADR 0019),
 	// empty for the other services.
 	Account string
+	// version is the version of the row that Find read, which NeedsReconnect
+	// compares: never the token itself, which #75 will store encrypted.
+	version string
 }
 
 // Querier runs SQL: a *pgxpool.Pool in the service, a *pgx.Conn in tests.
@@ -109,46 +113,40 @@ func (s *PostgresStore) Link(ctx context.Context, userID uuid.UUID, service stri
 // (user_id, service) is unique, so a node never gets the token of another
 // user nor of another service.
 func (s *PostgresStore) Find(ctx context.Context, userID uuid.UUID, service string) (Subscription, error) {
-	var state string
+	var state, version string
 	var access []byte
 	var account *string
 	err := s.db.QueryRow(ctx, `
-		SELECT state, access_token, account FROM subscription
+		SELECT state, access_token, account, xmin::text FROM subscription
 		WHERE user_id = $1 AND service = $2`,
-		userID, service).Scan(&state, &access, &account)
+		userID, service).Scan(&state, &access, &account, &version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Subscription{}, ErrNotLinked
 	}
 	if err != nil {
 		return Subscription{}, fmt.Errorf("read the subscription: %w", err)
 	}
-	sub := Subscription{State: state, Access: secret.New(string(access))}
+	sub := Subscription{State: state, Access: secret.New(string(access)), version: version}
 	if account != nil {
 		sub.Account = *account
 	}
 	return sub, nil
 }
 
-// NeedsReconnect writes needs_reconnect only while the subscription still
-// holds the token and the account that were refused: if the user linked the
-// service again during the call, the new link stays active. The empty values
-// of Find stand for NULL, as in Link.
-func (s *PostgresStore) NeedsReconnect(ctx context.Context, userID uuid.UUID, service string, seen Subscription) error {
-	var access []byte
-	if token := seen.Access.Reveal(); token != "" {
-		access = []byte(token)
-	}
-	var account *string
-	if seen.Account != "" {
-		account = &seen.Account
-	}
-	_, err := s.db.Exec(ctx, `
+// NeedsReconnect writes needs_reconnect only while the row is the one that
+// Find read: xmin, the transaction that wrote the row, changes with every
+// UPDATE. If the user linked the service again during the call, even with the
+// same Discord server, the new link stays active, and a row that another run
+// already paused is not written again. Neither the token nor the account is
+// compared: the token never goes back to the database, and the check still
+// holds once #75 encrypts it.
+func (s *PostgresStore) NeedsReconnect(ctx context.Context, userID uuid.UUID, service string, seen Subscription) (bool, error) {
+	tag, err := s.db.Exec(ctx, `
 		UPDATE subscription SET state = 'needs_reconnect'
-		WHERE user_id = $1 AND service = $2 AND state = 'active'
-			AND access_token IS NOT DISTINCT FROM $3 AND account IS NOT DISTINCT FROM $4`,
-		userID, service, access, account)
+		WHERE user_id = $1 AND service = $2 AND state = 'active' AND xmin::text = $3`,
+		userID, service, seen.version)
 	if err != nil {
-		return fmt.Errorf("pause the subscription: %w", err)
+		return false, fmt.Errorf("pause the subscription: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() == 1, nil
 }

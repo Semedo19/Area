@@ -76,8 +76,8 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 }
 
 // fakeStore records the subscriptions as the connectors would, finds those
-// of subscriptions, and records the pauses. With failure set, Find and
-// NeedsReconnect fail as an unreachable database would.
+// of subscriptions, and records the pauses. With failure set, Find fails as
+// an unreachable database would; with pauseFailure set, NeedsReconnect does.
 type fakeStore struct {
 	mu            sync.Mutex
 	linked        []linked
@@ -85,6 +85,7 @@ type fakeStore struct {
 	found         []subscriptionKey
 	paused        []paused
 	failure       error
+	pauseFailure  error
 }
 
 type paused struct {
@@ -124,11 +125,14 @@ func (s *fakeStore) Find(_ context.Context, userID uuid.UUID, service string) (c
 	return sub, nil
 }
 
-func (s *fakeStore) NeedsReconnect(_ context.Context, userID uuid.UUID, service string, seen connectors.Subscription) error {
+func (s *fakeStore) NeedsReconnect(_ context.Context, userID uuid.UUID, service string, seen connectors.Subscription) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.pauseFailure != nil {
+		return false, s.pauseFailure
+	}
 	s.paused = append(s.paused, paused{subscriptionKey{userID, service}, seen})
-	return nil
+	return true, nil
 }
 
 // linkRouter serves the internal API with github and discord linked through
