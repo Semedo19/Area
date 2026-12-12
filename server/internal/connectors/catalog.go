@@ -22,8 +22,19 @@ func NewRegistry() (*node.Registry, error) {
 // NewProviders lists the services linked through OAuth2 (ADR 0016), by
 // catalogue id, with the client of this server there. A service whose client
 // is unset stays listed: linking it answers service_not_configured.
-func NewProviders(gitHub config.GitHub) map[string]OAuth2Provider {
+func NewProviders(gitHub config.GitHub, discordApp config.Discord) map[string]OAuth2Provider {
 	return map[string]OAuth2Provider{
+		"discord": {
+			AuthorizeURL: discord.AuthorizeURL,
+			TokenURL:     discord.TokenURL,
+			Scopes:       []string{discord.Scope},
+			// The state, bound to the session of the user, protects the link:
+			// Discord does not document PKCE.
+			PKCE:         false,
+			AddsBot:      true,
+			ClientID:     discordApp.ClientID,
+			ClientSecret: discordApp.ClientSecret,
+		},
 		"github": {
 			AuthorizeURL: github.AuthorizeURL,
 			TokenURL:     github.TokenURL,

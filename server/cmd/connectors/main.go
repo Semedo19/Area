@@ -45,10 +45,11 @@ func run() int {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
 	}
-	// Nothing builds the bot client of the Discord nodes (discord.BotClient)
-	// yet: until the connectors give each node the client and the account of
-	// its Subscription, every Discord message fails with forbidden. Without
-	// the token, it will fail all the same.
+	// The link records the Discord server of each Subscription, but nothing
+	// builds the bot client of the Discord nodes (discord.BotClient) yet:
+	// until the operation that executes a node gives it that client and that
+	// server, every Discord message fails with forbidden. Without the token,
+	// it will fail all the same.
 	if !cfg.DiscordConfigured() {
 		logger.Warn("DISCORD_BOT_TOKEN is not set: the Discord nodes will fail")
 	}
@@ -68,9 +69,9 @@ func run() int {
 	}
 	defer pool.Close()
 
-	// The services linked through OAuth2 (ADR 0016), and the OAuth App of
-	// GitHub (ADR 0019).
-	providers := connectors.NewProviders(cfg.GitHub)
+	// The services linked through OAuth2 (ADR 0016): the OAuth App of GitHub,
+	// and the application of Discord, which adds its bot (ADR 0019).
+	providers := connectors.NewProviders(cfg.GitHub, cfg.Discord)
 	server := connectors.NewServer(registry, providers, connectors.NewPostgresStore(pool), client, logger)
 
 	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), server, logger); err != nil {

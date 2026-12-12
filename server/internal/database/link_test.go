@@ -75,6 +75,29 @@ func TestConnectorsStoreRecordsAndReconnectsASubscription(t *testing.T) {
 	}
 }
 
+// The link of Discord records the server alone, and linking again replaces
+// it (ADR 0019).
+func TestConnectorsStoreRecordsTheServerOfTheBot(t *testing.T) {
+	ctx, migratorConfig, migrator := migratedSchema(t)
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	owner := uuid.MustParse(ownerID)
+	read := `SELECT access_token, refresh_token, account FROM subscription WHERE user_id = $1 AND service = 'discord'`
+
+	for _, server := range []string{"1572660253781262407", "1180000000000000009"} {
+		if _, err := store.Link(ctx, owner, "discord", connectors.Tokens{Account: server}); err != nil {
+			t.Fatalf("Link(%s): %v", server, err)
+		}
+		var access, refresh []byte
+		var account *string
+		if err := migrator.QueryRow(ctx, read, owner).Scan(&access, &refresh, &account); err != nil {
+			t.Fatal(err)
+		}
+		if access != nil || refresh != nil || account == nil || *account != server {
+			t.Fatalf("stored %q, %q, %v; want no token and the server %s", access, refresh, account, server)
+		}
+	}
+}
+
 // TestLinkFlowFromConsentToSubscription runs the whole link: the API opens
 // the flow and keeps the state, the browser comes back, the API ends the flow
 // with the session of the user, and the connectors exchange the code with a
