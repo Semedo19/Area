@@ -42,6 +42,9 @@ type Connectors struct {
 	// GitHub is the OAuth App through which users link GitHub; unset, they
 	// cannot.
 	GitHub GitHub
+	// Discord is the application through which users add the bot to their
+	// server; unset, they cannot.
+	Discord Discord
 	// DiscordBotToken is the token of the bot shared by every user
 	// (ADR 0019). Empty, the Discord nodes fail: Discord refuses their calls.
 	DiscordBotToken secret.Value
@@ -55,11 +58,13 @@ func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	cfg, sharedErr := parseShared(lookup)
 	tokens, tokensErr := parseCallerTokens(lookup)
 	gitHub, gitHubErr := parseGitHub(lookup)
-	if err := errors.Join(sharedErr, tokensErr, gitHubErr); err != nil {
+	discord, discordErr := parseDiscord(lookup)
+	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
 	bot, _ := read(lookup, EnvDiscordBotToken)
-	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, DiscordBotToken: secret.New(cleanBotToken(bot))}, nil
+	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord,
+		DiscordBotToken: secret.New(cleanBotToken(bot))}, nil
 }
 
 // cleanBotToken removes what a token copied from the Discord portal or from
