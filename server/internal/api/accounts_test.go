@@ -131,6 +131,49 @@ func (c *client) webLogin(email, password string) *http.Cookie {
 func bearer(token string) []string            { return []string{"Authorization", "Bearer " + token} }
 func cookieHeader(cookie *http.Cookie) string { return cookie.Name + "=" + cookie.Value }
 
+// wantContractCookie fails unless setCookie has the attributes, in any order,
+// of the cookie that the contract gives for the 204 answer of method on path,
+// with token in place of its `<jeton>`. The expected value is read from the
+// contract, never copied here, so that the server and its description cannot
+// diverge.
+func wantContractCookie(t *testing.T, setCookie, method, path, token string) {
+	t.Helper()
+	want := cookieAttributes(strings.Replace(contractSetCookie(t, method, path), "<jeton>", token, 1))
+	if got := cookieAttributes(setCookie); !slices.Equal(got, want) {
+		t.Fatalf("Set-Cookie = %q, want the attributes of the contract %q", setCookie, want)
+	}
+}
+
+// contractSetCookie is the Set-Cookie value of the 204 answer of method on
+// path in the contract: by its convention, the first code span of the
+// description of the header.
+func contractSetCookie(t *testing.T, method, path string) string {
+	t.Helper()
+	contract, err := openapi3.NewLoader().LoadFromFile("../../../contracts/openapi.yaml")
+	if err != nil {
+		t.Fatalf("load the contract: %v", err)
+	}
+	item := contract.Paths.Find(path)
+	if item == nil || item.GetOperation(method) == nil {
+		t.Fatalf("no %s %s in the contract", method, path)
+	}
+	answer := item.GetOperation(method).Responses.Status(http.StatusNoContent)
+	if answer == nil || answer.Value == nil || answer.Value.Headers["Set-Cookie"] == nil {
+		t.Fatalf("no Set-Cookie on the 204 answer of %s %s in the contract", method, path)
+	}
+	_, rest, opened := strings.Cut(answer.Value.Headers["Set-Cookie"].Value.Description, "`")
+	value, _, closed := strings.Cut(rest, "`")
+	if !opened || !closed {
+		t.Fatalf("no code span in the Set-Cookie description of %s %s in the contract", method, path)
+	}
+	return value
+}
+
+// cookieAttributes is a Set-Cookie value split into its attributes, sorted.
+func cookieAttributes(setCookie string) []string {
+	return slices.Sorted(slices.Values(strings.Split(setCookie, "; ")))
+}
+
 // wantAPIError checks the status and the code of an ApiError answer.
 func wantAPIError(t *testing.T, recorder *httptest.ResponseRecorder, status int, code string) {
 	t.Helper()
@@ -238,14 +281,12 @@ func TestWebLoginSetsAnHTTPOnlyCookieAndNoBody(t *testing.T) {
 	if recorder.Code != http.StatusNoContent || recorder.Body.Len() != 0 {
 		t.Fatalf("status = %d, body %q, want 204 without body", recorder.Code, recorder.Body)
 	}
-	setCookie := recorder.Header().Get("Set-Cookie")
-	// Max-Age=2592000: 30 days, the value of the contract.
-	for _, attribute := range []string{"area_session=", "Path=/api", "Max-Age=2592000", "HttpOnly", "Secure", "SameSite=Strict"} {
-		if !strings.Contains(setCookie, attribute) {
-			t.Fatalf("Set-Cookie = %q, want %s", setCookie, attribute)
-		}
+	cookies := recorder.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("Set-Cookie = %q, want one cookie", recorder.Header().Values("Set-Cookie"))
 	}
-	cookie := recorder.Result().Cookies()[0]
+	cookie := cookies[0]
+	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodPost, "/auth/session", cookie.Value)
 	// A read needs no Origin: the mobile client sends none, and SameSite
 	// already keeps the cookie from other sites.
 	if got := c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(cookie)); got.Code != http.StatusOK {
@@ -360,10 +401,7 @@ func TestWebLogoutNeedsTheOriginThenClearsTheCookie(t *testing.T) {
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204: %s", recorder.Code, recorder.Body)
 	}
-	if setCookie := recorder.Header().Get("Set-Cookie"); !strings.Contains(setCookie, "area_session=;") ||
-		!strings.Contains(setCookie, "Max-Age=0") || !strings.Contains(setCookie, "Path=/api") {
-		t.Fatalf("Set-Cookie = %q, want the cookie cleared", setCookie)
-	}
+	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodDelete, "/auth/session", "")
 	wantAPIError(t, c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(cookie)),
 		http.StatusUnauthorized, "unauthenticated")
 }
