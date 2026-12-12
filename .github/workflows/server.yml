@@ -126,7 +126,32 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      # On a pull request, the checkout is the merge commit: its first
+      # parent is the target branch, which holds the reference snapshot of
+      # the catalogue.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # ADR 0012: on a pull request, the catalogue is compared with the
+      # snapshot of the target branch, not with the one of the pull request,
+      # which may have been updated along with a breaking change. A target
+      # branch without a snapshot yet leaves the committed one as the
+      # reference.
+      - name: Snapshot of the catalogue on the target branch
+        if: github.event_name == 'pull_request'
+        working-directory: .
+        run: |
+          snapshot=server/internal/connectors/testdata/about.json
+          # Fails the step if the target branch was not fetched: the check
+          # must not turn itself off.
+          target=$(git rev-parse --verify HEAD^1)
+          if git cat-file -e "$target:$snapshot" 2>/dev/null; then
+            git show "$target:$snapshot" > "$RUNNER_TEMP/about.base.json"
+            echo "ABOUT_BASELINE=$RUNNER_TEMP/about.base.json" >> "$GITHUB_ENV"
+          else
+            echo "::notice::no $snapshot on the target branch: the catalogue is compared with the committed snapshot"
+          fi
 
       - name: Set up Go (version from server/go.mod)
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
