@@ -19,8 +19,8 @@ docker compose up -d --wait
 commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
 description ; `deploy/check-env-example.sh` vérifie qu'aucune ne manque.
 
-Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API, lance les connecteurs, le
-planificateur et le worker, et construit l'APK Android du client mobile.
+Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et le client web, lance les
+connecteurs, le planificateur et le worker, et construit l'APK Android du client mobile.
 
 | Service | Résultat |
 | ------- | -------- |
@@ -30,10 +30,11 @@ planificateur et le worker, et construit l'APK Android du client mobile.
 | `connectors` | les connecteurs, seuls à appeler les services tiers et à déchiffrer les jetons délégués (ADR 0005). Leur API interne, sous `/internal`, n'est pas publiée sur l'hôte : l'API, le planificateur et le worker la joignent, chacun avec son propre jeton (ADR 0022). Au démarrage, l'API journalise `connectors reachable`, ou `connectors not reachable` avec la cause |
 | `scheduler` | le planificateur : interroge les Actions toutes les `SCHEDULER_INTERVAL`, enregistre chaque élément une seule fois et crée ses runs (ADR 0010). Tant que les connecteurs ne savent pas interroger une Action, chaque interrogation échoue et est journalisée, sans rien perdre |
 | `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) : il parcourt le workflow, confie chaque REAction aux connecteurs et enregistre chaque étape (`run_step`, ADR 0013). Un essai dure au plus 5 minutes. À l'arrêt, il laisse 8 s aux runs en cours pour finir, puis 3 s aux runs coupés pour enregistrer leur échec |
+| `web` | le client web sur `http://localhost:4200`, servi par nginx, qui transmet `/api/` à l'API sur la même origine, comme le demande le cookie de session (ADR 0008 ; voir `web/README.md`) |
 | `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
-suivantes réutilisent le cache de Docker. Le port 8080 de la machine doit être libre.
+suivantes réutilisent le cache de Docker. Les ports 8080 (API) et 4200 (client web) de la machine doivent être libres.
 
 Si une migration échoue, `docker compose up` sort en erreur et l'API reste arrêtée. La cause est dans
 `docker compose logs migrate`.
