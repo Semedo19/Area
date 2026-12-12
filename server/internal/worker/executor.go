@@ -29,9 +29,12 @@ const (
 // recordTimeout bounds a write that ends a node or a try. Such a write runs
 // even when the context of the try is over: River cut the try
 // (jobs.RunTimeout), or the worker is stopping. Otherwise the run would stay
-// running, with no step for its node. At a stop, the worker may exit before
-// the write ends: River then takes the job back, and the run resumes at the
-// same node.
+// running, with no step for its node. At a stop, the worker waits for it
+// (cancelTimeout). If the worker dies before the write ends, River takes the
+// job back only after RescueStuckJobsAfter (one hour by default), and the run
+// resumes at the same node; on the last try, River gives the job up, and the
+// run stays running until the periodic task of worker_lost catches it
+// (failure-semantics.md, section 8).
 const recordTimeout = 2 * time.Second
 
 // recording returns the context of such a write.

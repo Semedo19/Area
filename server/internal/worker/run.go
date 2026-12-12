@@ -17,12 +17,16 @@ import (
 
 const (
 	// stopTimeout is how long the runs in progress may take to finish once
-	// the worker is asked to stop. It stays under the stop_grace_period of the
-	// worker in compose.yaml (10 s), after which Docker kills it. A run still going is then cancelled, and
-	// River takes it back later (ADR 0010).
+	// the worker is asked to stop. A run still going is then cancelled.
+	// stopTimeout and cancelTimeout together stay under the stop_grace_period
+	// of the worker in compose.yaml (15 s), after which Docker kills it.
 	stopTimeout = 8 * time.Second
-	// cancelTimeout bounds the wait for the cancelled runs to return.
-	cancelTimeout = time.Second
+	// cancelTimeout bounds the wait for the cancelled runs to return. It
+	// outlasts recordTimeout: a cancelled run first records its failure, then
+	// River records the end of its try, and plans the next one with its usual
+	// delay. A shorter wait would leave the job running in River until its
+	// rescue (RescueStuckJobsAfter, one hour by default).
+	cancelTimeout = recordTimeout + time.Second
 )
 
 // Job is one try of a run job.
