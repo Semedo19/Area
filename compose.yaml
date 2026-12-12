@@ -99,6 +99,9 @@ services:
       OUTBOUND_CONNECT_TIMEOUT: ${OUTBOUND_CONNECT_TIMEOUT:-}
       OUTBOUND_HEADER_TIMEOUT: ${OUTBOUND_HEADER_TIMEOUT:-}
       OUTBOUND_TIMEOUT: ${OUTBOUND_TIMEOUT:-}
+      # Optional: the token of the shared Discord bot (ADR 0019). Unset, the
+      # Discord nodes fail.
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:
