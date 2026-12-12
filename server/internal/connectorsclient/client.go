@@ -5,6 +5,7 @@
 package connectorsclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,16 @@ import (
 // service included, and the write timeout of their server: the connectors
 // answer first, even with a timeout.
 const requestTimeout = 30 * time.Second
+
+// ValidateTimeout bounds the check of a workflow (ADR 0023). The API waits
+// for it while a client waits for the API, whose server cuts the connection
+// at httpserver.WriteTimeout: the client must get the 503 before that. The
+// check only computes, and answers far sooner.
+const ValidateTimeout = 5 * time.Second
+
+// MaxBodyBytes is the largest body that the internal contract accepts
+// (connectors.MaxBodyBytes): above it, the connectors answer 400.
+const MaxBodyBytes = 8 << 20
 
 // The answers of the connectors that the callers act on, each one a code of
 // the internal contract.
@@ -47,6 +58,9 @@ var (
 	// ErrProviderUnavailable: the service did not answer the exchange, or gave
 	// an answer that cannot be read (502 provider_unavailable).
 	ErrProviderUnavailable = errors.New("provider unavailable")
+	// ErrTooLarge: the body would be over MaxBodyBytes, so nothing was sent.
+	// It comes from what the caller sends, not from the connectors.
+	ErrTooLarge = errors.New("body too large")
 )
 
 // Client calls the internal API with the token of one calling service.
@@ -155,6 +169,31 @@ func (c *Client) ExecuteReaction(ctx context.Context, r Reaction) (node.Values, 
 	default:
 		return nil, unexpected("execute reaction", response.StatusCode(), response.Body)
 	}
+}
+
+// ValidateWorkflow asks the connectors to check a workflow against the
+// catalogue (ADR 0023), within ValidateTimeout. A body over MaxBodyBytes is
+// not sent (ErrTooLarge). Any other error means that the check could not be
+// made: unreachable connectors or no answer in time (ErrUnreachable), or an
+// answer other than the contract's, ErrRefused included.
+func (c *Client) ValidateWorkflow(ctx context.Context, request connectorsapi.WorkflowValidationRequest) (connectorsapi.WorkflowValidation, error) {
+	body, err := json.Marshal(request)
+	if err != nil {
+		return connectorsapi.WorkflowValidation{}, fmt.Errorf("encode the workflow: %w", err)
+	}
+	if len(body) > MaxBodyBytes {
+		return connectorsapi.WorkflowValidation{}, fmt.Errorf("validate workflow: %w: %d bytes", ErrTooLarge, len(body))
+	}
+	ctx, cancel := context.WithTimeout(ctx, ValidateTimeout)
+	defer cancel()
+	response, err := c.api.ValidateWorkflowWithBodyWithResponse(ctx, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return connectorsapi.WorkflowValidation{}, unreachable(err)
+	}
+	if response.JSON200 == nil {
+		return connectorsapi.WorkflowValidation{}, unexpected("validate workflow", response.StatusCode(), response.Body)
+	}
+	return *response.JSON200, nil
 }
 
 // unreachable wraps the error of a call that got no answer.
