@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { SessionService } from './core/session';
@@ -18,8 +18,16 @@ export class App {
     this.session.refresh().catch(() => undefined);
   }
 
+  protected readonly logoutFailed = signal(false);
+
   protected async logout(): Promise<void> {
-    await this.session.logout().catch(() => undefined);
+    this.logoutFailed.set(false);
+    try {
+      await this.session.logout();
+    } catch {
+      this.logoutFailed.set(true);
+      return;
+    }
     await this.router.navigateByUrl('/');
   }
 }

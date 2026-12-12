@@ -26,6 +26,9 @@
   }
   <app-language-switcher />
 </header>
+@if (logoutFailed()) {
+  <p class="form-error" role="alert">{{ 'errors.logoutFailed' | transloco }}</p>
+}
 <main #main id="main" tabindex="-1">
   <router-outlet />
 </main>

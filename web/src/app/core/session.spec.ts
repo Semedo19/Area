@@ -47,6 +47,13 @@ describe('SessionService', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('asks /me only once when refreshed twice at the same time', async () => {
+    const first = session.refresh();
+    const second = session.refresh();
+    backend.expectOne('/api/me').flush(user);
+    expect(await first).toEqual(await second);
+  });
+
   it('opens a session, then reads the user', async () => {
     const done = session.login({ email: user.email, password: 'secret-pass' });
     const post = backend.expectOne('/api/auth/session');
