@@ -8,11 +8,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"area/server/internal/connectors/discord"
 	"area/server/internal/secret"
 )
 
@@ -109,10 +109,6 @@ type tokenAnswer struct {
 	} `json:"guild"`
 }
 
-// snowflake is a Discord id: a 64-bit integer written in decimal, 17 to 20
-// digits since 2015.
-var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
-
 // exchange trades code for the tokens of the user (RFC 6749, section 4.1.3),
 // with the client secret, and the verifier when the service accepts PKCE.
 // client is the bounded client of the calls to third-party services (#47).
@@ -158,7 +154,7 @@ func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code,
 		return Tokens{}, fmt.Errorf("%w: %s", errClientRejected, answer.Error)
 	case answer.Error != "" || response.StatusCode >= http.StatusBadRequest:
 		return Tokens{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
-	case p.AddsBot && !snowflake.MatchString(answer.Guild.ID):
+	case p.AddsBot && !discord.IsID(answer.Guild.ID):
 		return Tokens{}, fmt.Errorf("%w: no server where the bot was added", errProviderUnavailable)
 	case p.AddsBot:
 		// The server alone is kept. The token of the user, if any, is dropped

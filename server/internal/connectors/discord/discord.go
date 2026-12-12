@@ -7,6 +7,7 @@ package discord
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"area/server/internal/node"
@@ -33,6 +34,17 @@ const (
 	TokenURL     = "https://discord.com/api/oauth2/token" //nolint:gosec // a public endpoint, not a credential
 	Scope        = "bot"
 )
+
+// snowflake is the form of a Discord id.
+var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
+
+// IsID reports whether id is a Discord id, of a channel, a server or a
+// message: a 64-bit integer written in decimal, 17 to 20 digits since 2015.
+// The connectors check with it the server of a link, the nodes the ids they
+// are given and read.
+func IsID(id string) bool {
+	return snowflake.MatchString(id)
+}
 
 // webURL is the address of the links to messages that the nodes publish.
 const webURL = "https://discord.com"

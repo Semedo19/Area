@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"regexp"
 	"strings"
 	"unicode/utf16"
 
@@ -20,10 +19,6 @@ const maxContent = 2000
 
 // ellipsis marks a text cut at maxContent.
 const ellipsis = "…"
-
-// snowflake is the id of a Discord channel, server or message: a 64-bit
-// integer written in decimal, 17 to 20 digits since 2015.
-var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
 
 // mentions lets no one named in a message be notified: no member, no role,
 // never @everyone nor @here. The text often comes from another service, such
@@ -70,7 +65,7 @@ func (sendMessage) Spec() node.Spec {
 
 func (sendMessage) Validate(params node.Values) []node.ParamError {
 	var errs []node.ParamError
-	if channel, ok := params["channel"].(string); ok && !snowflake.MatchString(channel) {
+	if channel, ok := params["channel"].(string); ok && !IsID(channel) {
 		errs = append(errs, node.ParamError{Param: "channel", Reason: "must be the id of a channel: 17 to 20 digits"})
 	}
 	// At run time, a text whose key paths were all missing can be empty
@@ -86,7 +81,7 @@ func (sendMessage) Validate(params node.Values) []node.ParamError {
 // server of another (ADR 0019).
 func (s sendMessage) Execute(ctx context.Context, in node.ExecInput) (node.Values, error) {
 	guild := in.Account
-	if !snowflake.MatchString(guild) {
+	if !IsID(guild) {
 		return nil, node.Permanent(node.CodeForbidden, "no Discord server is linked to this account")
 	}
 	channelID, _ := in.Params["channel"].(string)
@@ -114,7 +109,7 @@ func (s sendMessage) Execute(ctx context.Context, in node.ExecInput) (node.Value
 		return nil, s.refused(ctx, in.HTTP, guild)
 	case failure != nil:
 		return nil, failure
-	case !snowflake.MatchString(sent.ID):
+	case !IsID(sent.ID):
 		return nil, node.Permanent(node.CodeInvalidResponse, "the sent message has no valid id")
 	}
 	return node.Values{"message_url": webURL + "/channels/" + guild + "/" + channelID + "/" + sent.ID}, nil
