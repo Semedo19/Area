@@ -1,6 +1,6 @@
 # Modèle de persistance
 
-Version 3, du 11/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
+Version 4, du 12/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
 contraintes, leurs cascades et les droits de chaque service. Elle suit les ADR 0002 (PostgreSQL), 0007 (modèle de
 workflow), 0008 (sessions et Subscriptions), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`), 0017 (pilote
 et migrations) et 0020 (hachage des mots de passe). La forme d'un workflow et ses règles sont expliquées dans [le
@@ -28,15 +28,17 @@ Tables présentes à ce jour :
 | `00011_create_watches.sql` | `watch` | #49 |
 | `00012_create_occurrences.sql` | `occurrence` | #49 |
 | `00013_create_runs.sql` | `run`, sans les étapes | #49 |
+| `00014_add_subscription_tokens_and_oauth_states.sql` | colonnes des jetons de `subscription`, `oauth_state` | #39 |
 
-À venir, chacune par sa propre migration : la confirmation des comptes (#79), les jetons des Subscriptions (#39), leur
-chiffrement (#75) et les étapes des runs (#48).
+À venir, chacune par sa propre migration : la confirmation des comptes (#79), le chiffrement des jetons (#75) et les
+étapes des runs (#48).
 
 ```mermaid
 erDiagram
   user_account ||--o{ workflow : "possède (cascade)"
   user_account ||--o{ user_session : "ouvre (cascade)"
   user_account ||--o{ subscription : "relie (cascade)"
+  user_account ||--o{ oauth_state : "ouvre une liaison (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   subscription ||--o{ watch : "surveillée par (cascade)"
   watch ||--o{ occurrence : "a vu (cascade)"
@@ -155,9 +157,9 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
 ### `subscription`
 
 Le lien d'un utilisateur à un service (ADR 0008) : une Subscription par utilisateur et par service, donc deux pour
-Gmail et Calendar. Cette migration ne crée que les colonnes que l'API et le planificateur lisent. #39 ajoutera les
-colonnes des jetons, que #75 chiffrera, chacune par sa propre migration : les jetons restent en clair entre les deux,
-pour que #74 garde le dump « avant » de SEC-CRYPTO.
+Gmail et Calendar. 00010 crée les colonnes que l'API et le planificateur lisent ; 00014 ajoute celles des jetons, que
+#75 chiffrera par sa propre migration. Les jetons restent en clair entre les deux, pour que #74 garde le dump « avant »
+de SEC-CRYPTO. Seuls les connecteurs écrivent la table, à la fin d'une liaison (ADR 0016).
 
 | Colonne | Type | Défaut | Règle | Source |
 | ------- | ---- | ------ | ----- | ------ |
@@ -166,6 +168,9 @@ pour que #74 garde le dump « avant » de SEC-CRYPTO.
 | `service` | `text` | | non nul ; identifiant du catalogue, `^[a-z][a-z0-9_]*$` | contrat, `ServiceId` |
 | `state` | `text` | `'active'` | `active` ou `needs_reconnect` | contrat, `SubscriptionState` |
 | `reconnected_at` | `timestamptz` | | vide tant qu'il n'y a pas eu de reconnexion | ADR 0010 |
+| `access_token` | `bytea` | | jeton d'accès délégué ; vide pour un service relié sans jeton d'utilisateur (bot Discord) | ADR 0008, ADR 0019 |
+| `refresh_token` | `bytea` | | vide quand le service n'en donne pas (OAuth App GitHub) | ADR 0008 |
+| `access_token_expires_at` | `timestamptz` | | vide quand le jeton d'accès n'expire pas | ADR 0008 |
 
 - `UNIQUE (user_id, service)` impose la règle « une par utilisateur et par service ». Son index commence par
   `user_id` : il sert aussi la cascade à la suppression d'un compte et la liste des Subscriptions d'un utilisateur,
@@ -176,6 +181,32 @@ pour que #74 garde le dump « avant » de SEC-CRYPTO.
   `ignore`, le seuil est le plus récent de `workflow.activated_at` et des `reconnected_at` de toutes les Subscriptions
   qu'il utilise, trigger et réactions (ADR 0010). Un `reconnected_at` vide, celui d'une Subscription jamais
   reconnectée, est ignoré.
+- Les jetons sont en `bytea`, le type du chiffré de #75 : le chiffrement changera leur contenu, pas leur type. L'API et
+  le planificateur ne lisent que les 5 colonnes de 00010, par un `GRANT` par colonne : les jetons leur restent fermés.
+- Relier un service déjà relié remplace ses jetons. S'il était `needs_reconnect`, il redevient `active` et
+  `reconnected_at` note la fin de la pause, dans la même instruction.
+
+### `oauth_state`
+
+Une liaison en cours (ADR 0016) : le `state` donné à la page de consentement, lié à un utilisateur et à un service, à
+usage unique et valable 10 minutes. Seule l'API la lit et l'écrit.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `state_hash` | `bytea` | | clé primaire ; 32 octets, le SHA-256 du `state` | ADR 0016 |
+| `user_id` | `uuid` | | non nul ; compte existant ; supprimée avec lui | ADR 0016 |
+| `service` | `text` | | non nul ; identifiant du catalogue, `^[a-z][a-z0-9_]*$` | contrat, `ServiceId` |
+| `client` | `text` | | `web` ou `mobile` : le client vers lequel renvoyer le navigateur | contrat, `AuthorizeInput` |
+| `code_verifier` | `text` | | vérificateur PKCE, 43 à 128 caractères de la RFC 7636 | RFC 7636 |
+| `expires_at` | `timestamptz` | | non nul | ADR 0016 |
+
+- Comme pour les sessions, la base ne garde que l'empreinte du `state` : une copie de la table ne donne aucun `state`
+  qu'une liaison accepterait.
+- Le retour du fournisseur lit le client sans consommer le `state`. La fin de la liaison le supprime, en une seule
+  instruction (`DELETE … RETURNING`), seulement pour l'utilisateur de la session et le service du chemin : un `state`
+  rejoué, ou ouvert par un autre utilisateur, n'est pas trouvé.
+- Ouvrir une liaison supprime les `state` expirés de l'utilisateur. L'index `oauth_state_user_id_idx` sert ce
+  nettoyage et la cascade à la suppression d'un compte.
 
 ### `workflow`
 
@@ -356,6 +387,11 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
 | `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
 | `subscription_user_id_fkey` | une Subscription d'un compte qui n'existe pas |
+| `oauth_state_state_hash_check` | une empreinte qui ne fait pas 32 octets |
+| `oauth_state_user_id_fkey` | un `state` d'un compte qui n'existe pas |
+| `oauth_state_service_check` | un service hors du motif du contrat |
+| `oauth_state_client_check` | un client autre que `web` ou `mobile` |
+| `oauth_state_code_verifier_check` | un vérificateur hors de la RFC 7636 |
 
 Quand une ligne viole plusieurs contraintes, PostgreSQL rapporte la première dans cet ordre :
 1. les `NOT NULL` ;
@@ -387,6 +423,7 @@ qui dépendent du catalogue (types existants, paramètres, key paths) relèvent 
 flowchart LR
   a["DELETE user_account"] -->|"ON DELETE CASCADE"| w["ses workflows"] -->|"ON DELETE CASCADE"| n["leurs nœuds"]
   a -->|"ON DELETE CASCADE"| s["ses sessions"]
+  a -->|"ON DELETE CASCADE"| st["ses liaisons en cours"]
   a -->|"ON DELETE CASCADE"| sub["ses Subscriptions"] -->|"ON DELETE CASCADE"| wa["leurs surveillances"] -->|"ON DELETE CASCADE"| o["leurs occurrences"]
   w -->|"ON DELETE CASCADE"| r["leurs runs"]
   o -.->|"ON DELETE SET NULL"| r
@@ -417,6 +454,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `user_account` | lecture, `INSERT` | — | — | — |
 | `user_session` | lecture, `INSERT`, `DELETE`, `UPDATE (last_seen_at)` | — | — | — |
 | `subscription` | lecture des 5 colonnes de 00010 | lecture des 5 colonnes de 00010 | — | lecture, écriture |
+| `oauth_state` | lecture, `INSERT`, `DELETE` | — | — | — |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `watch` | — | lecture, écriture | — | — |
@@ -530,6 +568,12 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestRunSchemaAcceptsRunsWithoutOccurrence` | deux runs d'un workflow sans occurrence acceptés | conforme (11/12/2026) |
 | `TestRunSchemaCascades` | occurrence purgée ou Subscription supprimée : run gardé, `occurrence_id` vide ; workflow supprimé : ses runs avec lui | conforme (11/12/2026) |
 | `TestRunSchemaGrants` | 4 rôles × 5 droits de table, et `UPDATE` sur 5 colonnes pour 4 rôles, comme au §5 | conforme (11/12/2026) |
+| `TestLinkSchemaKeepsTheTokensToTheConnectors` | colonnes des jetons : lues et modifiées par `area_connectors` seul | conforme (12/12/2026) |
+| `TestLinkSchemaAcceptsAState`, `TestLinkSchemaRejectsInvalidStates` | un `state` valide accepté ; 5 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (12/12/2026) |
+| `TestLinkSchemaDeletesTheStatesOfAnAccount` | après suppression du compte : 0 `state` | conforme (12/12/2026) |
+| `TestLinkSchemaStateGrants` | 4 rôles × 5 droits sur `oauth_state`, comme au §5 | conforme (12/12/2026) |
+| `TestConnectorsStoreRecordsAndReconnectsASubscription` | en `area_connectors` : Subscription créée avec ses jetons ; reliée à nouveau : jetons remplacés ; reliée après une pause : `active`, `reconnected_at` noté | conforme (12/12/2026) |
+| `TestLinkFlowFromConsentToSubscription` | liaison complète, `state` en `area_api`, Subscription en `area_connectors`, faux fournisseur qui vérifie PKCE ; `state` rejoué refusé | conforme (12/12/2026) |
 | `TestRunSchemaIndexesTheHeldRuns` | `run_held_idx` existe, sur `occurred_at`, partiel sur `status = 'held'` | conforme (11/12/2026) |
 | `TestRiverSchemaGrants` | droits des 4 rôles sur les tables de River, les colonnes de `river_job` (`UPDATE` sur `kind` seulement pour l'API et le planificateur) et leurs séquences, comme dans les migrations 00002 et 00004 ; aucun sur `river_notification`, qui ne sert que sous SQLite | conforme (10/12/2026) |
 | `TestRiverInsertsAsTheServicesThatQueueWork` | en `area_api` et `area_scheduler` : tâche insérée dans une transaction ; une même tâche unique insérée deux fois, la deuxième ignorée comme doublon | conforme (10/12/2026) |
