@@ -161,9 +161,10 @@ func TestSendMessagePostsInTheLinkedServer(t *testing.T) {
 	if body.Content != "New bug: crash at start" {
 		t.Errorf("content = %q", body.Content)
 	}
-	// Members and roles may be notified, never @everyone nor @here.
-	if !reflect.DeepEqual(body.AllowedMentions.Parse, []string{"users", "roles"}) {
-		t.Errorf("allowed_mentions.parse = %v, want [users roles]", body.AllowedMentions.Parse)
+	// No one is notified: an empty list, not null, which Discord reads as its
+	// default.
+	if body.AllowedMentions.Parse == nil || len(body.AllowedMentions.Parse) != 0 {
+		t.Errorf("allowed_mentions.parse = %v, want []", body.AllowedMentions.Parse)
 	}
 }
 
