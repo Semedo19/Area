@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	"area/server/internal/generated/connectorsapi"
 	"area/server/internal/node"
 )
@@ -97,13 +95,13 @@ func TestExecuteReactionAnswersTheClassifiedFailure(t *testing.T) {
 		code                    connectorsapi.ReactionErrorCode
 		retryable               bool
 	}{
-		{"permanent", "chat.post", "forbidden", connectorsapi.Forbidden, false},
-		{"temporary", "chat.post", "rate_limited", connectorsapi.RateLimited, true},
-		{"unknown node type", "chat.unknown", "ok", connectorsapi.UnknownNodeType, false},
-		{"output against the declaration", "chat.post", "bad_output", connectorsapi.InvalidResponse, false},
-		{"params against the declaration", "chat.post", "", connectorsapi.InvalidParams, false},
+		{"permanent", "chat.post", "forbidden", connectorsapi.ReactionErrorCodeForbidden, false},
+		{"temporary", "chat.post", "rate_limited", connectorsapi.ReactionErrorCodeRateLimited, true},
+		{"unknown node type", "chat.unknown", "ok", connectorsapi.ReactionErrorCodeUnknownNodeType, false},
+		{"output against the declaration", "chat.post", "bad_output", connectorsapi.ReactionErrorCodeInvalidResponse, false},
+		{"params against the declaration", "chat.post", "", connectorsapi.ReactionErrorCodeInvalidParams, false},
 		// Classified from the error alone, never with its text.
-		{"not classified by the node", "chat.post", "raw", connectorsapi.NetworkError, true},
+		{"not classified by the node", "chat.post", "raw", connectorsapi.ReactionErrorCodeNetworkError, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -147,24 +145,8 @@ func TestExecuteReactionIsForTheWorkerOnly(t *testing.T) {
 // ReactionErrorCode is the part of StepErrorCode, in the public contract,
 // that a connector may choose: a code outside it could not be recorded.
 func TestReactionErrorCodesAreStepErrorCodes(t *testing.T) {
-	enum := func(file, schema string) []string {
-		t.Helper()
-		contract, err := openapi3.NewLoader().LoadFromFile(file)
-		if err != nil {
-			t.Fatalf("load %s: %v", file, err)
-		}
-		ref, ok := contract.Components.Schemas[schema]
-		if !ok {
-			t.Fatalf("%s has no schema %s", file, schema)
-		}
-		var out []string
-		for _, v := range ref.Value.Enum {
-			out = append(out, v.(string))
-		}
-		return out
-	}
-	step := enum("../../../contracts/openapi.yaml", "StepErrorCode")
-	for _, code := range enum("../../contracts/connectors.yaml", "ReactionErrorCode") {
+	step := contractEnum(t, publicContract, "StepErrorCode")
+	for _, code := range contractEnum(t, internalContract, "ReactionErrorCode") {
 		if !slices.Contains(step, code) {
 			t.Errorf("ReactionErrorCode %s is not a StepErrorCode of the public contract", code)
 		}

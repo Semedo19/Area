@@ -17,10 +17,12 @@ import (
 // of server/contracts/connectors.yaml.
 const BaseURL = "/internal"
 
-// MaxBodyBytes bounds the body of a request. The largest bodies of the
-// internal contract, a link request and the params of a REAction, stay far
-// below.
-const MaxBodyBytes = 64 << 10
+// MaxBodyBytes bounds the body of a request. The largest body of the internal
+// contract is a workflow to validate, which the API has read in at most 1 MiB
+// (api.MaxBodyBytes). Encoded again, it can grow up to six times: JSON writes
+// < as <. The other bodies, a link request and the params of a
+// REAction, stay far below.
+const MaxBodyBytes = 8 << 20
 
 // Server implements every operation of the internal contract
 // (connectorsapi.StrictServerInterface). The operation that polls an Action

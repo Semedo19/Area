@@ -1,7 +1,8 @@
 # Modèle de workflow
 
 Version 0, du 08/12/2026. Cette page décrit le modèle fixé par les ADR 0007 (modèle et validation), 0009 (valeur
-manquante), 0010 (hooks) et 0012 (`about.json`), tel que le contrat `contracts/openapi.yaml` l'expose. L'exécution et
+manquante), 0010 (hooks), 0012 (`about.json`) et 0023 (validation par les connecteurs), tel que le contrat
+`contracts/openapi.yaml` l'expose. L'exécution et
 les échecs sont dans [la sémantique d'échec](failure-semantics.md).
 
 ## 1. Forme d'un workflow
@@ -185,9 +186,16 @@ nœud désigné par son identifiant :
 | références | chaque key path désigne un nœud visible, une clé qu'il déclare, d'un type accepté à cet endroit | `unknown_node`, `unknown_key`, `key_type_mismatch` |
 | condition | `left` est un key path seul ; opérateur permis pour son type ; `right` présent ou absent selon l'opérateur, et lisible dans ce type | `invalid_key_path`, `operator_type_mismatch`, `missing_operand`, `unexpected_operand`, `invalid_operand` |
 
-La liste fermée et le sens de chaque code sont dans le contrat (`ValidationErrorCode`). La validation du catalogue
-dépend des connecteurs, qui le fournissent : s'ils sont injoignables, l'enregistrement est refusé en `503`
-(`connectors_unavailable`).
+La liste fermée et le sens de chaque code sont dans le contrat (`ValidationErrorCode`).
+
+Deux services se partagent ces vérifications (ADR 0023) :
+- l'API vérifie elle-même les familles champs et structure ;
+- les connecteurs, qui détiennent le catalogue, vérifient les familles catalogue et condition, et vérifieront les
+  références avec #68. L'API le leur demande par l'opération interne `validateWorkflow`, et renvoie toutes les erreurs
+  dans un seul `422`.
+
+Si les connecteurs sont injoignables, ou ne répondent pas en 5 s, l'enregistrement est refusé en `503`
+(`connectors_unavailable`), comme l'activation (§6).
 
 Les services reliés ne sont pas vérifiés à l'enregistrement, mais à l'activation (§6) : un brouillon ne demande aucun
 abonnement.

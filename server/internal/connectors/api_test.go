@@ -118,7 +118,7 @@ func TestInternalAPIChecksTheTokenBeforeTheBody(t *testing.T) {
 
 func TestInternalAPIRefusesCallersNotAllowed(t *testing.T) {
 	tokens := map[string]string{"scheduler": schedulerToken, "worker": workerToken}
-	for _, op := range append([]operation{health}, linkOperations...) {
+	for _, op := range append([]operation{health, validateWorkflow}, linkOperations...) {
 		for caller, token := range tokens {
 			t.Run(caller+"/"+op.name, func(t *testing.T) {
 				rec := call(t, op.method, op.path, "Bearer "+token, op.body)
@@ -169,7 +169,7 @@ func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code co
 // through, for each operation, exactly the callers of its x-callers in the
 // contract, and that each one is a known caller.
 func TestInternalAPIAllowedCallersAreTheContractOnes(t *testing.T) {
-	contract, err := openapi3.NewLoader().LoadFromFile("../../contracts/connectors.yaml")
+	contract, err := openapi3.NewLoader().LoadFromFile(internalContract)
 	if err != nil {
 		t.Fatalf("load the contract: %v", err)
 	}
@@ -207,4 +207,28 @@ func TestInternalAPIAllowedCallersAreTheContractOnes(t *testing.T) {
 // goName is the name that oapi-codegen gives to an operationId.
 func goName(operationID string) string {
 	return string(unicode.ToUpper(rune(operationID[0]))) + operationID[1:]
+}
+
+// The two contracts, from this package.
+const (
+	publicContract   = "../../../contracts/openapi.yaml"
+	internalContract = "../../contracts/connectors.yaml"
+)
+
+// contractEnum returns the values of an enum schema of a contract.
+func contractEnum(t *testing.T, file, schema string) []string {
+	t.Helper()
+	contract, err := openapi3.NewLoader().LoadFromFile(file)
+	if err != nil {
+		t.Fatalf("load %s: %v", file, err)
+	}
+	ref, ok := contract.Components.Schemas[schema]
+	if !ok {
+		t.Fatalf("%s has no schema %s", file, schema)
+	}
+	var out []string
+	for _, v := range ref.Value.Enum {
+		out = append(out, v.(string))
+	}
+	return out
 }
