@@ -47,8 +47,16 @@ func newServerWith(origin string, linker subscriptions.Linker, store *subscripti
 
 // newServerWithWorkflows is newServerWith, with the workflows of flows.
 func newServerWithWorkflows(origin string, linker subscriptions.Linker, store *subscriptionstest.Store, flows *workflows.Service) *api.Server {
-	accounts := auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler))
-	return api.NewServer(accounts, subscriptions.NewService(store, linker, publicURL, origin), flows, origin)
+	return newServerWithCatalogue(origin, linker, store, flows, &fakeAbout{})
+}
+
+// newServerWithCatalogue is newServerWithWorkflows, with catalogue standing
+// in for the catalogue of the connectors.
+func newServerWithCatalogue(origin string, linker subscriptions.Linker, store *subscriptionstest.Store, flows *workflows.Service, catalogue api.Catalogue) *api.Server {
+	discard := slog.New(slog.DiscardHandler)
+	accounts := auth.NewService(authtest.NewStore(), discard)
+	links := subscriptions.NewService(store, linker, publicURL, origin)
+	return api.NewServer(accounts, links, flows, catalogue, origin, discard)
 }
 
 // client sends requests to one router, so that they share its accounts and

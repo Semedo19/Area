@@ -73,7 +73,8 @@ func run() int {
 	links := subscriptions.NewService(subscriptions.NewPostgresStore(pool), connectors, cfg.PublicURL, cfg.WebOrigin)
 	flows := workflows.NewService(workflows.NewPostgresStore(pool), connectors, logger)
 
-	if err := api.Run(ctx, cfg.Port, api.NewServer(accounts, links, flows, cfg.WebOrigin), logger); err != nil {
+	server := api.NewServer(accounts, links, flows, connectors, cfg.WebOrigin, logger)
+	if err := api.Run(ctx, cfg.Port, server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}
