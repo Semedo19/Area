@@ -198,14 +198,19 @@ func TestPollRefusesANextPageOnAnotherHost(t *testing.T) {
 	}
 }
 
-// A Link that always points to a next page, with recent issues, stops after
-// 34 pages: the bound keeps a looping Link from polling forever.
+// A Link that points to a next page, with recent issues, stops after 34
+// pages: the bound keeps a looping Link from polling forever. The fake API
+// has 50 pages, so that the test fails at once, instead of hanging, if the
+// bound goes.
 func TestPollStopsAfterTheLastAllowedPage(t *testing.T) {
+	const fakePages = 50
 	var calls atomic.Int32
 	var server *httptest.Server
 	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		n := int(calls.Add(1))
-		w.Header().Set("Link", fmt.Sprintf(`<%s/repositories/1/issues?page=%d>; rel="next"`, server.URL, n+1))
+		if n < fakePages {
+			w.Header().Set("Link", fmt.Sprintf(`<%s/repositories/1/issues?page=%d>; rel="next"`, server.URL, n+1))
+		}
 		respond(w, page(issueJSON(n, n, 5, "")))
 	}))
 	defer server.Close()
