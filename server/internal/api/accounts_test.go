@@ -21,6 +21,8 @@ import (
 	"area/server/internal/logging"
 	"area/server/internal/subscriptions"
 	"area/server/internal/subscriptions/subscriptionstest"
+	"area/server/internal/workflows"
+	"area/server/internal/workflows/workflowstest"
 )
 
 // webOrigin is the origin of the web client in these tests.
@@ -39,8 +41,14 @@ func newServer() *api.Server {
 // newServerWith returns the operations of the API for the web client at
 // origin, with linker standing in for the connectors.
 func newServerWith(origin string, linker subscriptions.Linker, store *subscriptionstest.Store) *api.Server {
+	flows := workflows.NewService(workflowstest.NewStore(), &fakeCatalogue{}, slog.New(slog.DiscardHandler))
+	return newServerWithWorkflows(origin, linker, store, flows)
+}
+
+// newServerWithWorkflows is newServerWith, with the workflows of flows.
+func newServerWithWorkflows(origin string, linker subscriptions.Linker, store *subscriptionstest.Store, flows *workflows.Service) *api.Server {
 	accounts := auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler))
-	return api.NewServer(accounts, subscriptions.NewService(store, linker, publicURL, origin), origin)
+	return api.NewServer(accounts, subscriptions.NewService(store, linker, publicURL, origin), flows, origin)
 }
 
 // client sends requests to one router, so that they share its accounts and
