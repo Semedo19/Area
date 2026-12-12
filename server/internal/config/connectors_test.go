@@ -111,11 +111,34 @@ func TestLoadConnectorsReadsTheBotToken(t *testing.T) {
 	}
 }
 
+// A token pasted with its scheme or a line break is read as the bare token:
+// the bot client adds "Bot " itself.
+func TestLoadConnectorsCleansTheBotToken(t *testing.T) {
+	for name, raw := range map[string]string{
+		"line break":     botCanary + "\n",
+		"spaces":         "  " + botCanary + " ",
+		"scheme":         "Bot " + botCanary,
+		"lower scheme":   "bot " + botCanary,
+		"scheme, spaces": " Bot  " + botCanary + "\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvDiscordBotToken: raw})))
+			if err != nil {
+				t.Fatalf("LoadConnectors: %v", err)
+			}
+			if got.DiscordBotToken.Reveal() != botCanary {
+				t.Error("the bot token was not cleaned")
+			}
+		})
+	}
+}
+
 // Without a bot, the service still starts: only the Discord nodes fail.
 func TestLoadConnectorsWithoutTheBotToken(t *testing.T) {
 	for name, vars := range map[string]map[string]string{
 		"unset": {},
 		"empty": {config.EnvDiscordBotToken: ""},
+		"blank": {config.EnvDiscordBotToken: " \n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, err := config.LoadConnectors(env(withCallerTokens(vars)))

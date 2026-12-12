@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"area/server/internal/secret"
 )
@@ -58,7 +59,19 @@ func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 		return Connectors{}, invalid(err)
 	}
 	bot, _ := read(lookup, EnvDiscordBotToken)
-	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, DiscordBotToken: secret.New(bot)}, nil
+	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, DiscordBotToken: secret.New(cleanBotToken(bot))}, nil
+}
+
+// cleanBotToken removes what a token copied from the Discord portal or from
+// an Authorization header often carries: spaces, a final line break, and the
+// "Bot " scheme, which the bot client adds itself. Left in place, they would
+// only show as a 401 from Discord.
+func cleanBotToken(raw string) string {
+	token := strings.TrimSpace(raw)
+	if scheme, rest, ok := strings.Cut(token, " "); ok && strings.EqualFold(scheme, "Bot") {
+		token = strings.TrimSpace(rest)
+	}
+	return token
 }
 
 // DiscordConfigured reports whether the bot token is set.
