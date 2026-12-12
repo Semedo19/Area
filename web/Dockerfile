@@ -42,5 +42,6 @@ RUN npx ng build
 # --- Run time: nginx as a non-root user, listening on 8080 ------------------
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /web/dist/web/browser /usr/share/nginx/html
 EXPOSE 8080

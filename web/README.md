@@ -48,5 +48,7 @@ http://localhost:4200) :
 3. la sert avec nginx, sans droits root, sur le port 8080 du conteneur.
 
 `nginx.conf` sert les fichiers construits, renvoie `index.html` pour toute autre adresse (une page comme `/login`
-marche donc après un rechargement) et transmet `/api/` au service `api`. Le site reste servi quand l'API est arrêtée :
+marche donc après un rechargement) et transmet tout `/api/` au service `api`, fichiers de `/api/docs/` compris. Seuls
+les scripts et styles à empreinte d'Angular sont gardés en cache longtemps ; `security-headers.conf` ajoute les mêmes
+en-têtes de sécurité à chaque réponse. Le site reste servi quand l'API est arrêtée :
 seules les requêtes `/api/` échouent alors, en `502`.
