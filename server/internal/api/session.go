@@ -95,6 +95,11 @@ func (s *Server) authenticate(next publicapi.StrictHandlerFunc, operationID stri
 		}
 		session, err := s.accounts.Authenticate(ctx, token)
 		if errors.Is(err, auth.ErrUnauthenticated) {
+			// A refused cookie is of no more use: the browser forgets it
+			// instead of sending it until its Max-Age (contract, Unauthorized).
+			if viaCookie {
+				w.Header().Set("Set-Cookie", clearedSessionCookieHeader())
+			}
 			writeAPIError(w, http.StatusUnauthorized, publicapi.ApiErrorCodeUnauthenticated, "no valid session")
 			return nil, nil
 		}
@@ -168,7 +173,8 @@ func sessionCookieHeader(token string) string {
 }
 
 // clearedSessionCookieHeader is the Set-Cookie value that removes the
-// cookie of the web client (contract, DELETE /auth/session).
+// cookie of the web client (contract, DELETE /auth/session and the 401
+// Unauthorized answer).
 func clearedSessionCookieHeader() string {
 	return (&http.Cookie{
 		Name:     sessionCookie,
