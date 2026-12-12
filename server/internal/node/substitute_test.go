@@ -173,7 +173,7 @@ func TestSubstituteTypedParamsReachExecute(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Substitute: %v", err)
 	}
-	if _, err := reg.Execute(context.Background(), "github.comment_issue", out, http.DefaultClient); err != nil {
+	if _, err := reg.Execute(context.Background(), "github.comment_issue", out, node.Call{HTTP: http.DefaultClient}); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}
 

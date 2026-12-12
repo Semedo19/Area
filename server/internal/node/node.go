@@ -42,23 +42,34 @@ type Reaction interface {
 	Execute(ctx context.Context, in ExecInput) (Values, error)
 }
 
+// Call is what the connectors service gives a node for one call, besides its
+// parameters. A new field, such as the id of the run, changes neither the
+// signatures of the Registry nor their callers.
+type Call struct {
+	// HTTP is set up by the connectors service: it carries the user's
+	// delegated token, or the bot's, and the call timeouts. A node never
+	// builds its own client and never reads a token (ADR 0005, ADR 0008).
+	HTTP *http.Client
+	// Account is the id, in the service, of what the user's Subscription
+	// links, for a service that records one: the Discord server where the
+	// user added the bot (ADR 0019). It is empty for the other services. The
+	// connectors service sets it from the Subscription: a node never reads a
+	// Subscription, and never trusts an account named in its parameters.
+	Account string
+}
+
 // PollInput is what an Action receives.
 type PollInput struct {
 	Params Values    // the trigger's parameters; never a key path
 	Since  time.Time // the oldest occurrence date wanted
-	HTTP   *http.Client
+	Call
 }
 
 // ExecInput is what a REAction receives.
 type ExecInput struct {
 	Params Values // parameters after key path substitution (ADR 0009)
-	HTTP   *http.Client
+	Call
 }
-
-// The HTTP client in PollInput and ExecInput is set up by the connectors
-// service: it carries the user's delegated token and the call timeouts. A
-// node never builds its own client and never reads a token (ADR 0005,
-// ADR 0008).
 
 // Occurrence is one item found by an Action.
 type Occurrence struct {

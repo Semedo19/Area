@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -16,6 +17,10 @@ const (
 	schedulerToken = "scheduler-token-1111111111111111111111"
 	workerToken    = "worker-token-22222222222222222222222222"
 )
+
+// botCanary is the token of the Discord bot in the tests: no error and no
+// printed configuration may quote it.
+const botCanary = "bot-token-canary"
 
 func withCallerTokens(vars map[string]string) map[string]string {
 	all := withDB(map[string]string{
@@ -85,5 +90,78 @@ func TestLoadConnectorsInvalidEnvironment(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestLoadConnectorsReadsTheBotToken(t *testing.T) {
+	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvDiscordBotToken: botCanary})))
+
+	if err != nil {
+		t.Fatalf("LoadConnectors: %v", err)
+	}
+	if got.DiscordBotToken.Reveal() != botCanary || !got.DiscordConfigured() {
+		t.Error("the bot token was not read")
+	}
+	want := config.Config{Port: 8080, LogLevel: slog.LevelInfo, Database: testDB(5432), Outbound: outboundDefaults}
+	if got.Config != want {
+		t.Errorf("shared settings = %+v, want %+v", got.Config, want)
+	}
+	if printed := fmt.Sprintf("%v %+v %#v", got, got, got); strings.Contains(printed, botCanary) {
+		t.Errorf("the printed configuration shows the bot token: %s", printed)
+	}
+}
+
+// A token pasted with its scheme or a line break is read as the bare token:
+// the bot client adds "Bot " itself.
+func TestLoadConnectorsCleansTheBotToken(t *testing.T) {
+	for name, raw := range map[string]string{
+		"line break":     botCanary + "\n",
+		"spaces":         "  " + botCanary + " ",
+		"scheme":         "Bot " + botCanary,
+		"lower scheme":   "bot " + botCanary,
+		"scheme, spaces": " Bot  " + botCanary + "\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvDiscordBotToken: raw})))
+			if err != nil {
+				t.Fatalf("LoadConnectors: %v", err)
+			}
+			if got.DiscordBotToken.Reveal() != botCanary {
+				t.Error("the bot token was not cleaned")
+			}
+		})
+	}
+}
+
+// Without a bot, the service still starts: only the Discord nodes fail.
+func TestLoadConnectorsWithoutTheBotToken(t *testing.T) {
+	for name, vars := range map[string]map[string]string{
+		"unset": {},
+		"empty": {config.EnvDiscordBotToken: ""},
+		"blank": {config.EnvDiscordBotToken: " \n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := config.LoadConnectors(env(withCallerTokens(vars)))
+			if err != nil {
+				t.Fatalf("LoadConnectors: %v", err)
+			}
+			if got.DiscordConfigured() {
+				t.Error("DiscordConfigured() = true, want false")
+			}
+		})
+	}
+}
+
+func TestLoadConnectorsReportsTheSharedVariables(t *testing.T) {
+	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{"DB_HOST": "", config.EnvDiscordBotToken: botCanary})))
+
+	if err == nil {
+		t.Fatalf("LoadConnectors() = %+v, want an error", got)
+	}
+	if !strings.Contains(err.Error(), "DB_HOST") {
+		t.Errorf("error %q does not mention DB_HOST", err)
+	}
+	if strings.Contains(err.Error(), leakCanary) || strings.Contains(err.Error(), botCanary) {
+		t.Errorf("error %q contains a secret", err)
 	}
 }

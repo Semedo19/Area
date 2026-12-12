@@ -48,7 +48,7 @@ func registry(t *testing.T, apiURL string) *node.Registry {
 
 func poll(t *testing.T, apiURL string, params map[string]any) (node.PollResult, error) {
 	t.Helper()
-	return registry(t, apiURL).Poll(context.Background(), issueOpened, params, since, http.DefaultClient)
+	return registry(t, apiURL).Poll(context.Background(), issueOpened, params, since, node.Call{HTTP: http.DefaultClient})
 }
 
 func repo(name string) map[string]any { return map[string]any{"repo": name} }
@@ -258,7 +258,7 @@ func TestPollWithTheOutboundClient(t *testing.T) {
 			server := httptest.NewServer(tt.handler)
 			defer server.Close()
 
-			_, err := registry(t, server.URL).Poll(context.Background(), issueOpened, repo("team/area"), since, client)
+			_, err := registry(t, server.URL).Poll(context.Background(), issueOpened, repo("team/area"), since, node.Call{HTTP: client})
 
 			wantNodeError(t, err, tt.code, tt.retryable)
 		})

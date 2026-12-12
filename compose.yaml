@@ -99,6 +99,14 @@ services:
       OUTBOUND_CONNECT_TIMEOUT: ${OUTBOUND_CONNECT_TIMEOUT:-}
       OUTBOUND_HEADER_TIMEOUT: ${OUTBOUND_HEADER_TIMEOUT:-}
       OUTBOUND_TIMEOUT: ${OUTBOUND_TIMEOUT:-}
+      # Optional: the token of the shared Discord bot (ADR 0019). Unset, the
+      # Discord nodes fail.
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      # Optional: the OAuth2 client of the same Discord application, through
+      # which users add the bot to their server (ADR 0019). Unset, Discord
+      # cannot be linked.
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:

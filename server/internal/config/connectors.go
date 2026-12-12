@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"area/server/internal/secret"
 )
@@ -30,26 +31,56 @@ type CallerTokens struct {
 	Worker    secret.Value
 }
 
-// Connectors holds the settings of the connectors service.
+// EnvDiscordBotToken is read by LoadConnectors only.
+const EnvDiscordBotToken = "DISCORD_BOT_TOKEN" //nolint:gosec // the name of a variable, not a credential
+
+// Connectors holds the settings of the connectors service: the shared ones,
+// and the secrets that only this service may read (ADR 0005).
 type Connectors struct {
 	Config
 	CallerTokens CallerTokens
 	// GitHub is the OAuth App through which users link GitHub; unset, they
 	// cannot.
 	GitHub GitHub
+	// Discord is the application through which users add the bot to their
+	// server; unset, they cannot.
+	Discord Discord
+	// DiscordBotToken is the token of the bot shared by every user
+	// (ADR 0019). Empty, the Discord nodes fail: Discord refuses their calls.
+	DiscordBotToken secret.Value
 }
 
 // LoadConnectors reads the configuration of the connectors service through
 // lookup. Like Load, it reports every invalid variable at once.
+// DISCORD_BOT_TOKEN is optional, so that the service starts without a
+// Discord bot.
 func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	cfg, sharedErr := parseShared(lookup)
 	tokens, tokensErr := parseCallerTokens(lookup)
 	gitHub, gitHubErr := parseGitHub(lookup)
-	if err := errors.Join(sharedErr, tokensErr, gitHubErr); err != nil {
+	discord, discordErr := parseDiscord(lookup)
+	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
-	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub}, nil
+	bot, _ := read(lookup, EnvDiscordBotToken)
+	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord,
+		DiscordBotToken: secret.New(cleanBotToken(bot))}, nil
 }
+
+// cleanBotToken removes what a token copied from the Discord portal or from
+// an Authorization header often carries: spaces, a final line break, and the
+// "Bot " scheme, which the bot client adds itself. Left in place, they would
+// only show as a 401 from Discord.
+func cleanBotToken(raw string) string {
+	token := strings.TrimSpace(raw)
+	if scheme, rest, ok := strings.Cut(token, " "); ok && strings.EqualFold(scheme, "Bot") {
+		token = strings.TrimSpace(rest)
+	}
+	return token
+}
+
+// DiscordConfigured reports whether the bot token is set.
+func (c Connectors) DiscordConfigured() bool { return c.DiscordBotToken.Reveal() != "" }
 
 // parseCallerTokens reads the three tokens. Each one is required and long
 // enough, and no two are equal: two callers with the same token could not be

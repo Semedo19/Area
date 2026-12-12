@@ -48,7 +48,7 @@ const created = `{"id": 99, "html_url": "https://github.com/team/area/issues/42#
 
 func execute(t *testing.T, apiURL string, params map[string]any) (node.Values, error) {
 	t.Helper()
-	return registry(t, apiURL).Execute(context.Background(), commentIssue, params, http.DefaultClient)
+	return registry(t, apiURL).Execute(context.Background(), commentIssue, params, node.Call{HTTP: http.DefaultClient})
 }
 
 func comment(repoName string, number float64, text string) map[string]any {
@@ -99,7 +99,7 @@ func TestExecuteCommentsTheIssueOfTheTrigger(t *testing.T) {
 	if err != nil || len(missing) != 0 {
 		t.Fatalf("Substitute() = %v, %v, %v", substituted, missing, err)
 	}
-	_, err = reg.Execute(context.Background(), commentIssue, substituted, http.DefaultClient)
+	_, err = reg.Execute(context.Background(), commentIssue, substituted, node.Call{HTTP: http.DefaultClient})
 
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
