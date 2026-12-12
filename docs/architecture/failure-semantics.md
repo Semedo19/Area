@@ -252,7 +252,21 @@ en restant dans ses règles et dans les droits de l'ADR 0010 :
   nœud qui n'a pas réussi. Au dernier essai, le run reste `running` (§8) ;
 - **échec de l'appel aux connecteurs** : une erreur que les connecteurs n'ont pas classée (injoignables, refus
   `401`/`403` d'une mauvaise configuration, réponse hors contrat) devient `connectors_unavailable`, temporaire.
-  L'erreur est journalisée, jamais enregistrée. Un essai coupé (délai dépassé, arrêt du worker) donne `timeout` (§5).
+  L'erreur est journalisée, jamais enregistrée. Un essai coupé (délai dépassé, arrêt du worker) donne `timeout` (§5) ;
+- **Subscription absente** : un nœud dont l'utilisateur n'a jamais relié le service échoue en `forbidden`, définitif,
+  sans appel au service. Le run va en dead letter, et se rejoue à la main une fois le service relié. `token_rejected`
+  ferait tourner le run en boucle : sans aucune ligne de Subscription, le planificateur ne voit aucune pause (`bool_or`
+  sur zéro ligne donne `NULL`, puis `false`), remet le run `held` en file à chaque cycle, et il échoue de nouveau,
+  jusqu'à la fin de la fenêtre de rétention (30 jours par défaut). Le cas est rare : `deleteSubscription` est refusé
+  tant qu'un workflow actif utilise le service ;
+- **Subscription GitHub sans jeton** : `token_rejected`, et la Subscription passe `needs_reconnect`, comme pour un
+  jeton refusé : seule une nouvelle liaison y remédie ;
+- **pas de bot Discord** : sans `DISCORD_BOT_TOKEN`, un nœud Discord échoue en `forbidden`, sans appel à Discord.
+  C'est une erreur de configuration du serveur, qu'un nouvel essai ne corrige pas.
+
+Le contrat décrit `forbidden` comme « le service refuse l'accès (`403`) ». Dans les deux cas `forbidden` ci-dessus, le
+refus vient du serveur, pas du service : le message du nœud dit la vraie cause, mais un client qui ne traduit que le
+code affichera une cause voisine. Ajouter un code demanderait un changement de contrat pour deux cas rares.
 
 ## 10. Garanties et limites acceptées
 
