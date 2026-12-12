@@ -1,0 +1,174 @@
+package database
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"area/server/internal/config"
+	"area/server/internal/connectors"
+	"area/server/internal/connectorsclient"
+	"area/server/internal/outbound"
+	"area/server/internal/secret"
+	"area/server/internal/subscriptions"
+)
+
+// These tests run the link flow of #39 (ADR 0016) on the real tables, with
+// the roles of each service: the API keeps the states, the connectors write
+// the subscription and its tokens.
+
+func TestConnectorsStoreRecordsAndReconnectsASubscription(t *testing.T) {
+	ctx, migratorConfig, migrator := migratedSchema(t)
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	owner := uuid.MustParse(ownerID)
+	expiresAt := time.Now().Add(time.Hour).Truncate(time.Microsecond)
+
+	state, err := store.Link(ctx, owner, "github", connectors.Tokens{Access: "at-1", Refresh: "rt-1", ExpiresAt: expiresAt})
+	if err != nil || state != "active" {
+		t.Fatalf("first Link() = %q, %v, want active", state, err)
+	}
+	var access, refresh []byte
+	var gotExpiry *time.Time
+	var reconnectedAt *time.Time
+	read := `SELECT access_token, refresh_token, access_token_expires_at, reconnected_at FROM subscription
+		WHERE user_id = $1 AND service = 'github'`
+	if err := migrator.QueryRow(ctx, read, owner).Scan(&access, &refresh, &gotExpiry, &reconnectedAt); err != nil {
+		t.Fatal(err)
+	}
+	if string(access) != "at-1" || string(refresh) != "rt-1" || gotExpiry == nil || !gotExpiry.Equal(expiresAt) || reconnectedAt != nil {
+		t.Fatalf("stored %q, %q, %v, reconnected %v; want both tokens, the expiry and no reconnection", access, refresh, gotExpiry, reconnectedAt)
+	}
+
+	// Linked again while active: new tokens, still no reconnection.
+	if _, err := store.Link(ctx, owner, "github", connectors.Tokens{Access: "at-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrator.QueryRow(ctx, read, owner).Scan(&access, &refresh, &gotExpiry, &reconnectedAt); err != nil {
+		t.Fatal(err)
+	}
+	if string(access) != "at-2" || refresh != nil || gotExpiry != nil || reconnectedAt != nil {
+		t.Fatalf("stored %q, %q, %v, reconnected %v; want the new token alone, and no reconnection", access, refresh, gotExpiry, reconnectedAt)
+	}
+
+	// Linked again while to reconnect: active, and reconnected_at notes it.
+	if _, err := migrator.Exec(ctx, "UPDATE subscription SET state = 'needs_reconnect'"); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := store.Link(ctx, owner, "github", connectors.Tokens{Access: "at-3"}); err != nil || state != "active" {
+		t.Fatalf("Link after a pause = %q, %v, want active", state, err)
+	}
+	if err := migrator.QueryRow(ctx, read, owner).Scan(&access, &refresh, &gotExpiry, &reconnectedAt); err != nil {
+		t.Fatal(err)
+	}
+	if reconnectedAt == nil || time.Since(*reconnectedAt) > time.Minute {
+		t.Fatalf("reconnected_at = %v, want now", reconnectedAt)
+	}
+}
+
+// TestLinkFlowFromConsentToSubscription runs the whole link: the API opens
+// the flow and keeps the state, the browser comes back, the API ends the flow
+// with the session of the user, and the connectors exchange the code with a
+// fake provider and record the subscription. A replayed state is refused.
+func TestLinkFlowFromConsentToSubscription(t *testing.T) {
+	ctx, migratorConfig, migrator := migratedSchema(t)
+	apiPool := rolePool(t, ctx, migrator, migratorConfig, envAPIURL, "area_api")
+	connectorsPool := rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors")
+	owner := uuid.MustParse(ownerID)
+
+	// The provider accepts the code only with the verifier of the challenge
+	// it was shown.
+	var challenge string
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		if s256(r.PostForm.Get("code_verifier")) != challenge || r.PostForm.Get("code") != "the-code" {
+			_, _ = io.WriteString(w, `{"error":"bad_verification_code"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"access_token":"user-token","token_type":"bearer"}`)
+	}))
+	t.Cleanup(provider.Close)
+
+	const apiToken = "api-token-0000000000000000000000000000"
+	logger := slog.New(slog.DiscardHandler)
+	providers := map[string]connectors.OAuth2Provider{"github": {
+		AuthorizeURL: "https://github.example/login/oauth/authorize", TokenURL: provider.URL,
+		Scopes: []string{"public_repo"}, PKCE: true, ClientID: "area", ClientSecret: secret.New("secret"),
+	}}
+	callers := connectors.NewCallers(config.CallerTokens{
+		API:       secret.New(apiToken),
+		Scheduler: secret.New("scheduler-token-111111111111111111111"),
+		Worker:    secret.New("worker-token-2222222222222222222222222"),
+	})
+	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
+	connectorsServer := httptest.NewServer(connectors.NewRouter(callers,
+		connectors.NewServer(providers, connectors.NewPostgresStore(connectorsPool), client, logger), logger))
+	t.Cleanup(connectorsServer.Close)
+	linker, err := connectorsclient.New(config.ConnectorsClient{URL: connectorsServer.URL + connectors.BaseURL, Token: secret.New(apiToken)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := subscriptions.NewService(subscriptions.NewPostgresStore(apiPool), linker, "http://localhost:8080", "http://localhost:4200")
+
+	// The API opens the flow: the consent page carries the state and the
+	// challenge.
+	consent, err := links.Authorize(ctx, owner, "github", subscriptions.ClientWeb)
+	if err != nil {
+		t.Fatalf("Authorize: %v", err)
+	}
+	query := mustQuery(t, consent)
+	state := query.Get("state")
+	challenge = query.Get("code_challenge")
+	if query.Get("redirect_uri") != "http://localhost:8080/api/subscriptions/github/callback" || challenge == "" {
+		t.Fatalf("consent page %s: want the callback of the API and a challenge", consent)
+	}
+
+	// The browser comes back to the API, which sends it to the web client.
+	location, err := links.Callback(ctx, "github", state, "the-code", "")
+	if err != nil || !strings.HasPrefix(location, "http://localhost:4200/subscriptions/callback#") {
+		t.Fatalf("Callback() = %q, %v, want the web client", location, err)
+	}
+
+	// The web client ends the flow with the session of the user.
+	got, err := links.Complete(ctx, owner, "github", state, "the-code")
+	if err != nil || got != "active" {
+		t.Fatalf("Complete() = %q, %v, want active", got, err)
+	}
+	var access []byte
+	if err := migrator.QueryRow(ctx, "SELECT access_token FROM subscription WHERE user_id = $1 AND service = 'github'",
+		owner).Scan(&access); err != nil || string(access) != "user-token" {
+		t.Fatalf("stored token %q, %v, want the one of the provider", access, err)
+	}
+	if list, err := links.List(ctx, owner); err != nil || len(list) != 1 || list[0].State != "active" {
+		t.Fatalf("List() = %v, %v, want github active", list, err)
+	}
+
+	// The criterion of #39: the state cannot be replayed.
+	if _, err := links.Complete(ctx, owner, "github", state, "the-code"); !errors.Is(err, subscriptions.ErrInvalidState) {
+		t.Fatalf("replay: got %v, want ErrInvalidState", err)
+	}
+}
+
+func mustQuery(t *testing.T, address string) url.Values {
+	t.Helper()
+	parsed, err := url.Parse(address)
+	if err != nil {
+		t.Fatalf("parse %q: %v", address, err)
+	}
+	return parsed.Query()
+}
+
+// s256 is the PKCE challenge of a verifier (RFC 7636, section 4.2).
+func s256(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}

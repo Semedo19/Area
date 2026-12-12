@@ -56,6 +56,9 @@ services:
       DB_PASSWORD: ${DB_API_PASSWORD:?set DB_API_PASSWORD in .env}
       # Optional: unset, the web client can neither log in nor change data.
       WEB_ORIGIN: ${WEB_ORIGIN:-}
+      # Address of the API as browsers and services reach it: the services
+      # send the browser back to it after their consent page (ADR 0016).
+      API_PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
       # Internal API of the connectors, reached with the token of the API
       # (ADR 0022).
       CONNECTORS_URL: http://connectors:8080/internal
