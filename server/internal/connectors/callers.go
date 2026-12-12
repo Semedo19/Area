@@ -30,6 +30,7 @@ const (
 // TestInternalAPIAllowedCallersAreTheContractOnes keeps the two equal.
 var allowedCallers = map[string][]Caller{
 	"GetHealth":             {CallerAPI},
+	"GetAbout":              {CallerAPI},
 	"BuildAuthorizationURL": {CallerAPI},
 	"LinkSubscription":      {CallerAPI},
 	"ExecuteReaction":       {CallerWorker},

@@ -43,6 +43,8 @@ type operation struct {
 
 var health = operation{"GetHealth", http.MethodGet, "/internal/health", ""}
 
+var about = operation{"GetAbout", http.MethodGet, "/internal/about.json", ""}
+
 // linkOperations are the two steps of linking a service (ADR 0016).
 var linkOperations = []operation{
 	{"BuildAuthorizationURL", http.MethodPost, "/internal/subscriptions/github/authorization-url",
@@ -118,7 +120,7 @@ func TestInternalAPIChecksTheTokenBeforeTheBody(t *testing.T) {
 
 func TestInternalAPIRefusesCallersNotAllowed(t *testing.T) {
 	tokens := map[string]string{"scheduler": schedulerToken, "worker": workerToken}
-	for _, op := range append([]operation{health, validateWorkflow}, linkOperations...) {
+	for _, op := range append([]operation{health, about, validateWorkflow}, linkOperations...) {
 		for caller, token := range tokens {
 			t.Run(caller+"/"+op.name, func(t *testing.T) {
 				rec := call(t, op.method, op.path, "Bearer "+token, op.body)
