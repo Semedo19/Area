@@ -45,8 +45,10 @@ func run() int {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
 	}
-	// The bot client of the Discord nodes (discord.BotClient) will be built
-	// with the outbound client below. Without the token, they fail.
+	// Nothing builds the bot client of the Discord nodes (discord.BotClient)
+	// yet: until the connectors give each node the client and the account of
+	// its Subscription, every Discord message fails with forbidden. Without
+	// the token, it will fail all the same.
 	if !cfg.DiscordConfigured() {
 		logger.Warn("DISCORD_BOT_TOKEN is not set: the Discord nodes will fail")
 	}
