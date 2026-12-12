@@ -239,7 +239,8 @@ func TestWebLoginSetsAnHTTPOnlyCookieAndNoBody(t *testing.T) {
 		t.Fatalf("status = %d, body %q, want 204 without body", recorder.Code, recorder.Body)
 	}
 	setCookie := recorder.Header().Get("Set-Cookie")
-	for _, attribute := range []string{"area_session=", "Path=/api", "HttpOnly", "Secure", "SameSite=Strict"} {
+	// Max-Age=2592000: 30 days, the value of the contract.
+	for _, attribute := range []string{"area_session=", "Path=/api", "Max-Age=2592000", "HttpOnly", "Secure", "SameSite=Strict"} {
 		if !strings.Contains(setCookie, attribute) {
 			t.Fatalf("Set-Cookie = %q, want %s", setCookie, attribute)
 		}

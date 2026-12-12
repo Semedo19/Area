@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
@@ -150,12 +151,16 @@ func (s *Server) originAllowed(r *http.Request) bool {
 
 // sessionCookieHeader is the Set-Cookie value that gives token to the web
 // client (contract, POST /auth/session). Path=/api: the browser sends it to
-// the API only, never to the web server with the static files.
+// the API only, never to the web server with the static files. Max-Age is the
+// longest life of a session (auth.MaxLifetime): the cookie outlives the
+// browser, and the server still refuses it once its session has expired,
+// sooner when unused (auth.IdleTimeout).
 func sessionCookieHeader(token string) string {
 	return (&http.Cookie{
 		Name:     sessionCookie,
 		Value:    token,
 		Path:     BaseURL,
+		MaxAge:   int(auth.MaxLifetime / time.Second),
 		HttpOnly: true,
 		Secure:   true,
 		SameSite: http.SameSiteStrictMode,
