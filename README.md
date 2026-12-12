@@ -201,6 +201,33 @@ dépassé, chez nous ou chez le service (`408`), fait échouer le nœud en `time
 jeton (ADR 0008) ne dure pas plus. Une réponse de plus de 5 Mio est refusée (`invalid_response`), pour qu'un service
 ne puisse pas épuiser la mémoire.
 
+GitHub se relie par une OAuth App qui ne demande que le scope `public_repo` (ADR 0019). Le jeton peut lire et écrire
+dans tous les dépôts publics de l'utilisateur, code compris, et jamais dans un dépôt privé ; nos nœuds ne font que lire
+et commenter des issues. L'app de l'équipe, « AREA », appartient pour l'instant au compte `Zerrias0` : elle sert à la
+démo et au déploiement, dont l'adresse de retour s'ajoutera à la même app.
+
+**Chaque membre crée sa propre app pour travailler en local**, avec son identifiant et son secret dans son `.env` : aucun
+secret ne circule entre nous (SYS-SECRETS). Pour la créer : sur GitHub, *Settings > Developer settings > OAuth Apps >
+New OAuth App*, avec l'adresse de retour (*Redirect URI*) `http://localhost:8080/api/subscriptions/github/callback`. Une
+app accepte jusqu'à 10 adresses de retour. Laisser décochée *Allow wildcard matching*, qui enverrait le code à d'autres
+adresses, et vérifier dans les réglages de l'app qu'elle l'est restée.
+
+**Jetons sans expiration : seulement pour une app créée avant le 5 janvier 2027.** L'ADR 0019 compte sur un jeton qui
+n'expire pas : il faut donc décocher *Expire user access tokens* à la création. Selon le changelog GitHub du 04/12/2026,
+une app enregistrée à partir du 5 janvier 2027 n'a plus cette option : ses jetons d'accès durent 8 h, et doivent être
+renouvelés avec le jeton de renouvellement (ADR 0008), que les connecteurs ne font pas encore pour GitHub. Créer son app
+avant cette date, et, pour passer l'app de l'équipe dans une organisation, la **transférer** (*Transfer ownership*)
+plutôt qu'en créer une nouvelle.
+
+Les deux valeurs vont dans `.env`, et ne s'appliquent pour l'instant qu'avec `go run`. Le secret ne sert qu'au service
+des connecteurs, qui échange le code de la liaison (ADR 0016) ; qui lit l'identifiant pour construire l'adresse de
+consentement se décide avec #39.
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `GITHUB_CLIENT_ID` | identifiant de l'OAuth App GitHub | donné par GitHub | aucun : GitHub ne peut pas être relié |
+| `GITHUB_CLIENT_SECRET` | secret de l'OAuth App, jamais affiché ; à donner avec `GITHUB_CLIENT_ID` | donné par GitHub | aucun |
+
 ### Logs
 
 Une ligne JSON par événement, sur la sortie standard. Chaque requête donne une ligne `request served` avec la
