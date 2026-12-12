@@ -1,11 +1,13 @@
 package connectors_test
 
 import (
+	"net/url"
 	"slices"
 	"testing"
 
 	"area/server/internal/config"
 	"area/server/internal/connectors"
+	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
 	"area/server/internal/node"
 	"area/server/internal/secret"
@@ -33,7 +35,7 @@ func TestNewProvidersMatchTheCatalogue(t *testing.T) {
 			oauth2 = append(oauth2, service.Spec.ID)
 		}
 	}
-	providers := connectors.NewProviders(config.GitHub{})
+	providers := connectors.NewProviders(config.GitHub{}, config.Discord{})
 	for _, id := range oauth2 {
 		if _, ok := providers[id]; !ok {
 			t.Errorf("service %s is linked through OAuth2, but has no provider", id)
@@ -49,7 +51,7 @@ func TestNewProvidersMatchTheCatalogue(t *testing.T) {
 func TestNewProvidersGitHub(t *testing.T) {
 	app := config.GitHub{ClientID: "Ov23liAbCdEf", ClientSecret: secret.New("the-secret")}
 
-	got := connectors.NewProviders(app)["github"]
+	got := connectors.NewProviders(app, config.Discord{})["github"]
 
 	if got.AuthorizeURL != github.AuthorizeURL || got.TokenURL != github.TokenURL || !got.PKCE {
 		t.Fatalf("NewProviders()[github] = %+v, want the endpoints of GitHub with PKCE", got)
@@ -59,5 +61,30 @@ func TestNewProvidersGitHub(t *testing.T) {
 	}
 	if got.ClientID != app.ClientID || got.ClientSecret.Reveal() != "the-secret" {
 		t.Fatalf("the client of GitHub is not the configured OAuth App: %+v", got)
+	}
+}
+
+// The link of Discord adds the bot, on a server, with the three permissions
+// of ADR 0019: View Channels, Send Messages, Read Message History.
+func TestNewProvidersDiscord(t *testing.T) {
+	app := config.Discord{ClientID: "1180000000000000009", ClientSecret: secret.New("the-secret")}
+
+	got := connectors.NewProviders(config.GitHub{}, app)["discord"]
+
+	if got.AuthorizeURL != discord.AuthorizeURL || got.TokenURL != discord.TokenURL || !got.AddsBot {
+		t.Fatalf("NewProviders()[discord] = %+v, want the endpoints of Discord, adding the bot", got)
+	}
+	if !slices.Equal(got.Scopes, []string{"bot"}) {
+		t.Fatalf("Scopes = %v, want only bot (ADR 0019)", got.Scopes)
+	}
+	address, err := url.Parse(got.AuthorizeURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if query := address.Query(); query.Get("permissions") != "68608" || query.Get("integration_type") != "0" {
+		t.Fatalf("consent page %s, want permissions 68608 (1024 + 2048 + 65536) on a server", got.AuthorizeURL)
+	}
+	if got.ClientID != app.ClientID || got.ClientSecret.Reveal() != "the-secret" {
+		t.Fatalf("the client of Discord is not the configured application: %+v", got)
 	}
 }

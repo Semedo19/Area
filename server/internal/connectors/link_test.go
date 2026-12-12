@@ -59,6 +59,13 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 			_, _ = io.WriteString(w, "<html>maintenance</html>")
 		case "empty":
 			_, _ = io.WriteString(w, `{}`)
+		case "bot":
+			// Discord, after the bot was added: the server, and a user token.
+			_, _ = io.WriteString(w, `{"access_token":"user-token","refresh_token":"user-refresh","expires_in":604800,"token_type":"Bearer","scope":"bot","guild":{"id":"1572660253781262407","name":"Area"}}`)
+		case "bot-no-guild":
+			_, _ = io.WriteString(w, `{"access_token":"user-token","token_type":"Bearer","scope":"bot"}`)
+		case "bot-bad-guild":
+			_, _ = io.WriteString(w, `{"access_token":"user-token","token_type":"Bearer","guild":{"id":"../../users/"}}`)
 		}
 	}))
 	t.Cleanup(server.Close)
@@ -84,14 +91,18 @@ func (s *fakeStore) Link(_ context.Context, userID uuid.UUID, service string, to
 	return "active", nil
 }
 
-// linkRouter serves the internal API with github linked through provider,
-// and gitlab listed without its client.
+// linkRouter serves the internal API with github and discord linked through
+// provider, and gitlab listed without its client.
 func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http.Handler {
 	t.Helper()
 	providers := map[string]connectors.OAuth2Provider{
 		"github": {
 			AuthorizeURL: "https://provider.example/authorize?allow_signup=false", TokenURL: tokenURL,
 			Scopes: []string{"public_repo", "read:user"}, PKCE: pkce, ClientID: "area-client", ClientSecret: secret.New("area-secret"),
+		},
+		"discord": {
+			AuthorizeURL: "https://discord.example/authorize", TokenURL: tokenURL, Scopes: []string{"bot"},
+			AddsBot: true, ClientID: "area-client", ClientSecret: secret.New("area-secret"),
 		},
 		"gitlab": {AuthorizeURL: "https://gitlab.example/authorize", TokenURL: tokenURL},
 	}
@@ -282,6 +293,45 @@ func TestLinkOperationsCheckTheirFields(t *testing.T) {
 			wantError(t, rec, http.StatusBadRequest, connectorsapi.InternalErrorCodeInvalidRequest)
 			if len(store.linked) != 0 {
 				t.Fatalf("%d subscriptions recorded, want none", len(store.linked))
+			}
+		})
+	}
+}
+
+// A link that adds the bot records the server that Discord names in its
+// answer, and drops the token of the user (ADR 0019).
+func TestLinkSubscriptionKeepsTheServerOfTheBot(t *testing.T) {
+	provider, _ := fakeProvider(t)
+	store := &fakeStore{}
+	router := linkRouter(t, provider.URL, false, store)
+
+	rec := post(t, router, "/internal/subscriptions/discord/link", linkBody(userID, "bot", verifier, callbackURI))
+
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"service":"discord","state":"active"}` {
+		t.Fatalf("got %d %s, want 200 with an active subscription", rec.Code, rec.Body)
+	}
+	got := store.linked[0]
+	if got.service != "discord" || got.tokens != (connectors.Tokens{Account: "1572660253781262407"}) {
+		t.Fatalf("recorded %+v, want the server alone, without the token of the user", got)
+	}
+}
+
+// Without a server in the answer, or with one that is not a Discord id,
+// nothing is recorded: the guild_id of the callback is never read instead.
+func TestLinkSubscriptionRefusesABotWithoutServer(t *testing.T) {
+	for _, code := range []string{"bot-no-guild", "bot-bad-guild"} {
+		t.Run(code, func(t *testing.T) {
+			provider, _ := fakeProvider(t)
+			store := &fakeStore{}
+			router := linkRouter(t, provider.URL, false, store)
+
+			rec := post(t, router, "/internal/subscriptions/discord/link", linkBody(userID, code, verifier, callbackURI))
+
+			if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "provider_unavailable") {
+				t.Fatalf("got %d %s, want 502 provider_unavailable", rec.Code, rec.Body)
+			}
+			if len(store.linked) != 0 {
+				t.Fatalf("recorded %+v, want nothing", store.linked)
 			}
 		})
 	}

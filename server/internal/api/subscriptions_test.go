@@ -115,6 +115,28 @@ func TestLinkAServiceFromTheWeb(t *testing.T) {
 	}
 }
 
+// Discord adds guild_id and permissions to its return. The callback accepts
+// them, and never relays them: only the answer of the exchange names the
+// server of the bot (ADR 0019).
+func TestCallbackIgnoresTheServerThatDiscordAdds(t *testing.T) {
+	linker := &fakeLinker{}
+	c := linkClient(t, linker, subscriptionstest.NewStore())
+	session := c.webSession()
+	if authorize := c.do(http.MethodPost, "/api/subscriptions/discord/authorize", `{"client":"web"}`, session...); authorize.Code != http.StatusOK {
+		t.Fatalf("authorize: got %d %s, want 200", authorize.Code, authorize.Body)
+	}
+
+	back := c.do(http.MethodGet, "/api/subscriptions/discord/callback?state="+linker.state+"&code=the-code&guild_id=1572660253781262407&permissions=68608", "")
+
+	if back.Code != http.StatusFound {
+		t.Fatalf("callback: got %d %s, want 302", back.Code, back.Body)
+	}
+	fragment := fragmentOf(t, back.Header().Get("Location"), webOrigin+"/subscriptions/callback")
+	if fragment.Get("service") != "discord" || fragment.Get("code") != "the-code" || fragment.Has("guild_id") || fragment.Has("permissions") {
+		t.Fatalf("fragment = %v, want the service, the state and the code alone", fragment)
+	}
+}
+
 func TestLinkAServiceFromTheMobile(t *testing.T) {
 	linker := &fakeLinker{}
 	c := linkClient(t, linker, subscriptionstest.NewStore())

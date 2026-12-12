@@ -184,7 +184,7 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*` et, si elles sont réglées,
-`GITHUB_CLIENT_ID` et `GITHUB_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL` et son jeton
+`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `DISCORD_BOT_TOKEN`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL` et son jeton
 (`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL` (et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`), pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
@@ -230,6 +230,28 @@ Les deux valeurs vont dans `.env`, et le compose les transmet au service des con
 | -------- | ---- | ------- | ------ |
 | `GITHUB_CLIENT_ID` | connecteurs seuls : identifiant de l'OAuth App GitHub | donné par GitHub | aucun : GitHub ne peut pas être relié |
 | `GITHUB_CLIENT_SECRET` | connecteurs seuls : secret de l'OAuth App, jamais affiché ; à donner avec `GITHUB_CLIENT_ID` | donné par GitHub | aucun |
+
+Discord se relie en ajoutant à son serveur le bot de l'application, partagé par tous les utilisateurs (ADR 0019).
+L'utilisateur choisit le serveur sur la page de consentement de Discord, qui ne propose que ceux qu'il peut gérer. Le bot
+y demande trois permissions : voir les salons, envoyer des messages et lire l'historique des messages. La Subscription
+garde l'id de ce serveur, lu dans la réponse de Discord à l'échange du code, jamais dans l'adresse de retour. Le jeton
+d'utilisateur que Discord donne aussi n'est pas gardé : les nœuds agissent avec le jeton du bot. Relier Discord à nouveau
+remplace le serveur.
+
+**Chaque membre crée sa propre application pour travailler en local**, comme pour GitHub. Sur
+[discord.com/developers/applications](https://discord.com/developers/applications), *New Application*, puis :
+
+- page *OAuth2* : ajouter l'adresse de retour `http://localhost:8080/api/subscriptions/discord/callback`, puis copier
+  *Client ID* et *Client Secret* ;
+- page *Bot* : copier le jeton (*Reset Token*), laisser coché *Public Bot*, sans quoi seul le propriétaire de
+  l'application peut ajouter le bot, et activer *Message Content Intent*, qui servira à l'Action « nouveau message »
+  (#85).
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `DISCORD_CLIENT_ID` | connecteurs seuls : identifiant de l'application Discord | donné par Discord | aucun : Discord ne peut pas être relié |
+| `DISCORD_CLIENT_SECRET` | connecteurs seuls : secret de l'application, jamais affiché ; à donner avec `DISCORD_CLIENT_ID` | donné par Discord | aucun |
+| `DISCORD_BOT_TOKEN` | connecteurs seuls : jeton du bot, jamais affiché ni gardé en base ; un préfixe `Bot ` et les espaces autour sont retirés | donné par Discord | aucun : chaque nœud Discord échoue |
 
 ### Logs
 

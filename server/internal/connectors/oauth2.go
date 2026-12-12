@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -23,6 +24,11 @@ type OAuth2Provider struct {
 	Scopes       []string
 	// PKCE is true when the service accepts a code challenge (RFC 7636).
 	PKCE bool
+	// AddsBot is true when the link adds the bot of the application to a
+	// server of the user (Discord, ADR 0019). The answer of the exchange
+	// names that server, which becomes the account of the Subscription, and
+	// the token of the user is not kept: the nodes act with the bot's.
+	AddsBot bool
 	// ClientID and ClientSecret come from the environment. Without them, the
 	// service cannot be linked on this server.
 	ClientID     string
@@ -55,14 +61,19 @@ func (p OAuth2Provider) consentURL(state, challenge, redirectURI string) (string
 	return address.String(), nil
 }
 
-// Tokens are the delegated tokens of a user, given by a service at the end of
-// a link (ADR 0008).
+// Tokens are what a service gives at the end of a link: the delegated tokens
+// of a user (ADR 0008), or the account that the link names (ADR 0019).
 type Tokens struct {
+	// Access is empty when the service is linked without a user token, such
+	// as the bot of Discord.
 	Access string
 	// Refresh is empty when the service gives none.
 	Refresh string
 	// ExpiresAt is zero when the access token does not expire.
 	ExpiresAt time.Time
+	// Account is the id, in the service, of what the link names: the Discord
+	// server where the bot was added. Empty for the other services.
+	Account string
 }
 
 // The ways an exchange fails, each one an answer of the internal contract.
@@ -90,7 +101,17 @@ type tokenAnswer struct {
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int64  `json:"expires_in"`
 	Error        string `json:"error"`
+	// Guild is the server where the bot was added, in the answer of Discord
+	// to a link that adds it. It alone counts: the guild_id of the callback
+	// is only a hint (ADR 0019).
+	Guild struct {
+		ID string `json:"id"`
+	} `json:"guild"`
 }
+
+// snowflake is a Discord id: a 64-bit integer written in decimal, 17 to 20
+// digits since 2015.
+var snowflake = regexp.MustCompile(`^[1-9][0-9]{16,19}$`)
 
 // exchange trades code for the tokens of the user (RFC 6749, section 4.1.3),
 // with the client secret, and the verifier when the service accepts PKCE.
@@ -139,6 +160,11 @@ func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code,
 		return Tokens{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
 	case answer.AccessToken == "":
 		return Tokens{}, fmt.Errorf("%w: no access token", errProviderUnavailable)
+	case p.AddsBot && !snowflake.MatchString(answer.Guild.ID):
+		return Tokens{}, fmt.Errorf("%w: no server where the bot was added", errProviderUnavailable)
+	case p.AddsBot:
+		// The token of the user is dropped here: it is never stored.
+		return Tokens{Account: answer.Guild.ID}, nil
 	}
 	tokens := Tokens{Access: answer.AccessToken, Refresh: answer.RefreshToken}
 	if answer.ExpiresIn > 0 {

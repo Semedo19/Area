@@ -7,6 +7,7 @@ package discord
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"area/server/internal/node"
@@ -17,6 +18,25 @@ import (
 // version cannot change the fields the node types read. Tests give a fake
 // one to NewService and BotClient.
 const APIURL = "https://discord.com/api/v10"
+
+// The application, for the link flow of the Subscriptions (ADR 0016,
+// ADR 0019). Its client id and secret come from the environment
+// (config.Discord). The scope bot adds the bot to a server that the user
+// manages, which Discord names in the answer of the exchange.
+const (
+	TokenURL = "https://discord.com/api/oauth2/token" //nolint:gosec // a public endpoint, not a credential
+	Scope    = "bot"
+)
+
+// permissions are those the bot asks for on the server (ADR 0019): View
+// Channels (1 << 10), Send Messages (1 << 11), and Read Message History
+// (1 << 16) for the Action of #85. They are all asked for now: one added
+// later would make every user add the bot again.
+const permissions = 1<<10 | 1<<11 | 1<<16
+
+// AuthorizeURL is the consent page of Discord, with the permissions of the
+// bot, for an install on a server (integration_type 0), not on a user.
+var AuthorizeURL = "https://discord.com/oauth2/authorize?integration_type=0&permissions=" + strconv.Itoa(permissions)
 
 // webURL is the address of the links to messages that the nodes publish.
 const webURL = "https://discord.com"
