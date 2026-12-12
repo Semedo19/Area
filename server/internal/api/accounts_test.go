@@ -132,22 +132,22 @@ func bearer(token string) []string            { return []string{"Authorization",
 func cookieHeader(cookie *http.Cookie) string { return cookie.Name + "=" + cookie.Value }
 
 // wantContractCookie fails unless setCookie has the attributes, in any order,
-// of the cookie that the contract gives for the 204 answer of method on path,
-// with token in place of its `<jeton>`. The expected value is read from the
-// contract, never copied here, so that the server and its description cannot
-// diverge.
-func wantContractCookie(t *testing.T, setCookie, method, path, token string) {
+// of the cookie that the contract gives for the status answer of method on
+// path, with token in place of its `<jeton>`. The expected value is read from
+// the contract, never copied here, so that the server and its description
+// cannot diverge.
+func wantContractCookie(t *testing.T, setCookie, method, path string, status int, token string) {
 	t.Helper()
-	want := cookieAttributes(strings.Replace(contractSetCookie(t, method, path), "<jeton>", token, 1))
+	want := cookieAttributes(strings.Replace(contractSetCookie(t, method, path, status), "<jeton>", token, 1))
 	if got := cookieAttributes(setCookie); !slices.Equal(got, want) {
 		t.Fatalf("Set-Cookie = %q, want the attributes of the contract %q", setCookie, want)
 	}
 }
 
-// contractSetCookie is the Set-Cookie value of the 204 answer of method on
-// path in the contract: by its convention, the first code span of the
-// description of the header.
-func contractSetCookie(t *testing.T, method, path string) string {
+// contractSetCookie is the Set-Cookie value of the status answer of method on
+// path in the contract, a shared response included: by its convention, the
+// first code span of the description of the header.
+func contractSetCookie(t *testing.T, method, path string, status int) string {
 	t.Helper()
 	contract, err := openapi3.NewLoader().LoadFromFile("../../../contracts/openapi.yaml")
 	if err != nil {
@@ -157,9 +157,9 @@ func contractSetCookie(t *testing.T, method, path string) string {
 	if item == nil || item.GetOperation(method) == nil {
 		t.Fatalf("no %s %s in the contract", method, path)
 	}
-	answer := item.GetOperation(method).Responses.Status(http.StatusNoContent)
+	answer := item.GetOperation(method).Responses.Status(status)
 	if answer == nil || answer.Value == nil || answer.Value.Headers["Set-Cookie"] == nil {
-		t.Fatalf("no Set-Cookie on the 204 answer of %s %s in the contract", method, path)
+		t.Fatalf("no Set-Cookie on the %d answer of %s %s in the contract", status, method, path)
 	}
 	_, rest, opened := strings.Cut(answer.Value.Headers["Set-Cookie"].Value.Description, "`")
 	value, _, closed := strings.Cut(rest, "`")
@@ -286,7 +286,7 @@ func TestWebLoginSetsAnHTTPOnlyCookieAndNoBody(t *testing.T) {
 		t.Fatalf("Set-Cookie = %q, want one cookie", recorder.Header().Values("Set-Cookie"))
 	}
 	cookie := cookies[0]
-	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodPost, "/auth/session", cookie.Value)
+	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodPost, "/auth/session", http.StatusNoContent, cookie.Value)
 	// A read needs no Origin: the mobile client sends none, and SameSite
 	// already keeps the cookie from other sites.
 	if got := c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(cookie)); got.Code != http.StatusOK {
@@ -376,6 +376,44 @@ func TestProtectedOperationsNeedAValidSession(t *testing.T) {
 	}
 }
 
+func TestARefusedCookieIsCleared(t *testing.T) {
+	c := newClient(t)
+	c.register(email, password)
+	cookie := c.webLogin(email, password)
+	// Ending the session by the header leaves the cookie in the browser.
+	if got := c.do(http.MethodDelete, "/api/auth/session", "", bearer(cookie.Value)...); got.Code != http.StatusNoContent {
+		t.Fatalf("logout: status = %d, want 204: %s", got.Code, got.Body)
+	}
+
+	recorder := c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(cookie))
+
+	wantAPIError(t, recorder, http.StatusUnauthorized, "unauthenticated")
+	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodGet, "/me", http.StatusUnauthorized, "")
+}
+
+func TestARefusalWithoutCookieSetsNone(t *testing.T) {
+	c := newClient(t)
+	c.register(email, password)
+	token := c.mobileLogin(email, password)
+	if got := c.do(http.MethodDelete, "/api/auth/session", "", bearer(token)...); got.Code != http.StatusNoContent {
+		t.Fatalf("logout: status = %d, want 204: %s", got.Code, got.Body)
+	}
+
+	for name, headers := range map[string][]string{
+		"refused bearer token": bearer(token),
+		"no session":           nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			recorder := c.do(http.MethodGet, "/api/me", "", headers...)
+
+			wantAPIError(t, recorder, http.StatusUnauthorized, "unauthenticated")
+			if got := recorder.Header().Values("Set-Cookie"); len(got) != 0 {
+				t.Fatalf("Set-Cookie = %q, want none", got)
+			}
+		})
+	}
+}
+
 func TestARequestNeverCarriesTwoSessions(t *testing.T) {
 	c := newClient(t)
 	c.register(email, password)
@@ -401,7 +439,7 @@ func TestWebLogoutNeedsTheOriginThenClearsTheCookie(t *testing.T) {
 	if recorder.Code != http.StatusNoContent {
 		t.Fatalf("status = %d, want 204: %s", recorder.Code, recorder.Body)
 	}
-	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodDelete, "/auth/session", "")
+	wantContractCookie(t, recorder.Header().Get("Set-Cookie"), http.MethodDelete, "/auth/session", http.StatusNoContent, "")
 	wantAPIError(t, c.do(http.MethodGet, "/api/me", "", "Cookie", cookieHeader(cookie)),
 		http.StatusUnauthorized, "unauthenticated")
 }
