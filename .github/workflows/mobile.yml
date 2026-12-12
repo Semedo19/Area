@@ -71,6 +71,15 @@ jobs:
     needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      # setup-gradle ends the key of its cache with the commit, and a GitHub
+      # cache key is written only once. Keyed on the commit alone, the entry of
+      # a first attempt that failed on a 429 was kept, and the rerun that
+      # succeeded found its own key and saved nothing: the dependencies never
+      # reached the cache (#231). With the attempt in the key, each attempt
+      # saves its own entry, and the next build restores the latest one. The
+      # "basic" cache of the Epitech repository ignores this variable.
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB_EXECUTION: ${{ github.sha }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -115,10 +124,21 @@ jobs:
           path: ${{ env.NDK_DIR }}
           key: android-ndk-28.2.13676358-${{ runner.os }}
 
+      # Maven Central answers 429 Too Many Requests to the shared addresses of
+      # the runners, and Flutter tries again only 100 ms later (#231). Only a
+      # 429 is retried, after 60 s then 120 s: any other failure stops at once.
       - name: Build release APK
         run: |
+          set -o pipefail
           tool/generate.sh
           flutter pub get --enforce-lockfile
+          log="$RUNNER_TEMP/build-apk.log"
+          for delay in 60 120; do
+            flutter build apk --release 2>&1 | tee "$log" && exit 0
+            grep -q 'Received status code 429' "$log" || exit 1
+            echo "::warning::Maven Central answered 429, next try in ${delay} s"
+            sleep "$delay"
+          done
           flutter build apk --release
 
       - name: Upload APK
