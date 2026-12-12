@@ -62,6 +62,9 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 		case "bot":
 			// Discord, after the bot was added: the server, and a user token.
 			_, _ = io.WriteString(w, `{"access_token":"user-token","refresh_token":"user-refresh","expires_in":604800,"token_type":"Bearer","scope":"bot","guild":{"id":"1572660253781262407","name":"Area"}}`)
+		case "bot-no-token":
+			// The same, without the token of the user, which is dropped anyway.
+			_, _ = io.WriteString(w, `{"token_type":"Bearer","scope":"","guild":{"id":"1572660253781262407","name":"Area"}}`)
 		case "bot-no-guild":
 			_, _ = io.WriteString(w, `{"access_token":"user-token","token_type":"Bearer","scope":"bot"}`)
 		case "bot-bad-guild":
@@ -299,20 +302,24 @@ func TestLinkOperationsCheckTheirFields(t *testing.T) {
 }
 
 // A link that adds the bot records the server that Discord names in its
-// answer, and drops the token of the user (ADR 0019).
+// answer, and drops the token of the user (ADR 0019). It needs no such token.
 func TestLinkSubscriptionKeepsTheServerOfTheBot(t *testing.T) {
-	provider, _ := fakeProvider(t)
-	store := &fakeStore{}
-	router := linkRouter(t, provider.URL, false, store)
+	for _, code := range []string{"bot", "bot-no-token"} {
+		t.Run(code, func(t *testing.T) {
+			provider, _ := fakeProvider(t)
+			store := &fakeStore{}
+			router := linkRouter(t, provider.URL, false, store)
 
-	rec := post(t, router, "/internal/subscriptions/discord/link", linkBody(userID, "bot", verifier, callbackURI))
+			rec := post(t, router, "/internal/subscriptions/discord/link", linkBody(userID, code, verifier, callbackURI))
 
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"service":"discord","state":"active"}` {
-		t.Fatalf("got %d %s, want 200 with an active subscription", rec.Code, rec.Body)
-	}
-	got := store.linked[0]
-	if got.service != "discord" || got.tokens != (connectors.Tokens{Account: "1572660253781262407"}) {
-		t.Fatalf("recorded %+v, want the server alone, without the token of the user", got)
+			if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"service":"discord","state":"active"}` {
+				t.Fatalf("got %d %s, want 200 with an active subscription", rec.Code, rec.Body)
+			}
+			got := store.linked[0]
+			if got.service != "discord" || got.tokens != (connectors.Tokens{Account: "1572660253781262407"}) {
+				t.Fatalf("recorded %+v, want the server alone, without the token of the user", got)
+			}
+		})
 	}
 }
 

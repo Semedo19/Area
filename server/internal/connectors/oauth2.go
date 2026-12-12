@@ -158,13 +158,14 @@ func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code,
 		return Tokens{}, fmt.Errorf("%w: %s", errClientRejected, answer.Error)
 	case answer.Error != "" || response.StatusCode >= http.StatusBadRequest:
 		return Tokens{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
-	case answer.AccessToken == "":
-		return Tokens{}, fmt.Errorf("%w: no access token", errProviderUnavailable)
 	case p.AddsBot && !snowflake.MatchString(answer.Guild.ID):
 		return Tokens{}, fmt.Errorf("%w: no server where the bot was added", errProviderUnavailable)
 	case p.AddsBot:
-		// The token of the user is dropped here: it is never stored.
+		// The server alone is kept. The token of the user, if any, is dropped
+		// here and never stored: an answer without one links all the same.
 		return Tokens{Account: answer.Guild.ID}, nil
+	case answer.AccessToken == "":
+		return Tokens{}, fmt.Errorf("%w: no access token", errProviderUnavailable)
 	}
 	tokens := Tokens{Access: answer.AccessToken, Refresh: answer.RefreshToken}
 	if answer.ExpiresIn > 0 {
