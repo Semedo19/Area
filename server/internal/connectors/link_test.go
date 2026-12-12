@@ -75,12 +75,15 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 	return server, &received
 }
 
-// fakeStore records the subscriptions as the connectors would, and finds
-// those of subscriptions.
+// fakeStore records the subscriptions as the connectors would, finds those
+// of subscriptions. With failure set, Find fails as an unreachable database
+// would.
 type fakeStore struct {
 	mu            sync.Mutex
 	linked        []linked
 	subscriptions map[subscriptionKey]connectors.Subscription
+	found         []subscriptionKey
+	failure       error
 }
 
 type subscriptionKey struct {
@@ -104,6 +107,10 @@ func (s *fakeStore) Link(_ context.Context, userID uuid.UUID, service string, to
 func (s *fakeStore) Find(_ context.Context, userID uuid.UUID, service string) (connectors.Subscription, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.failure != nil {
+		return connectors.Subscription{}, s.failure
+	}
+	s.found = append(s.found, subscriptionKey{userID, service})
 	sub, ok := s.subscriptions[subscriptionKey{userID, service}]
 	if !ok {
 		return connectors.Subscription{}, connectors.ErrNotLinked
@@ -131,7 +138,7 @@ func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
 	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
-	return connectors.NewRouter(callers, connectors.NewServer(nil, providers, store, client, logger), logger)
+	return connectors.NewRouter(callers, connectors.NewServer(nil, providers, nil, store, client, logger), logger)
 }
 
 // post sends a request of the API to router.

@@ -1,6 +1,8 @@
 package connectors_test
 
 import (
+	"errors"
+	"net/http"
 	"net/url"
 	"slices"
 	"testing"
@@ -86,5 +88,55 @@ func TestNewProvidersDiscord(t *testing.T) {
 	}
 	if got.ClientID != app.ClientID || got.ClientSecret.Reveal() != "the-secret" {
 		t.Fatalf("the client of Discord is not the configured application: %+v", got)
+	}
+}
+
+// Every service of the catalogue linked through OAuth2 gives its nodes the
+// token of its Subscription, and no other service has credentials: without
+// them, its nodes would call it without any token.
+func TestNewCredentialsMatchTheCatalogue(t *testing.T) {
+	registry, err := connectors.NewRegistry()
+	if err != nil {
+		t.Fatalf("NewRegistry: %v", err)
+	}
+	credentials := connectors.NewCredentials(secret.New("bot"))
+	for _, service := range registry.Catalog() {
+		_, ok := credentials[service.Spec.ID]
+		if oauth2 := service.Spec.Subscription == node.SubscriptionOAuth2; ok != oauth2 {
+			t.Errorf("service %s: credentials %t, linked through OAuth2 %t", service.Spec.ID, ok, oauth2)
+		}
+	}
+	for id := range credentials {
+		if !slices.ContainsFunc(registry.Catalog(), func(s node.ServiceCatalog) bool { return s.Spec.ID == id }) {
+			t.Errorf("credentials %s: not a service of the catalogue", id)
+		}
+	}
+}
+
+func TestNewCredentialsGitHub(t *testing.T) {
+	credential := connectors.NewCredentials(secret.Value{})["github"]
+
+	call, err := credential(&http.Client{}, connectors.Subscription{State: "active", Access: secret.New("user-token")})
+	if err != nil || call.HTTP == nil || call.Account != "" {
+		t.Fatalf("got %+v, %v; want a client and no account", call, err)
+	}
+	// Linked without a token: only linking again can fix it.
+	_, err = credential(&http.Client{}, connectors.Subscription{State: "active"})
+	if failure := (*node.Error)(nil); !errors.As(err, &failure) || failure.Code != node.CodeTokenRejected {
+		t.Fatalf("without a token: %v, want token_rejected", err)
+	}
+}
+
+func TestNewCredentialsDiscord(t *testing.T) {
+	sub := connectors.Subscription{State: "active", Account: "1572660253781262407"}
+
+	call, err := connectors.NewCredentials(secret.New("bot"))["discord"](&http.Client{}, sub)
+	if err != nil || call.HTTP == nil || call.Account != sub.Account {
+		t.Fatalf("got %+v, %v; want the bot client and the server of the Subscription", call, err)
+	}
+	// Without the token of the bot, Discord would refuse every call.
+	_, err = connectors.NewCredentials(secret.Value{})["discord"](&http.Client{}, sub)
+	if failure := (*node.Error)(nil); !errors.As(err, &failure) || failure.Code != node.CodeForbidden {
+		t.Fatalf("without a bot: %v, want forbidden", err)
 	}
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/google/uuid"
+
 	"area/server/internal/config"
 	"area/server/internal/generated/connectorsapi"
 	"area/server/internal/node"
@@ -25,9 +27,12 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 		slog.String("run_id", call.RunId.String()), slog.String("node_id", call.NodeId),
 		slog.String("node_type", call.NodeType),
 	}
-	out, err := s.registry.Execute(ctx, call.NodeType, call.Params, node.Call{HTTP: s.client})
+	out, err := s.execute(ctx, uuid.UUID(call.UserId), call.NodeType, call.Params)
 	if err == nil {
 		return connectorsapi.ExecuteReaction200JSONResponse{Outputs: out}, nil
+	}
+	if errors.Is(err, errStore) {
+		return nil, err
 	}
 
 	failure := classifyNodeError(err)
@@ -42,6 +47,22 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 	return connectorsapi.ExecuteReaction422JSONResponse{
 		Code: code, Message: failure.Message, Retryable: failure.Retryable,
 	}, nil
+}
+
+// execute runs a REAction for userID, with the client and the account of
+// the Subscription of userID to its service (nodeCall). Its error is the
+// failure of the node, or wraps errStore.
+func (s *Server) execute(ctx context.Context, userID uuid.UUID, typeID string, params map[string]any) (node.Values, error) {
+	// An unknown type reads no Subscription: Execute answers
+	// unknown_node_type.
+	if _, known := s.registry.Lookup(node.KindReaction, typeID); !known {
+		return s.registry.Execute(ctx, typeID, params, node.Call{HTTP: s.client})
+	}
+	call, _, err := s.nodeCall(ctx, userID, typeID)
+	if err != nil {
+		return nil, err
+	}
+	return s.registry.Execute(ctx, typeID, params, call)
 }
 
 // classifyNodeError returns the classified failure of a node. A node type
