@@ -27,7 +27,8 @@ func connectorsServer(t *testing.T) *httptest.Server {
 	callers := connectors.NewCallers(config.CallerTokens{
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
-	server := httptest.NewServer(connectors.NewRouter(callers, slog.New(slog.DiscardHandler)))
+	logger := slog.New(slog.DiscardHandler)
+	server := httptest.NewServer(connectors.NewRouter(callers, connectors.NewServer(nil, nil, nil, logger), logger))
 	t.Cleanup(server.Close)
 	return server
 }

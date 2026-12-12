@@ -31,7 +31,8 @@ func testRouter() http.Handler {
 	callers := connectors.NewCallers(config.CallerTokens{
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
-	return connectors.NewRouter(callers, slog.New(slog.DiscardHandler))
+	logger := slog.New(slog.DiscardHandler)
+	return connectors.NewRouter(callers, connectors.NewServer(nil, nil, nil, logger), logger)
 }
 
 // operation is a request to one operation of the internal contract, with a
@@ -128,14 +129,14 @@ func TestInternalAPIRefusesCallersNotAllowed(t *testing.T) {
 	}
 }
 
-// Until #39 writes them, the operations of the link flow answer 500, past the
-// checks of the caller.
+// Past the checks of the caller, the API reaches the link operations. This
+// router links no service, so they answer that github is unknown.
 func TestInternalAPILetsTheAPIReachTheLinkOperations(t *testing.T) {
 	for _, op := range linkOperations {
 		t.Run(op.name, func(t *testing.T) {
 			rec := call(t, op.method, op.path, "Bearer "+apiToken, op.body)
 
-			wantError(t, rec, http.StatusInternalServerError, connectorsapi.InternalErrorCodeInternalError)
+			wantError(t, rec, http.StatusNotFound, connectorsapi.InternalErrorCodeUnknownService)
 		})
 	}
 }

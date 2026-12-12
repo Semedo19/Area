@@ -180,8 +180,9 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
-passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, pour l'API `WEB_ORIGIN` et son jeton
-(`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL` (et, si elles sont réglées,
+passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*` et, si elles sont réglées,
+`GITHUB_CLIENT_ID` et `GITHUB_CLIENT_SECRET`, pour l'API `WEB_ORIGIN` et son jeton (`CONNECTORS_TOKEN_API`), pour le
+planificateur `SCHEDULER_INTERVAL` (et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`), pour le worker `WORKER_MAX_RUNS` et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
 
@@ -219,14 +220,13 @@ renouvelés avec le jeton de renouvellement (ADR 0008), que les connecteurs ne f
 avant cette date, et, pour passer l'app de l'équipe dans une organisation, la **transférer** (*Transfer ownership*)
 plutôt qu'en créer une nouvelle.
 
-Les deux valeurs vont dans `.env`, et ne s'appliquent pour l'instant qu'avec `go run`. Le secret ne sert qu'au service
-des connecteurs, qui échange le code de la liaison (ADR 0016) ; qui lit l'identifiant pour construire l'adresse de
-consentement se décide avec #39.
+Les deux valeurs vont dans `.env`, et le compose les transmet au service des connecteurs, le seul qui les lit : il construit l'adresse de consentement avec l'identifiant, puis échange le code de la liaison avec le secret
+(ADR 0016). Sans elles, l'API répond `404` à une liaison de GitHub, comme pour un service inconnu.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
-| `GITHUB_CLIENT_ID` | identifiant de l'OAuth App GitHub | donné par GitHub | aucun : GitHub ne peut pas être relié |
-| `GITHUB_CLIENT_SECRET` | secret de l'OAuth App, jamais affiché ; à donner avec `GITHUB_CLIENT_ID` | donné par GitHub | aucun |
+| `GITHUB_CLIENT_ID` | connecteurs seuls : identifiant de l'OAuth App GitHub | donné par GitHub | aucun : GitHub ne peut pas être relié |
+| `GITHUB_CLIENT_SECRET` | connecteurs seuls : secret de l'OAuth App, jamais affiché ; à donner avec `GITHUB_CLIENT_ID` | donné par GitHub | aucun |
 
 ### Logs
 
