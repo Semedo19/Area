@@ -186,10 +186,16 @@ nœud désigné par son identifiant :
 | références | chaque key path désigne un nœud visible, une clé qu'il déclare, d'un type accepté à cet endroit | `unknown_node`, `unknown_key`, `key_type_mismatch` |
 | condition | `left` est un key path seul ; opérateur permis pour son type ; `right` présent ou absent selon l'opérateur, et lisible dans ce type | `invalid_key_path`, `operator_type_mismatch`, `missing_operand`, `unexpected_operand`, `invalid_operand` |
 
-La liste fermée et le sens de chaque code sont dans le contrat (`ValidationErrorCode`). L'API vérifie le nom et la
-structure. Elle demande le reste aux connecteurs, qui détiennent le catalogue : catalogue, références et condition,
-par l'opération interne `validateWorkflow` (ADR 0023). S'ils sont injoignables, l'enregistrement est refusé en `503`
-(`connectors_unavailable`).
+La liste fermée et le sens de chaque code sont dans le contrat (`ValidationErrorCode`).
+
+Deux services se partagent ces vérifications (ADR 0023) :
+- l'API vérifie elle-même les familles champs et structure ;
+- les connecteurs, qui détiennent le catalogue, vérifient les familles catalogue et condition, et vérifieront les
+  références avec #68. L'API le leur demande par l'opération interne `validateWorkflow`, et renvoie toutes les erreurs
+  dans un seul `422`.
+
+Si les connecteurs sont injoignables, ou ne répondent pas en 5 s, l'enregistrement est refusé en `503`
+(`connectors_unavailable`), comme l'activation (§6).
 
 Les services reliés ne sont pas vérifiés à l'enregistrement, mais à l'activation (§6) : un brouillon ne demande aucun
 abonnement.

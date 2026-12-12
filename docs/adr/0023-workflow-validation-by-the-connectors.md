@@ -70,11 +70,18 @@
 - **forme canonique des paramètres** : une fois la validation passée, un paramètre vide (`null`, `""`, `[]`) est
   forcément facultatif, puisqu'un paramètre obligatoire vide est refusé (`missing_param`). L'API les retire donc
   elle-même avant d'enregistrer (ADR 0007), sans lire le catalogue.
-- **connecteurs injoignables** : une réponse autre que `200`, ou aucune réponse dans le délai du client des connecteurs
-  (30 s), refuse l'enregistrement ou l'activation en `503` (`connectors_unavailable`). Lire, lister, désactiver,
+- **connecteurs injoignables** : une réponse autre que `200`, ou aucune réponse en 5 s, refuse l'enregistrement ou
+  l'activation en `503` (`connectors_unavailable`). Ce délai est propre à cet appel. Le délai commun du client des
+  connecteurs (30 s, fait pour une REAction) dépasse le `WriteTimeout` de 15 s du serveur de l'API : l'utilisateur
+  verrait une connexion coupée, jamais le `503`. La validation n'est que du calcul dans les connecteurs, sans appel à
+  un service tiers : 5 s laissent une large marge, et le temps de finir la requête. Lire, lister, désactiver,
   supprimer un workflow et régler sa pause n'appellent jamais les connecteurs.
-- **taille des corps** : l'API accepte un corps d'au plus 1 Mio. Réencodé en JSON, un workflow peut grossir jusqu'à six
-  fois, puisque `<` s'écrit `<`. Les connecteurs acceptent donc 8 Mio par requête, au lieu de 64 Kio.
+- **taille des corps** : l'API accepte un corps public d'au plus 1 Mio. Réencodé pour les connecteurs, un workflow
+  grossit, sans facteur fixe : `<` s'écrit `<`, et le contrat interne écrit chaque champ, même vide (une
+  réaction `{}` devient `{"id":"","params":null,"type":""}`). Les connecteurs acceptent donc 8 Mio par requête, au lieu
+  de 64 Kio : bien au-delà d'un vrai workflow, même aux longs textes. Et l'API mesure le corps avant de l'envoyer :
+  au-delà de cette limite, elle répond `400` (`invalid_request`) sans appeler les connecteurs, comme pour un corps
+  public de plus d'1 Mio. L'erreur vient de la saisie : elle ne devient pas un `503`.
 
 Raisons qui ont tranché :
 - **La validation propre à chaque type tourne à l'enregistrement**, comme l'ADR 0007 le demande : un paramètre refusé
@@ -94,7 +101,8 @@ de la PR du contrat, puis ceux de #42, la montrent :
 | les codes des connecteurs sont des codes du contrat public | `TestWorkflowProblemCodesAreValidationErrorCodes` | montré |
 | l'API atteint l'opération | `TestInternalAPILetsTheAPIReachValidateWorkflow` | montré (`500` jusqu'à #42) |
 | chaque règle des connecteurs refuse son cas, toutes les erreurs ensemble | tests de #42 | à montrer |
-| connecteurs arrêtés : enregistrement et activation refusés en `503` | tests de #42 | à montrer |
+| connecteurs arrêtés, ou sans réponse en 5 s : enregistrement et activation refusés en `503` | tests de #42 | à montrer |
+| corps réencodé au-delà de la limite interne : `400`, sans appel aux connecteurs | tests de #42 | à montrer |
 
 Options écartées, pour ce projet :
 - **Lecture du catalogue** : elle conviendrait si chaque type de nœud se décrivait entièrement par sa déclaration. Ici,
@@ -112,8 +120,10 @@ Options écartées, pour ce projet :
 - **Négatives :**
   - **validation répartie entre deux services** : pour comprendre un refus, il faut savoir quel service vérifie quelle
     règle (tableau ci-dessus). Une erreur garde son code et son chemin, pas le service qui l'a produite.
-  - **un appel réseau par enregistrement et par activation**, borné à 30 s par le client des connecteurs. Un
-    enregistrement dure plus longtemps qu'une simple écriture en base.
+  - **un appel réseau par enregistrement et par activation**, borné à 5 s. Un enregistrement dure plus longtemps
+    qu'une simple écriture en base, et des connecteurs lents le font échouer en `503`.
+  - **la limite des corps internes connue de l'API** : elle la vérifie avant l'appel, et la garde donc en double, à
+    côté de celle des connecteurs.
   - **la forme d'un workflow est décrite deux fois**, dans le contrat public et dans l'interne. Une évolution du
     modèle (ADR 0007) touche les deux contrats et la conversion dans l'API.
   - **une liste de codes en double** : le test garde `WorkflowProblemCode` dans `ValidationErrorCode`, mais un nouveau

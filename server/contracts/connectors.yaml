@@ -235,8 +235,15 @@ paths:
         The answer is `200` whether the workflow is valid or not: `problems` lists every problem
         found, and is empty when there is none. The connectors do not rely on a valid structure:
         a node with a malformed or repeated id is checked like any other, under the id it was sent
-        with. No check of the operation answers `400`: a field missing from the body counts as
-        empty, and breaks the rules above.
+        with.
+
+        The operation adds no check of its own to the reading of the body, which answers `400`
+        for a body that is not JSON or is over the limit. A field missing from the body counts as
+        empty, and breaks the rules above. The API never sends a body over the limit: it refuses
+        such a workflow itself (ADR 0023).
+
+        The check calls no third-party service, and must answer at once: the API waits 5 s at
+        most, then refuses the workflow with `503` (ADR 0023).
       x-callers: [api]
       requestBody:
         required: true
