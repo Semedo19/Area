@@ -2,9 +2,11 @@ package node_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
+	"area/server/internal/keypath"
 	"area/server/internal/node"
 )
 
@@ -151,5 +153,34 @@ func TestValidateParamsSkipsNodeOnUnknownType(t *testing.T) {
 
 	if called {
 		t.Error("the reaction's Validate was called for an Action lookup")
+	}
+}
+
+// References reads a value as ValidateParams and Substitute do: every key
+// path of a text, a lone key path in a parameter of another type, nothing in
+// a literal.
+func TestReferences(t *testing.T) {
+	title := keypath.Ref{Node: "trigger", Key: "title"}
+	number := keypath.Ref{Node: "node_2", Key: "number"}
+	tests := []struct {
+		name  string
+		typ   node.Type
+		value any
+		want  []keypath.Ref
+	}{
+		{"every key path of a text, repeated ones included", node.TypeString,
+			"{{ trigger.title }} #{{node_2.number}} {{ trigger.title }}", []keypath.Ref{title, number, title}},
+		{"a text without key path", node.TypeString, "Hello {{ trigger }}", nil},
+		{"a lone key path", node.TypeNumber, "{{ node_2.number }}", []keypath.Ref{number}},
+		{"text around a key path outside a text", node.TypeNumber, "#{{ node_2.number }}", nil},
+		{"a literal", node.TypeNumber, float64(12), nil},
+		{"braces inside the items of a list", node.TypeStringList, []any{"{{ trigger.title }}"}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := node.References(tt.typ, tt.value); !slices.Equal(got, tt.want) {
+				t.Errorf("References(%s, %v) = %v, want %v", tt.typ, tt.value, got, tt.want)
+			}
+		})
 	}
 }

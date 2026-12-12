@@ -19,11 +19,12 @@ import (
 //   - the node's own rules (Node.Validate), on the literal values.
 //
 // A value holding a key path is skipped: text with key paths in a string
-// parameter, or a lone key path in any other one. Braces inside the items of
-// a literal list are plain text (ADR 0007). Whether the reference exists and
-// has the right type is checked with the workflow's other nodes, outside
-// this package. So is a deprecated node type (Spec.Deprecated), which is
-// refused only if the stored workflow did not already use it (ADR 0012).
+// parameter, or a lone key path in any other one (References). Braces inside
+// the items of a literal list are plain text (ADR 0007). Whether the
+// reference exists and has the right type is checked with the workflow's
+// other nodes, outside this package. So is a deprecated node type
+// (Spec.Deprecated), which is refused only if the stored workflow did not
+// already use it (ADR 0012).
 func (r *Registry) ValidateParams(kind Kind, typeID string, params map[string]any) []Problem {
 	e, ok := r.find(kind, typeID)
 	if !ok {
@@ -62,7 +63,7 @@ func decodeParams(decls []Param, params map[string]any, atSave bool) (Values, []
 			}
 			continue
 		}
-		if atSave && holdsKeyPath(p.Type, value) {
+		if atSave && len(References(p.Type, value)) > 0 {
 			continue
 		}
 		typed, ok := decodeValue(p.Type, value)
@@ -95,15 +96,23 @@ func isEmpty(value any) bool {
 	return false
 }
 
-func holdsKeyPath(typ Type, value any) bool {
+// References returns the key paths that value holds, for a parameter of type
+// typ (ADR 0007): every key path of a text, in a string parameter; a lone key
+// path, in a parameter of another type. Any other value holds none: a literal,
+// text around a key path outside a string parameter, braces inside the items
+// of a list.
+func References(typ Type, value any) []keypath.Ref {
 	s, ok := value.(string)
 	if !ok {
-		return false
+		return nil
 	}
 	if typ == TypeString {
-		return keypath.Contains(s)
+		return keypath.All(s)
 	}
-	return keypath.IsLone(s)
+	if ref, lone := keypath.Lone(s); lone {
+		return []keypath.Ref{ref}
+	}
+	return nil
 }
 
 // decodeValue converts a value decoded by encoding/json into the Go type of
