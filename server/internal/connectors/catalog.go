@@ -28,8 +28,10 @@ func NewProviders(gitHub config.GitHub, discordApp config.Discord) map[string]OA
 			AuthorizeURL: discord.AuthorizeURL,
 			TokenURL:     discord.TokenURL,
 			Scopes:       []string{discord.Scope},
-			// The state, bound to the session of the user, protects the link:
-			// Discord does not document PKCE.
+			// The state, bound to the session of the user, protects the link.
+			// Discord names an S256 code_verifier only for a client without a
+			// secret, at the exchange, and documents no code_challenge for its
+			// consent page: this server, which holds a secret, sends neither.
 			PKCE:         false,
 			AddsBot:      true,
 			ClientID:     discordApp.ClientID,
