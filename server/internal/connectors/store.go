@@ -21,6 +21,10 @@ type SubscriptionStore interface {
 	// Find returns the subscription of userID to service, or ErrNotLinked
 	// when the user never linked it.
 	Find(ctx context.Context, userID uuid.UUID, service string) (Subscription, error)
+	// NeedsReconnect pauses the subscription that Find returned as seen,
+	// once the service refused its token: its state becomes needs_reconnect
+	// (ADR 0008, ADR 0013). A subscription linked again since is left as is.
+	NeedsReconnect(ctx context.Context, userID uuid.UUID, service string, seen Subscription) error
 }
 
 // ErrNotLinked is the answer of Find for a service that the user never
@@ -123,4 +127,28 @@ func (s *PostgresStore) Find(ctx context.Context, userID uuid.UUID, service stri
 		sub.Account = *account
 	}
 	return sub, nil
+}
+
+// NeedsReconnect writes needs_reconnect only while the subscription still
+// holds the token and the account that were refused: if the user linked the
+// service again during the call, the new link stays active. The empty values
+// of Find stand for NULL, as in Link.
+func (s *PostgresStore) NeedsReconnect(ctx context.Context, userID uuid.UUID, service string, seen Subscription) error {
+	var access []byte
+	if token := seen.Access.Reveal(); token != "" {
+		access = []byte(token)
+	}
+	var account *string
+	if seen.Account != "" {
+		account = &seen.Account
+	}
+	_, err := s.db.Exec(ctx, `
+		UPDATE subscription SET state = 'needs_reconnect'
+		WHERE user_id = $1 AND service = $2 AND state = 'active'
+			AND access_token IS NOT DISTINCT FROM $3 AND account IS NOT DISTINCT FROM $4`,
+		userID, service, access, account)
+	if err != nil {
+		return fmt.Errorf("pause the subscription: %w", err)
+	}
+	return nil
 }

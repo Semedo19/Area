@@ -193,7 +193,7 @@ func TestExecuteReactionFailsWithoutSubscription(t *testing.T) {
 }
 
 // A Subscription to reconnect holds the run without any call to the service
-// (ADR 0013).
+// (ADR 0013), and is not paused again.
 func TestExecuteReactionHoldsTheRunOfASubscriptionToReconnect(t *testing.T) {
 	api, calls := chatService(t)
 	store := subscriptions(map[subscriptionKey]connectors.Subscription{
@@ -203,7 +203,24 @@ func TestExecuteReactionHoldsTheRunOfASubscriptionToReconnect(t *testing.T) {
 	wantFailure(t, executeAs(t, subscribedRouter(t, api.URL, store), owner, "chat.whoami"), connectorsapi.ReactionErrorCodeTokenRejected)
 	if calls.Load() != 0 {
 		t.Error("the service was called with a Subscription to reconnect")
-	}}
+	}
+	if len(store.paused) != 0 {
+		t.Errorf("paused %v, want nothing: the Subscription already waits", store.paused)
+	}
+}
+
+// A token that the service refuses pauses the Subscription it came from.
+func TestExecuteReactionPausesTheSubscriptionOfARefusedToken(t *testing.T) {
+	api, _ := chatService(t)
+	revoked := connectors.Subscription{State: "active", Access: secret.New("revoked"), Account: "owner-server"}
+	store := subscriptions(map[subscriptionKey]connectors.Subscription{{owner, "chat"}: revoked})
+
+	wantFailure(t, executeAs(t, subscribedRouter(t, api.URL, store), owner, "chat.whoami"), connectorsapi.ReactionErrorCodeTokenRejected)
+	if len(store.paused) != 1 || store.paused[0].subscriptionKey != (subscriptionKey{owner, "chat"}) ||
+		store.paused[0].seen.Access.Reveal() != "revoked" || store.paused[0].seen.Account != "owner-server" {
+		t.Fatalf("paused %+v, want the Subscription of owner to chat, as it was read", store.paused)
+	}
+}
 
 // A database that cannot be read is an error of the connectors, never a
 // failure of the node, and its text is not answered.

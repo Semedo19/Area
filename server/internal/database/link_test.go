@@ -141,6 +141,61 @@ func TestConnectorsStoreFindsTheSubscriptionOfOneUserToOneService(t *testing.T) 
 	}
 }
 
+// A refused token pauses its subscription, but not one linked again since
+// it was read (ADR 0008, ADR 0013).
+func TestConnectorsStorePausesTheSubscriptionWhoseTokenWasRefused(t *testing.T) {
+	ctx, migratorConfig, migrator := migratedSchema(t)
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	owner := uuid.MustParse(ownerID)
+	state := func(service string) string {
+		t.Helper()
+		var s string
+		if err := migrator.QueryRow(ctx, "SELECT state FROM subscription WHERE user_id = $1 AND service = $2",
+			owner, service).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	for _, l := range []struct {
+		service string
+		tokens  connectors.Tokens
+	}{
+		{"github", connectors.Tokens{Access: "refused"}},
+		{"discord", connectors.Tokens{Account: "1572660253781262407"}},
+	} {
+		if _, err := store.Link(ctx, owner, l.service, l.tokens); err != nil {
+			t.Fatal(err)
+		}
+		seen, err := store.Find(ctx, owner, l.service)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.NeedsReconnect(ctx, owner, l.service, seen); err != nil {
+			t.Fatal(err)
+		}
+		if got := state(l.service); got != "needs_reconnect" {
+			t.Fatalf("%s: state %q after a refused token, want needs_reconnect", l.service, got)
+		}
+	}
+
+	// Linked again during the call: the refusal of the old token pauses
+	// nothing.
+	seen, err := store.Find(ctx, owner, "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Link(ctx, owner, "github", connectors.Tokens{Access: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.NeedsReconnect(ctx, owner, "github", seen); err != nil {
+		t.Fatal(err)
+	}
+	if got := state("github"); got != "active" {
+		t.Fatalf("state %q after the refusal of a token replaced since, want active", got)
+	}
+}
+
 // TestLinkFlowFromConsentToSubscription runs the whole link: the API opens
 // the flow and keeps the state, the browser comes back, the API ends the flow
 // with the session of the user, and the connectors exchange the code with a
