@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"area/server/internal/httpserver"
 	"area/server/internal/outbound"
 )
 
@@ -24,12 +25,21 @@ const (
 	defaultOutboundHeader  = 10 * time.Second
 	defaultOutboundTotal   = 15 * time.Second
 	// maxOutboundTimeout keeps a misconfigured value from holding a worker
-	// and a row lock for minutes.
-	maxOutboundTimeout = 2 * time.Minute
+	// and a row lock for minutes: a call never outlasts the answer of our own
+	// server (httpserver.WriteTimeout).
+	maxOutboundTimeout = httpserver.WriteTimeout
 )
 
+// ReactionTimeout bounds the execution of a REAction by the connectors, all
+// its calls to the service included. It stays under the write timeout of
+// their server, which would drop a later answer, and the worker waits longer
+// for it (connectorsclient): the connectors always answer, timeout included,
+// and the worker never cuts a REAction they are still running, which a new
+// try would then run a second time (#136).
+const ReactionTimeout = httpserver.WriteTimeout - 3*time.Second
+
 // parseOutbound reads the timeouts of the calls to third-party services. Each
-// value is between 1ms and 2 minutes, and none is above the total. An error in
+// value is between 1ms and ReactionTimeout, and none is above the total. An error in
 // a value hides the order check, which would only repeat it.
 func parseOutbound(lookup LookupFunc) (outbound.Timeouts, error) {
 	connect, connectErr := parseTimeout(lookup, EnvOutboundConnectTimeout, defaultOutboundConnect)

@@ -27,13 +27,13 @@ func TestLoadOutboundValidEnvironment(t *testing.T) {
 		},
 		{
 			name: "values read from the environment",
-			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "2s", "OUTBOUND_HEADER_TIMEOUT": "1500ms", "OUTBOUND_TIMEOUT": "1m"},
-			want: outbound.Timeouts{Connect: 2 * time.Second, Header: 1500 * time.Millisecond, Total: time.Minute},
+			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "2s", "OUTBOUND_HEADER_TIMEOUT": "1500ms", "OUTBOUND_TIMEOUT": "12s"},
+			want: outbound.Timeouts{Connect: 2 * time.Second, Header: 1500 * time.Millisecond, Total: 12 * time.Second},
 		},
 		{
 			name: "every value equal to the total",
-			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "2m", "OUTBOUND_HEADER_TIMEOUT": "2m", "OUTBOUND_TIMEOUT": "2m"},
-			want: outbound.Timeouts{Connect: 2 * time.Minute, Header: 2 * time.Minute, Total: 2 * time.Minute},
+			vars: map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "15s", "OUTBOUND_HEADER_TIMEOUT": "15s", "OUTBOUND_TIMEOUT": "15s"},
+			want: outbound.Timeouts{Connect: 15 * time.Second, Header: 15 * time.Second, Total: 15 * time.Second},
 		},
 	}
 	for _, tt := range tests {
@@ -59,10 +59,10 @@ func TestLoadOutboundInvalidEnvironment(t *testing.T) {
 		{"not a duration", map[string]string{"OUTBOUND_TIMEOUT": "15"}, []string{"OUTBOUND_TIMEOUT", `"15"`}},
 		{"zero", map[string]string{"OUTBOUND_HEADER_TIMEOUT": "0s"}, []string{"OUTBOUND_HEADER_TIMEOUT"}},
 		{"negative", map[string]string{"OUTBOUND_CONNECT_TIMEOUT": "-1s"}, []string{"OUTBOUND_CONNECT_TIMEOUT"}},
-		{"above two minutes", map[string]string{"OUTBOUND_TIMEOUT": "3m"}, []string{"OUTBOUND_TIMEOUT"}},
+		{"above the write timeout of our server", map[string]string{"OUTBOUND_TIMEOUT": "16s"}, []string{"OUTBOUND_TIMEOUT", "15s"}},
 		{
 			name:      "header above the total",
-			vars:      map[string]string{"OUTBOUND_HEADER_TIMEOUT": "20s"},
+			vars:      map[string]string{"OUTBOUND_HEADER_TIMEOUT": "12s", "OUTBOUND_TIMEOUT": "10s"},
 			wantInErr: []string{"OUTBOUND_HEADER_TIMEOUT", "OUTBOUND_TIMEOUT"},
 		},
 		{

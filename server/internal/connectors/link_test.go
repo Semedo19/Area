@@ -100,7 +100,7 @@ func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
 	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
-	return connectors.NewRouter(callers, connectors.NewServer(providers, store, client, logger), logger)
+	return connectors.NewRouter(callers, connectors.NewServer(nil, providers, store, client, logger), logger)
 }
 
 // post sends a request of the API to router.

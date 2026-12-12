@@ -130,8 +130,10 @@ services:
 
   # Executes the workflow runs queued in River (ADR 0010), at most
   # WORKER_MAX_RUNS at a time. On docker compose stop, it lets the runs in
-  # progress finish for 8 s (stopTimeout in server/internal/worker/run.go),
-  # under the stop_grace_period below: change both together.
+  # progress finish for 8 s, then waits 3 s for the cancelled ones to record
+  # their failure (stopTimeout and cancelTimeout in
+  # server/internal/worker/run.go), under the stop_grace_period below: change
+  # them together.
   worker:
     build:
       context: ./server
@@ -144,13 +146,20 @@ services:
       DB_USER: area_worker
       DB_PASSWORD: ${DB_WORKER_PASSWORD:?set DB_WORKER_PASSWORD in .env}
       WORKER_MAX_RUNS: ${WORKER_MAX_RUNS:?set WORKER_MAX_RUNS in .env}
+      # The connectors execute the REActions, reached with the token of the
+      # worker (ADR 0022).
+      CONNECTORS_URL: http://connectors:8080/internal
+      CONNECTORS_TOKEN: ${CONNECTORS_TOKEN_WORKER:?set CONNECTORS_TOKEN_WORKER in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:
         condition: service_completed_successfully
+      connectors:
+        condition: service_started
     restart: unless-stopped
-    # Time Docker waits after SIGTERM before killing the worker; above its 8 s.
-    stop_grace_period: 10s
+    # Time Docker waits after SIGTERM before killing the worker; above its
+    # 8 s + 3 s.
+    stop_grace_period: 15s
 
   # Builds the release APK of the mobile client and writes it to
   # ./artifacts/area.apk. The first build downloads the Android toolchain

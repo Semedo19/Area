@@ -17,20 +17,29 @@ import (
 
 const (
 	// stopTimeout is how long the runs in progress may take to finish once
-	// the worker is asked to stop. It stays under the stop_grace_period of the
-	// worker in compose.yaml (10 s), after which Docker kills it. A run still going is then cancelled, and
-	// River takes it back later (ADR 0010).
+	// the worker is asked to stop. A run still going is then cancelled.
+	// stopTimeout and cancelTimeout together stay under the stop_grace_period
+	// of the worker in compose.yaml (15 s), after which Docker kills it.
 	stopTimeout = 8 * time.Second
-	// cancelTimeout bounds the wait for the cancelled runs to return.
-	cancelTimeout = time.Second
-	// waitForExecutor is how long a run job waits before the worker takes it
-	// again, while no executor exists.
-	waitForExecutor = 5 * time.Minute
+	// cancelTimeout bounds the wait for the cancelled runs to return. It
+	// outlasts recordTimeout: a cancelled run first records its failure, then
+	// River records the end of its try, and plans the next one with its usual
+	// delay. A shorter wait would leave the job running in River until its
+	// rescue (RescueStuckJobsAfter, one hour by default).
+	cancelTimeout = recordTimeout + time.Second
 )
 
-// Executor executes the workflow run runID. An error makes River try the job
-// again later; river.JobCancel ends it without another try.
-type Executor func(ctx context.Context, runID uuid.UUID) error
+// Job is one try of a run job.
+type Job struct {
+	RunID uuid.UUID
+	// Last is set on the last try of the budget (jobs.MaxAttempts): a
+	// temporary failure then sends the run to the dead letter (ADR 0013).
+	Last bool
+}
+
+// Executor executes one try of a workflow run. An error makes River try the
+// job again later; river.JobCancel ends it without another try.
+type Executor func(ctx context.Context, job Job) error
 
 // runWorker hands each run job to its executor.
 type runWorker struct {
@@ -39,7 +48,12 @@ type runWorker struct {
 }
 
 func (w *runWorker) Work(ctx context.Context, job *river.Job[jobs.RunArgs]) error {
-	return w.execute(ctx, job.Args.RunID)
+	return w.execute(ctx, Job{RunID: job.Args.RunID, Last: job.Attempt >= job.MaxAttempts})
+}
+
+// Timeout replaces the default minute of River for a run (jobs.RunTimeout).
+func (w *runWorker) Timeout(*river.Job[jobs.RunArgs]) time.Duration {
+	return jobs.RunTimeout
 }
 
 // Workers returns the jobs that the worker executes, each with its code.
@@ -47,18 +61,6 @@ func Workers(execute Executor) *river.Workers {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &runWorker{execute: execute})
 	return workers
-}
-
-// MissingExecutor stands in for the run executor until it exists. It
-// snoozes each job: River takes it again after waitForExecutor, without
-// counting an attempt, so that no run is lost (ENG-ASYNC) and the waiting runs
-// go as soon as the executor exists. It logs each run left waiting.
-func MissingExecutor(logger *slog.Logger) Executor {
-	return func(_ context.Context, runID uuid.UUID) error {
-		logger.Warn("run waiting: no executor yet", slog.String("run_id", runID.String()),
-			slog.String("retry_in", waitForExecutor.String()))
-		return river.JobSnooze(waitForExecutor)
-	}
 }
 
 // Run executes the run jobs of the queue, at most maxRuns at a time, until ctx

@@ -111,7 +111,7 @@ func TestLinkFlowFromConsentToSubscription(t *testing.T) {
 	})
 	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
 	connectorsServer := httptest.NewServer(connectors.NewRouter(callers,
-		connectors.NewServer(providers, connectors.NewPostgresStore(connectorsPool), client, logger), logger))
+		connectors.NewServer(nil, providers, connectors.NewPostgresStore(connectorsPool), client, logger), logger))
 	t.Cleanup(connectorsServer.Close)
 	linker, err := connectorsclient.New(config.ConnectorsClient{URL: connectorsServer.URL + connectors.BaseURL, Token: secret.New(apiToken)})
 	if err != nil {

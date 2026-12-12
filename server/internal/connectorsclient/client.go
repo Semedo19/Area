@@ -1,7 +1,7 @@
 // Package connectorsclient calls the internal API of the connectors service
 // (ADR 0005), with the token of the calling service (ADR 0022). The API uses
-// it; the scheduler and the worker will with their first operation (#48,
-// #49).
+// it to check the connectors and link the services, the worker to execute
+// the REActions (#48); the scheduler will to poll the Actions (#49).
 package connectorsclient
 
 import (
@@ -16,11 +16,13 @@ import (
 
 	"area/server/internal/config"
 	"area/server/internal/generated/connectorsapi"
+	"area/server/internal/node"
 )
 
-// requestTimeout bounds a call to the connectors. It stays above the total
-// timeout of a call to a third-party service (OUTBOUND_TIMEOUT, 15 s by
-// default), which an operation may make on behalf of its caller.
+// requestTimeout bounds a call to the connectors. It stays well above the time
+// the connectors give a REAction (config.ReactionTimeout), all its calls to the
+// service included, and the write timeout of their server: the connectors
+// answer first, even with a timeout.
 const requestTimeout = 30 * time.Second
 
 // The answers of the connectors that the callers act on, each one a code of
@@ -111,6 +113,48 @@ func (c *Client) Link(ctx context.Context, service string, userID uuid.UUID, cod
 		return "", unexpected("link", response.StatusCode(), response.Body)
 	}
 	return string(response.JSON200.State), nil
+}
+
+// Reaction is one REAction for the connectors to execute.
+type Reaction struct {
+	RunID    uuid.UUID // with NodeID, ties the logs of the caller and the connectors together
+	NodeID   string
+	UserID   uuid.UUID // owner of the workflow
+	NodeType string
+	Params   map[string]any // after key path substitution (ADR 0009)
+}
+
+// ExecuteReaction asks the connectors to execute a REAction (ADR 0013). It
+// returns the keys the REAction published, or the *node.Error of a failed
+// node, as its connector classified it. Any other error means that the call
+// itself failed: unreachable connectors (ErrUnreachable, which wraps a
+// net.Error on a timeout), an answer of the connectors other than the
+// contract's, or ErrRefused, a wrong configuration of this caller. Its text
+// never quotes a third-party service.
+func (c *Client) ExecuteReaction(ctx context.Context, r Reaction) (node.Values, error) {
+	params := r.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	response, err := c.api.ExecuteReactionWithResponse(ctx, connectorsapi.ExecuteReactionRequest{
+		RunId: r.RunID, NodeId: r.NodeID, UserId: r.UserID, NodeType: r.NodeType, Params: params,
+	})
+	if err != nil {
+		return nil, unreachable(err)
+	}
+	switch {
+	case response.JSON200 != nil:
+		out := node.Values(response.JSON200.Outputs)
+		if out == nil {
+			out = node.Values{}
+		}
+		return out, nil
+	case response.JSON422 != nil:
+		f := response.JSON422
+		return nil, &node.Error{Code: string(f.Code), Message: f.Message, Retryable: f.Retryable}
+	default:
+		return nil, unexpected("execute reaction", response.StatusCode(), response.Body)
+	}
 }
 
 // unreachable wraps the error of a call that got no answer.

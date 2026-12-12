@@ -32,6 +32,7 @@ var allowedCallers = map[string][]Caller{
 	"GetHealth":             {CallerAPI},
 	"BuildAuthorizationURL": {CallerAPI},
 	"LinkSubscription":      {CallerAPI},
+	"ExecuteReaction":       {CallerWorker},
 }
 
 // callerToken pairs a calling service with its token.

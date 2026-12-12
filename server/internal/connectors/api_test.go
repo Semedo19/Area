@@ -32,7 +32,7 @@ func testRouter() http.Handler {
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
 	logger := slog.New(slog.DiscardHandler)
-	return connectors.NewRouter(callers, connectors.NewServer(nil, nil, nil, logger), logger)
+	return connectors.NewRouter(callers, connectors.NewServer(testRegistry(), nil, nil, http.DefaultClient, logger), logger)
 }
 
 // operation is a request to one operation of the internal contract, with a
