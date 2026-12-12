@@ -913,8 +913,14 @@ components:
           description: |
             `area_session=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Strict`, si la session
             refusée venait du cookie : le navigateur oublie un cookie qui ne sert plus, au lieu de
-            l'envoyer jusqu'à son `Max-Age`. Absent quand la session venait de l'en-tête
-            `Authorization`.
+            l'envoyer jusqu'à son `Max-Age`. Absent sinon (session venue de l'en-tête
+            `Authorization`, ou aucune session envoyée).
+
+            Limite acceptée : `Max-Age=0` efface le cookie que le navigateur a quand la réponse
+            arrive, pas celui de la requête. Une nouvelle connexion met fin à la session du cookie
+            qu'elle remplace : une requête partie avec l'ancien cookie juste avant peut recevoir
+            son 401 après le nouveau cookie, et l'effacer. Le cas est rare, et il suffit de se
+            reconnecter.
           schema:
             type: string
       content:
