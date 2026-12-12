@@ -3,17 +3,13 @@ package github
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"area/server/internal/node"
-	"area/server/internal/outbound"
 )
 
 // listQuery lists every issue of a repository, open or already closed, the
@@ -29,9 +25,6 @@ const listQuery = "direction=desc&per_page=30&sort=created&state=all"
 // (ADR 0010).
 const maxPages = 34
 
-// repoPattern is owner/repository as GitHub names them.
-var repoPattern = regexp.MustCompile(`^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$`)
-
 // issueOpened detects the issues opened in a public repository, by polling
 // the list of its issues (ADR 0010). It reads the newest first, and stops at
 // the first one opened before the cursor. The occurrence id is the id of the
@@ -45,14 +38,7 @@ func (issueOpened) Spec() node.Spec {
 		ID:          "github.issue_opened",
 		Name:        node.Text{"en": "New issue", "fr": "Nouvelle issue"},
 		Description: node.Text{"en": "An issue is opened in a public repository", "fr": "Une issue est ouverte dans un dépôt public"},
-		Params: []node.Param{{
-			ID: "repo", Type: node.TypeString, Required: true,
-			Name: node.Text{"en": "Repository", "fr": "Dépôt"},
-			Description: node.Text{
-				"en": "As owner/repository, e.g. octocat/hello-world. Public repositories only.",
-				"fr": "Sous la forme propriétaire/dépôt, par exemple octocat/hello-world. Dépôts publics uniquement.",
-			},
-		}},
+		Params:      []node.Param{repoParam()},
 		Outputs: []node.Output{
 			{ID: "title", Type: node.TypeString, Name: node.Text{"en": "Title", "fr": "Titre"}},
 			{ID: "body", Type: node.TypeString, Optional: true, Name: node.Text{"en": "Description", "fr": "Description"}},
@@ -66,15 +52,7 @@ func (issueOpened) Spec() node.Spec {
 }
 
 func (issueOpened) Validate(params node.Values) []node.ParamError {
-	repo, ok := params["repo"].(string)
-	if !ok {
-		return nil
-	}
-	_, name, _ := strings.Cut(repo, "/")
-	if !repoPattern.MatchString(repo) || name == "." || name == ".." {
-		return []node.ParamError{{Param: "repo", Reason: "must be owner/repository, as in github.com/owner/repository"}}
-	}
-	return nil
+	return checkRepo(params)
 }
 
 func (a issueOpened) Poll(ctx context.Context, in node.PollInput) ([]node.Occurrence, error) {
@@ -108,52 +86,17 @@ func (a issueOpened) Poll(ctx context.Context, in node.PollInput) ([]node.Occurr
 
 // fetch reads one page of issues, and returns its Link header.
 func (a issueOpened) fetch(ctx context.Context, client *http.Client, pageURL string) ([]issue, string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
+	resp, err := call(ctx, client, http.MethodGet, pageURL, nil,
+		"repository not found: only public repositories can be watched")
 	if err != nil {
-		return nil, "", node.Permanent(node.CodeInvalidParams, "cannot build the request of the issue list")
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", apiVersion)
-	resp, err := client.Do(req)
-	if failure := outbound.Classify(resp, err); failure != nil {
-		if resp != nil {
-			_ = resp.Body.Close()
-		}
-		return nil, "", githubFailure(resp, failure)
+		return nil, "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var issues []issue
 	if err := json.NewDecoder(resp.Body).Decode(&issues); err != nil {
-		return nil, "", decodeFailure(err)
+		return nil, "", decodeFailure(err, "the issue list is not a JSON list of issues")
 	}
 	return issues, resp.Header.Get("Link"), nil
-}
-
-// githubFailure adjusts the classification of outbound.Classify to GitHub.
-// Past its rate limit, GitHub often answers 403 rather than 429, with no
-// request left or a Retry-After: that is temporary, not a refusal. With the
-// public_repo scope, a private repository answers 404 (ADR 0019).
-func githubFailure(resp *http.Response, failure *node.Error) *node.Error {
-	switch {
-	case failure.Code == node.CodeForbidden &&
-		(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""):
-		return node.Temporary(node.CodeRateLimited, "GitHub rate limit reached")
-	case failure.Code == node.CodeNotFound:
-		return node.Permanent(node.CodeNotFound, "repository not found: only public repositories can be watched")
-	}
-	return failure
-}
-
-// decodeFailure tells a body that is not a list of issues, a permanent
-// failure, from a body cut by the network or by the size limit. An empty
-// body ends at io.EOF before any value; a cut one, at io.ErrUnexpectedEOF.
-func decodeFailure(err error) *node.Error {
-	var syntax *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &syntax) || errors.As(err, &typeErr) || errors.Is(err, io.EOF) {
-		return node.Permanent(node.CodeInvalidResponse, "the issue list is not a JSON list of issues")
-	}
-	return outbound.Classify(nil, err)
 }
 
 // nextPage returns the next page from the Link header, or "" on the last
