@@ -9,10 +9,12 @@ import (
 )
 
 // These tests check 00014 (ADR 0008, ADR 0016): the token columns of a
-// subscription, and the states of the link flows in progress.
+// subscription, and the states of the link flows in progress; and 00016
+// (ADR 0019): the account that a subscription links.
 
-// tokenColumns are the columns of the delegated tokens of a subscription.
-var tokenColumns = []string{"access_token", "refresh_token", "access_token_expires_at"}
+// tokenColumns are the columns of a subscription that only the connectors
+// read and write: the delegated tokens, and the linked account.
+var tokenColumns = []string{"access_token", "refresh_token", "access_token_expires_at", "account"}
 
 func TestLinkSchemaKeepsTheTokensToTheConnectors(t *testing.T) {
 	ctx, _, conn := migratedSchema(t)
@@ -32,6 +34,19 @@ func TestLinkSchemaKeepsTheTokensToTheConnectors(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// An empty account would pass for a linked one: a service without an account
+// leaves it NULL.
+func TestLinkSchemaRejectsAnEmptyAccount(t *testing.T) {
+	ctx, _, conn := migratedSchema(t)
+
+	_, err := conn.Exec(ctx, `INSERT INTO subscription (user_id, service, account) VALUES ($1, 'discord', '')`, ownerID)
+
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "subscription_account_check" {
+		t.Fatalf("got error %v, want a violation of subscription_account_check", err)
 	}
 }
 

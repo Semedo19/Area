@@ -30,6 +30,7 @@ Tables présentes à ce jour :
 | `00013_create_runs.sql` | `run`, sans les étapes | #49 |
 | `00014_add_subscription_tokens_and_oauth_states.sql` | colonnes des jetons de `subscription`, `oauth_state` | #39 |
 | `00015_create_run_steps.sql` | `run_step` : le résultat de chaque nœud d'un run | #48 |
+| `00016_add_subscription_account.sql` | colonne `account` de `subscription` : le serveur Discord relié | #52 |
 
 À venir, chacune par sa propre migration : la confirmation des comptes (#79) et le chiffrement des jetons (#75).
 
@@ -177,7 +178,8 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
 Le lien d'un utilisateur à un service (ADR 0008) : une Subscription par utilisateur et par service, donc deux pour
 Gmail et Calendar. 00010 crée les colonnes que l'API et le planificateur lisent ; 00014 ajoute celles des jetons, que
 #75 chiffrera par sa propre migration. Les jetons restent en clair entre les deux, pour que #74 garde le dump « avant »
-de SEC-CRYPTO. Seuls les connecteurs écrivent la table, à la fin d'une liaison (ADR 0016).
+de SEC-CRYPTO. 00016 ajoute le compte relié, fermé lui aussi à l'API et au planificateur. Seuls les connecteurs
+écrivent la table, à la fin d'une liaison (ADR 0016).
 
 | Colonne | Type | Défaut | Règle | Source |
 | ------- | ---- | ------ | ----- | ------ |
@@ -189,6 +191,7 @@ de SEC-CRYPTO. Seuls les connecteurs écrivent la table, à la fin d'une liaison
 | `access_token` | `bytea` | | jeton d'accès délégué ; vide pour un service relié sans jeton d'utilisateur (bot Discord) | ADR 0008, ADR 0019 |
 | `refresh_token` | `bytea` | | vide quand le service n'en donne pas (OAuth App GitHub) | ADR 0008 |
 | `access_token_expires_at` | `timestamptz` | | vide quand le jeton d'accès n'expire pas | ADR 0008 |
+| `account` | `text` | | compte relié, lu dans la réponse de la liaison, jamais fourni par l'utilisateur : le serveur Discord où le bot a été ajouté ; vide pour les autres services, jamais une chaîne vide | ADR 0019 |
 
 - `UNIQUE (user_id, service)` impose la règle « une par utilisateur et par service ». Son index commence par
   `user_id` : il sert aussi la cascade à la suppression d'un compte et la liste des Subscriptions d'un utilisateur,
@@ -630,7 +633,8 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestRunSchemaAcceptsRunsWithoutOccurrence` | deux runs d'un workflow sans occurrence acceptés | conforme (11/12/2026) |
 | `TestRunSchemaCascades` | occurrence purgée ou Subscription supprimée : run gardé, `occurrence_id` vide ; workflow supprimé : ses runs avec lui | conforme (11/12/2026) |
 | `TestRunSchemaGrants` | 4 rôles × 5 droits de table, et `UPDATE` sur 5 colonnes pour 4 rôles, comme au §5 | conforme (11/12/2026) |
-| `TestLinkSchemaKeepsTheTokensToTheConnectors` | colonnes des jetons : lues et modifiées par `area_connectors` seul | conforme (12/12/2026) |
+| `TestLinkSchemaKeepsTheTokensToTheConnectors` | colonnes des jetons et compte relié : lus et modifiés par `area_connectors` seul | conforme (12/12/2026) |
+| `TestLinkSchemaRejectsAnEmptyAccount` | compte relié vide refusé par `subscription_account_check` | conforme (12/12/2026) |
 | `TestLinkSchemaAcceptsAState`, `TestLinkSchemaRejectsInvalidStates` | un `state` valide accepté ; 5 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (12/12/2026) |
 | `TestLinkSchemaDeletesTheStatesOfAnAccount` | après suppression du compte : 0 `state` | conforme (12/12/2026) |
 | `TestLinkSchemaStateGrants` | 4 rôles × 5 droits sur `oauth_state`, comme au §5 | conforme (12/12/2026) |
