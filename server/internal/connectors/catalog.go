@@ -4,10 +4,13 @@
 package connectors
 
 import (
+	"net/http"
+
 	"area/server/internal/config"
 	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
 	"area/server/internal/node"
+	"area/server/internal/secret"
 )
 
 // NewRegistry lists every service and its node types. Adding a node type
@@ -45,6 +48,36 @@ func NewProviders(gitHub config.GitHub, discordApp config.Discord) map[string]OA
 			PKCE:         true,
 			ClientID:     gitHub.ClientID,
 			ClientSecret: gitHub.ClientSecret,
+		},
+	}
+}
+
+// Credential turns the active Subscription of a user into what the nodes of
+// one service receive (node.Call): client is the bounded client of the
+// connectors, which it wraps with the token, the node never reads it
+// (ADR 0008). Its error is the classified failure of the node.
+type Credential func(client *http.Client, sub Subscription) (node.Call, error)
+
+// NewCredentials lists, by catalogue id, how the nodes of each service linked
+// through OAuth2 call it: with the delegated token of the user for GitHub,
+// with the token of the shared bot and the server of the user for Discord
+// (ADR 0019). A service without a Subscription has no entry: its nodes get
+// the bare client.
+func NewCredentials(discordBot secret.Value) map[string]Credential {
+	return map[string]Credential{
+		"discord": func(client *http.Client, sub Subscription) (node.Call, error) {
+			if discordBot.Reveal() == "" {
+				// Discord would refuse every call: no need to make one.
+				return node.Call{}, node.Permanent(node.CodeForbidden, "this server has no Discord bot")
+			}
+			return node.Call{HTTP: discord.BotClient(client, discord.APIURL, discordBot), Account: sub.Account}, nil
+		},
+		"github": func(client *http.Client, sub Subscription) (node.Call, error) {
+			if sub.Access.Reveal() == "" {
+				// Linking GitHub again gives a token.
+				return node.Call{}, node.Permanent(node.CodeTokenRejected, "the GitHub subscription has no token: link GitHub again")
+			}
+			return node.Call{HTTP: github.UserClient(client, github.APIURL, sub.Access)}, nil
 		},
 	}
 }

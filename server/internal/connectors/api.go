@@ -32,7 +32,10 @@ type Server struct {
 	registry *node.Registry
 	// providers are the services linked through OAuth2, by catalogue id.
 	providers map[string]OAuth2Provider
-	store     SubscriptionStore
+	// credentials turn a Subscription into the client of a node, by
+	// catalogue id.
+	credentials map[string]Credential
+	store       SubscriptionStore
 	// client is the bounded client of the calls to third-party services
 	// (internal/outbound, #47).
 	client *http.Client
@@ -43,10 +46,15 @@ type Server struct {
 var _ connectorsapi.StrictServerInterface = (*Server)(nil)
 
 // NewServer returns the operations of the connectors: registry runs the node
-// types, providers link their services, store keeps the subscriptions, client
-// calls the services.
-func NewServer(registry *node.Registry, providers map[string]OAuth2Provider, store SubscriptionStore, client *http.Client, logger *slog.Logger) *Server {
-	return &Server{registry: registry, providers: providers, store: store, client: client, logger: logger, now: time.Now}
+// types, providers link their services, credentials give their nodes the
+// tokens of the subscriptions that store keeps, client calls the services.
+func NewServer(registry *node.Registry, providers map[string]OAuth2Provider, credentials map[string]Credential,
+	store SubscriptionStore, client *http.Client, logger *slog.Logger,
+) *Server {
+	return &Server{
+		registry: registry, providers: providers, credentials: credentials, store: store, client: client,
+		logger: logger, now: time.Now,
+	}
 }
 
 // GetHealth answers as soon as the service serves requests (SYS-HEALTH).

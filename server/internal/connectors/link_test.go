@@ -75,10 +75,27 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 	return server, &received
 }
 
-// fakeStore records the subscriptions as the connectors would.
+// fakeStore records the subscriptions as the connectors would, finds those
+// of subscriptions, and records the pauses. With failure set, Find fails as
+// an unreachable database would; with pauseFailure set, NeedsReconnect does.
 type fakeStore struct {
-	mu     sync.Mutex
-	linked []linked
+	mu            sync.Mutex
+	linked        []linked
+	subscriptions map[subscriptionKey]connectors.Subscription
+	found         []subscriptionKey
+	paused        []paused
+	failure       error
+	pauseFailure  error
+}
+
+type paused struct {
+	subscriptionKey
+	seen connectors.Subscription
+}
+
+type subscriptionKey struct {
+	userID  uuid.UUID
+	service string
 }
 
 type linked struct {
@@ -92,6 +109,30 @@ func (s *fakeStore) Link(_ context.Context, userID uuid.UUID, service string, to
 	defer s.mu.Unlock()
 	s.linked = append(s.linked, linked{userID, service, tokens})
 	return "active", nil
+}
+
+func (s *fakeStore) Find(_ context.Context, userID uuid.UUID, service string) (connectors.Subscription, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failure != nil {
+		return connectors.Subscription{}, s.failure
+	}
+	s.found = append(s.found, subscriptionKey{userID, service})
+	sub, ok := s.subscriptions[subscriptionKey{userID, service}]
+	if !ok {
+		return connectors.Subscription{}, connectors.ErrNotLinked
+	}
+	return sub, nil
+}
+
+func (s *fakeStore) NeedsReconnect(_ context.Context, userID uuid.UUID, service string, seen connectors.Subscription) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.pauseFailure != nil {
+		return false, s.pauseFailure
+	}
+	s.paused = append(s.paused, paused{subscriptionKey{userID, service}, seen})
+	return true, nil
 }
 
 // linkRouter serves the internal API with github and discord linked through
@@ -114,7 +155,7 @@ func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
 	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
-	return connectors.NewRouter(callers, connectors.NewServer(nil, providers, store, client, logger), logger)
+	return connectors.NewRouter(callers, connectors.NewServer(nil, providers, nil, store, client, logger), logger)
 }
 
 // post sends a request of the API to router.

@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"area/server/internal/config"
 	"area/server/internal/generated/connectorsapi"
@@ -25,9 +29,12 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 		slog.String("run_id", call.RunId.String()), slog.String("node_id", call.NodeId),
 		slog.String("node_type", call.NodeType),
 	}
-	out, err := s.registry.Execute(ctx, call.NodeType, call.Params, node.Call{HTTP: s.client})
+	out, err := s.execute(ctx, uuid.UUID(call.UserId), call.NodeType, call.Params, attrs)
 	if err == nil {
 		return connectorsapi.ExecuteReaction200JSONResponse{Outputs: out}, nil
+	}
+	if errors.Is(err, errStore) {
+		return nil, err
 	}
 
 	failure := classifyNodeError(err)
@@ -43,6 +50,52 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 		Code: code, Message: failure.Message, Retryable: failure.Retryable,
 	}, nil
 }
+
+// execute runs a REAction for userID, with the client and the account of
+// the Subscription of userID to its service (nodeCall). Its error is the
+// failure of the node, or wraps errStore.
+//
+// When the service refuses the token, the Subscription is paused
+// (needs_reconnect, ADR 0013), unless it already was: the worker holds the
+// run, and the scheduler resumes it once the user links the service again.
+// attrs name the run and the node in the log of the pause.
+func (s *Server) execute(ctx context.Context, userID uuid.UUID, typeID string, params map[string]any, attrs []any) (node.Values, error) {
+	// An unknown type reads no Subscription: Execute answers
+	// unknown_node_type.
+	if _, known := s.registry.Lookup(node.KindReaction, typeID); !known {
+		return s.registry.Execute(ctx, typeID, params, node.Call{HTTP: s.client})
+	}
+	call, sub, err := s.nodeCall(ctx, userID, typeID)
+	if err == nil {
+		var out node.Values
+		if out, err = s.registry.Execute(ctx, typeID, params, call); err == nil {
+			return out, nil
+		}
+	}
+
+	var failure *node.Error
+	if sub != nil && errors.As(err, &failure) && failure.Code == node.CodeTokenRejected {
+		service, _, _ := strings.Cut(typeID, ".")
+		// The node may have used all of ctx before the refusal: the pause
+		// gets its own short context.
+		pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pauseTimeout)
+		defer cancel()
+		paused, pause := s.store.NeedsReconnect(pctx, userID, service, *sub)
+		if pause != nil {
+			return nil, fmt.Errorf("%w: %w", errStore, pause)
+		}
+		if paused {
+			s.logger.InfoContext(ctx, "subscription paused: the service refused its token",
+				append(attrs, slog.String("service", service))...)
+		}
+	}
+	return nil, err
+}
+
+// pauseTimeout bounds the pause of a Subscription after the REAction
+// (config.ReactionTimeout): both fit in the write timeout of the server,
+// which leaves 3 s after the REAction.
+const pauseTimeout = 2 * time.Second
 
 // classifyNodeError returns the classified failure of a node. A node type
 // should classify its own errors; one that did not is classified from the

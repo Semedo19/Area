@@ -33,7 +33,7 @@ func connectorsServer(t *testing.T) *httptest.Server {
 	})
 	logger := slog.New(slog.DiscardHandler)
 	server := httptest.NewServer(connectors.NewRouter(callers,
-		connectors.NewServer(testRegistry(), nil, nil, http.DefaultClient, logger), logger))
+		connectors.NewServer(testRegistry(), nil, nil, nil, http.DefaultClient, logger), logger))
 	t.Cleanup(server.Close)
 	return server
 }

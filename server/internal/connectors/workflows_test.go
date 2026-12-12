@@ -115,7 +115,7 @@ func validate(t *testing.T, body string) connectorsapi.WorkflowValidation {
 	})
 	logger := slog.New(slog.DiscardHandler)
 	router := connectors.NewRouter(callers,
-		connectors.NewServer(workflowRegistry(), nil, nil, http.DefaultClient, logger), logger)
+		connectors.NewServer(workflowRegistry(), nil, nil, nil, http.DefaultClient, logger), logger)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/internal/workflows/validate", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiToken)
