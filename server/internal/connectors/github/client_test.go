@@ -67,3 +67,41 @@ func TestUserClientLeavesTheGivenClientUnchanged(t *testing.T) {
 		t.Error("the printed user client shows the token")
 	}
 }
+
+// seenTransport answers every request without the network, and records the
+// Authorization that each URL received. The API redirects /moved to another
+// host.
+type seenTransport struct{ auth map[string]string }
+
+func (s seenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.auth[req.URL.String()] = req.Header.Get("Authorization")
+	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: req}
+	if req.URL.Host == "api.github.com" && req.URL.Path == "/moved" {
+		resp.StatusCode = http.StatusFound
+		resp.Header.Set("Location", "https://elsewhere.example/landing")
+	}
+	return resp, nil
+}
+
+// A link that the API names, such as a redirect, never gets the token.
+func TestUserClientKeepsTheTokenFromARedirectToAnotherHost(t *testing.T) {
+	seen := seenTransport{auth: map[string]string{}}
+	get(t, github.UserClient(&http.Client{Transport: seen}, github.APIURL, secret.New(userCanary)), github.APIURL+"/moved")
+
+	if seen.auth[github.APIURL+"/moved"] != "Bearer "+userCanary {
+		t.Errorf("the API received %q, want the token of the user", seen.auth[github.APIURL+"/moved"])
+	}
+	if auth, ok := seen.auth["https://elsewhere.example/landing"]; !ok || auth != "" {
+		t.Errorf("the redirect target received %q (reached: %t), want no Authorization", auth, ok)
+	}
+}
+
+// The host of the API in clear HTTP never gets the token.
+func TestUserClientKeepsTheTokenFromPlainHTTP(t *testing.T) {
+	seen := seenTransport{auth: map[string]string{}}
+	get(t, github.UserClient(&http.Client{Transport: seen}, github.APIURL, secret.New(userCanary)), "http://api.github.com/user")
+
+	if auth := seen.auth["http://api.github.com/user"]; auth != "" {
+		t.Errorf("http://api.github.com received %q, want no Authorization", auth)
+	}
+}
