@@ -19,6 +19,14 @@ describe('Login page', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/workflows'));
   });
 
+  it('opens the workflows after a login without return address', async () => {
+    const page = await signIn('/login');
+    page.backend.expectOne('/api/auth/session').flush(null, noContent);
+    const me = await vi.waitFor(() => page.backend.expectOne('/api/me'));
+    me.flush(user);
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/workflows'));
+  });
+
   it('ignores a return address outside the application', async () => {
     const page = await signIn('/login?returnUrl=https%3A%2F%2Fevil.example');
     page.backend.expectOne('/api/auth/session').flush(null, noContent);

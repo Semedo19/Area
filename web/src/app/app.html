@@ -31,6 +31,13 @@
         >{{ 'nav.home' | transloco }}</a
       >
       @if (session.signedIn()) {
+        <a
+          mat-menu-item
+          routerLink="/workflows"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.workflows' | transloco }}</a
+        >
         <button mat-menu-item type="button" (click)="logout()">
           {{ 'nav.logout' | transloco }}
         </button>
@@ -61,6 +68,15 @@
         ariaCurrentWhenActive="page"
         >{{ 'nav.home' | transloco }}</a
       >
+      @if (session.signedIn()) {
+        <a
+          mat-button
+          routerLink="/workflows"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.workflows' | transloco }}</a
+        >
+      }
     </nav>
     <span class="spacer"></span>
     @if (session.user(); as user) {

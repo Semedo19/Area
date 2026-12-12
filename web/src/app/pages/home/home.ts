@@ -11,7 +11,11 @@ import { SessionService } from '../../core/session';
     <section class="hero">
       <h1>{{ 'home.title' | transloco }}</h1>
       <p class="intro">{{ 'home.intro' | transloco }}</p>
-      @if (session.known() && !session.signedIn()) {
+      @if (session.signedIn()) {
+        <div class="actions">
+          <a mat-flat-button routerLink="/workflows">{{ 'home.toWorkflows' | transloco }}</a>
+        </div>
+      } @else if (session.known()) {
         <div class="actions">
           <a mat-flat-button routerLink="/register">{{ 'nav.register' | transloco }}</a>
           <a mat-stroked-button routerLink="/login">{{ 'nav.login' | transloco }}</a>

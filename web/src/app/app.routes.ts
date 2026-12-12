@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { authGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -20,6 +21,12 @@ export const routes: Routes = [
     path: 'confirm',
     title: 'title.confirm',
     loadComponent: () => import('./pages/confirm/confirm').then((m) => m.Confirm),
+  },
+  {
+    path: 'workflows',
+    title: 'title.workflows',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/workflows/workflows').then((m) => m.Workflows),
   },
   {
     path: '**',

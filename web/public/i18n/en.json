@@ -10,7 +10,8 @@
     "register": "Sign up",
     "signedInAs": "Signed in as {{email}}",
     "logout": "Log out",
-    "menu": "Menu"
+    "menu": "Menu",
+    "workflows": "My workflows"
   },
   "language": {
     "label": "Language",
@@ -19,7 +20,8 @@
   },
   "home": {
     "title": "Automate your services",
-    "intro": "Connect an Action from a service to one or more REActions."
+    "intro": "Connect an Action from a service to one or more REActions.",
+    "toWorkflows": "See my workflows"
   },
   "login": {
     "title": "Log in",
@@ -36,7 +38,8 @@
     "login": "Log in",
     "notFound": "Page not found",
     "register": "Sign up",
-    "confirm": "Confirm account"
+    "confirm": "Confirm account",
+    "workflows": "My workflows"
   },
   "auth": {
     "email": "Email address",
@@ -120,5 +123,17 @@
     },
     "sessionNotKept": "Your browser did not keep the session. Open the site through localhost or HTTPS, then try again.",
     "logoutFailed": "Logging out failed. Try again."
+  },
+  "workflows": {
+    "title": "My workflows",
+    "loading": "Loading workflows",
+    "retry": "Try again",
+    "empty": "You have no workflow yet. The builder to create one is coming soon.",
+    "trigger": "Trigger: {{name}}",
+    "reactions": "{{count}} reaction(s)",
+    "withCondition": "with a condition",
+    "paused": "Paused: a service it uses needs to be reconnected.",
+    "on": "On",
+    "off": "Off"
   }
 }

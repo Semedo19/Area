@@ -127,7 +127,7 @@ export class Login {
         return;
       }
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-      await this.router.navigateByUrl(safeReturnUrl(returnUrl));
+      await this.router.navigateByUrl(returnUrl ? safeReturnUrl(returnUrl) : '/workflows');
     } catch (error: unknown) {
       this.fail(toUiError(error));
     } finally {

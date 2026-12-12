@@ -10,7 +10,8 @@
     "register": "Créer un compte",
     "signedInAs": "Connecté : {{email}}",
     "logout": "Se déconnecter",
-    "menu": "Menu"
+    "menu": "Menu",
+    "workflows": "Mes workflows"
   },
   "language": {
     "label": "Langue",
@@ -19,7 +20,8 @@
   },
   "home": {
     "title": "Automatisez vos services",
-    "intro": "Reliez une Action d'un service à une ou plusieurs REActions."
+    "intro": "Reliez une Action d'un service à une ou plusieurs REActions.",
+    "toWorkflows": "Voir mes workflows"
   },
   "login": {
     "title": "Connexion",
@@ -36,7 +38,8 @@
     "login": "Connexion",
     "notFound": "Page introuvable",
     "register": "Créer un compte",
-    "confirm": "Confirmer le compte"
+    "confirm": "Confirmer le compte",
+    "workflows": "Mes workflows"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -120,5 +123,17 @@
     },
     "sessionNotKept": "Votre navigateur n'a pas gardé la session. Ouvrez le site par localhost ou en HTTPS, puis réessayez.",
     "logoutFailed": "La déconnexion a échoué. Réessayez."
+  },
+  "workflows": {
+    "title": "Mes workflows",
+    "loading": "Chargement des workflows",
+    "retry": "Réessayer",
+    "empty": "Vous n'avez pas encore de workflow. Le builder pour en créer arrive bientôt.",
+    "trigger": "Déclencheur : {{name}}",
+    "reactions": "{{count}} réaction(s)",
+    "withCondition": "avec une condition",
+    "paused": "En pause : un service utilisé est à reconnecter.",
+    "on": "Activé",
+    "off": "Désactivé"
   }
 }
