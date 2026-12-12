@@ -37,6 +37,7 @@ func NewService(apiURL string) node.Service {
 			Description:  node.Text{"en": "Issues of your public repositories", "fr": "Issues de vos dépôts publics"},
 			Subscription: node.SubscriptionOAuth2,
 		},
-		Actions: []node.Action{issueOpened{apiURL: apiURL}},
+		Actions:   []node.Action{issueOpened{apiURL: apiURL}},
+		Reactions: []node.Reaction{commentIssue{apiURL: apiURL}},
 	}
 }

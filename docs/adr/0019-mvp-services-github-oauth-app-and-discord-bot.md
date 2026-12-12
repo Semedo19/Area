@@ -65,7 +65,8 @@
   pris en charge.
 - Le dépôt de démo est un dépôt **personnel**. Une organisation active par défaut les restrictions d'accès des OAuth
   Apps : tant qu'elle n'a pas approuvé la nôtre, la documentation de GitHub ne dit pas si commenter une issue de ses
-  dépôts publics est permis. #51 le teste sur un dépôt personnel, et sur un dépôt d'organisation sans approbation.
+  dépôts publics est permis. #51 l'a vérifié sur un dépôt personnel (§ Preuve) ; #217 le vérifie sur un dépôt
+  d'organisation sans approbation.
 
 ### Discord
 
@@ -114,6 +115,12 @@ documentation ne sont pas explicites, et sont vérifiés dans les tickets qui le
 salon de test :
 - le commentaire d'une issue avec le seul scope `public_repo` (#51). S'il est refusé, nous revenons ici avant de
   passer à `repo` ;
+  - **dépôt personnel : accepté** le 12/12/2026. Jeton obtenu par le flux web de l'OAuth App, sans expiration, avec le
+    seul scope `public_repo` ; `github.issue_opened` a trouvé l'issue de test, puis `github.comment_issue` a posté
+    [ce commentaire](https://github.com/Zerrias0/Test-Area/issues/1#issuecomment-7650711743), avec des key paths
+    substitués. Le programme d'essai n'est pas gardé ; une fois le workflow du MVP en place (#70), le rejouer revient
+    à relier GitHub, ouvrir une issue sur un dépôt public et laisser le workflow la commenter ;
+  - **dépôt d'organisation sans approbation de l'OAuth App : à vérifier** (#217) ;
 - l'envoi d'un message par l'API HTTP avec un bot qui n'a jamais ouvert de connexion Gateway (#52). S'il faut une
   connexion préalable, les connecteurs l'ouvrent une fois au démarrage.
 
