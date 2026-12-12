@@ -17,7 +17,7 @@ import { Language, LANGUAGES, LanguageService } from '../../core/language';
         <mat-button-toggle
           [value]="lang"
           [attr.lang]="lang"
-          [aria-label]="'language.' + lang | transloco"
+          [aria-label]="lang.toUpperCase() + ', ' + ('language.' + lang | transloco)"
         >
           {{ lang.toUpperCase() }}
         </mat-button-toggle>

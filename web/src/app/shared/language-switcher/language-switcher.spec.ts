@@ -34,9 +34,9 @@ describe('LanguageSwitcher', () => {
     expect(TestBed.inject(LanguageService).current()).toBe('fr');
   });
 
-  it('names each language for screen readers', () => {
+  it('names each language starting with its visible text', () => {
     const { button } = render();
-    expect(button('fr').getAttribute('aria-label')).toBe('Français');
-    expect(button('en').getAttribute('aria-label')).toBe('English');
+    expect(button('fr').getAttribute('aria-label')).toBe('FR, Français');
+    expect(button('en').getAttribute('aria-label')).toBe('EN, English');
   });
 });

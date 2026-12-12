@@ -6,25 +6,49 @@
 
   @if (narrow()) {
     <span class="spacer"></span>
-    <button
-      mat-icon-button
-      type="button"
-      [matMenuTriggerFor]="menu"
-      [attr.aria-label]="'nav.menu' | transloco"
-    >
-      <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
-        <path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />
-      </svg>
-    </button>
+    <nav [attr.aria-label]="'nav.label' | transloco">
+      <button
+        mat-icon-button
+        type="button"
+        [matMenuTriggerFor]="menu"
+        [attr.aria-label]="'nav.menu' | transloco"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
+          <path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />
+        </svg>
+      </button>
+    </nav>
     <mat-menu #menu="matMenu">
-      <a mat-menu-item routerLink="/">{{ 'nav.home' | transloco }}</a>
       @if (session.user(); as user) {
+        <p class="menu-account">{{ 'nav.signedInAs' | transloco: { email: user.email } }}</p>
+      }
+      <a
+        mat-menu-item
+        routerLink="/"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        ariaCurrentWhenActive="page"
+        >{{ 'nav.home' | transloco }}</a
+      >
+      @if (session.signedIn()) {
         <button mat-menu-item type="button" (click)="logout()">
           {{ 'nav.logout' | transloco }}
         </button>
-      } @else {
-        <a mat-menu-item routerLink="/login">{{ 'nav.login' | transloco }}</a>
-        <a mat-menu-item routerLink="/register">{{ 'nav.register' | transloco }}</a>
+      } @else if (session.known()) {
+        <a
+          mat-menu-item
+          routerLink="/login"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.login' | transloco }}</a
+        >
+        <a
+          mat-menu-item
+          routerLink="/register"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.register' | transloco }}</a
+        >
       }
     </mat-menu>
   } @else {
@@ -48,7 +72,13 @@
       <a mat-button routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">{{
         'nav.login' | transloco
       }}</a>
-      <a mat-flat-button routerLink="/register">{{ 'nav.register' | transloco }}</a>
+      <a
+        mat-flat-button
+        routerLink="/register"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        >{{ 'nav.register' | transloco }}</a
+      >
     }
   }
   <app-language-switcher />

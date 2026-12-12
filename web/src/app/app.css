@@ -58,3 +58,14 @@ main {
   color: var(--mat-sys-primary);
   border-radius: var(--mat-sys-corner-small);
 }
+
+.menu-account {
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.logout-error {
+  margin: 0.5rem 1rem 0;
+}

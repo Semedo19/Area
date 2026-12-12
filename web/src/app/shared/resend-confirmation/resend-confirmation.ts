@@ -23,7 +23,7 @@ import { messages } from '../../core/form-errors';
       <mat-form-field appearance="outline">
         <mat-label>{{ 'auth.email' | transloco }}</mat-label>
         <input matInput id="resend-email" type="email" autocomplete="email" [formControl]="email" />
-        <mat-error>
+        <mat-error id="resend-email-error">
           @for (m of messages(email); track m.key) {
             {{ m.key | transloco: m.params }}
           }
