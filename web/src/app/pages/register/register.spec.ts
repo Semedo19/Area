@@ -48,10 +48,14 @@ describe('Register page', () => {
     expect(page.root().querySelector('#email')?.getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('counts the password length in characters, as the server does', async () => {
-    const page = await fill('😀'.repeat(8));
-    const req = page.backend.expectOne('/api/auth/register');
-    req.flush(null, created);
+  it('refuses 5 emoji as too short: the length counts characters, not UTF-16 units', async () => {
+    const page = await fill('😀'.repeat(5));
+    page.backend.expectNone('/api/auth/register');
+  });
+
+  it('accepts 100 emoji: the server counts 100 characters, not 200 UTF-16 units', async () => {
+    const page = await fill('😀'.repeat(100));
+    page.backend.expectOne('/api/auth/register').flush(null, created);
   });
 
   it('refuses a password that is too short before calling the API', async () => {

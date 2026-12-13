@@ -1,5 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { filter } from 'rxjs';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { SessionService } from './core/session';
 import { LanguageSwitcher } from './shared/language-switcher/language-switcher';
@@ -16,6 +18,12 @@ export class App {
 
   constructor() {
     this.session.refresh().catch(() => undefined);
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.logoutFailed.set(false));
   }
 
   protected readonly logoutFailed = signal(false);
