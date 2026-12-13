@@ -5,7 +5,7 @@ workflows, et un client mobile Android.
 
 ## Lancer le produit
 
-Prérequis : Docker avec Compose v2.
+Prérequis : Docker Engine 25 ou plus (les healthchecks utilisent `start_interval`), avec Compose v2.
 
 ```sh
 cp .env.example .env
@@ -15,22 +15,27 @@ docker compose up -d --wait
 `--wait` rend la main quand chaque service est prêt (healthcheck au vert). S'il manque une variable dans `.env`,
 `docker compose` refuse de démarrer et la nomme.
 
-Les valeurs de `.env.example` suffisent pour essayer le produit sur sa machine. Les remplacer toutes avant de
-l'exposer sur un réseau. Pour relier GitHub ou Discord, il faut en plus sa propre application chez chacun (voir
-« Configuration »).
+Les valeurs de `.env.example` sont factices : elles suffisent pour essayer le produit sur sa machine. La base et les
+connecteurs ne sont pas publiés ; l'API et le web le sont sur toutes les interfaces, donc joignables depuis le réseau
+local dès le lancement. Pour tout autre usage, remplacer chaque valeur avant le premier démarrage : une fois la base
+créée, changer un mot de passe dans `.env` ne suffit plus (voir « Changer un mot de passe »).
+
+Sans application à soi chez GitHub et chez Discord, on peut s'inscrire, se connecter et enregistrer un workflow, mais
+ni relier ces services (l'API répond `404`) ni activer un workflow qui les utilise (voir « Configuration »).
 
 Une fois la stack lancée :
 
-| Adresse | Contenu |
-| ------- | ------- |
-| `http://localhost:4200` | client web |
-| `http://localhost:8080/api/` | API, préfixe de toutes ses opérations (`GET /api/me` répond `401` sans session) |
+| Adresse ou fichier | Contenu |
+| ------------------ | ------- |
+| `http://localhost:4200` | client web, à ouvrir à cette adresse exacte : c'est `WEB_ORIGIN`, et depuis une autre (`127.0.0.1`, autre machine) la connexion répond `403` |
+| `http://localhost:8080/api/` | préfixe des opérations de l'API (l'adresse seule répond `404`, `GET /api/me` répond `401` sans session) |
 | `http://localhost:8080/api/docs/` | interface navigable de l'API (Swagger UI) |
 | `http://localhost:8080/api/openapi.yaml` | description OpenAPI de l'API |
-| `artifacts/area.apk` | APK Android, à installer avec `adb install artifacts/area.apk` |
+| `artifacts/area.apk` | APK Android, à installer avec `adb install artifacts/area.apk`. Il ne joint pas encore cette stack : c'est un APK release, qui refuse `http://` (#156, voir `mobile/README.md`) |
 
-`docker compose ps -a` montre l'état de chaque service : tous `running`, sauf `migrate`, `Exited (0)` une fois les
-migrations jouées. `docker compose down` arrête la stack et garde les données (voir « Base de données »).
+`docker compose ps -a` montre l'état de chaque service : tous `Up` (`healthy` pour ceux qui ont un healthcheck), sauf
+`migrate`, `Exited (0)` une fois les migrations jouées. `docker compose down` arrête la stack et garde les données
+(voir « Base de données »).
 
 `.env.example` décrit chaque variable que le compose lit dans `.env`, avec une valeur factice sans danger. Les lignes
 commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
@@ -43,12 +48,12 @@ connecteurs, le planificateur et le worker, et construit l'APK Android du client
 | ------- | -------- |
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
-| `api` | l'API sous `http://localhost:8080/api/`, avec son interface navigable sur `http://localhost:8080/api/docs/`, publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
+| `api` | l'API et son interface navigable (adresses ci-dessus), publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
 | `connectors` | les connecteurs, seuls à appeler les services tiers et à déchiffrer les jetons délégués (ADR 0005). Leur API interne, sous `/internal`, n'est pas publiée sur l'hôte : l'API, le planificateur et le worker la joignent, chacun avec son propre jeton (ADR 0022). Au démarrage, l'API journalise `connectors reachable`, ou `connectors not reachable` avec la cause |
 | `scheduler` | le planificateur : interroge les Actions toutes les `SCHEDULER_INTERVAL`, enregistre chaque élément une seule fois et crée ses runs (ADR 0010). Tant que les connecteurs ne savent pas interroger une Action, chaque interrogation échoue et est journalisée, sans rien perdre |
 | `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) : il parcourt le workflow, confie chaque REAction aux connecteurs et enregistre chaque étape (`run_step`, ADR 0013). Un essai dure au plus 5 minutes. À l'arrêt, il laisse 8 s aux runs en cours pour finir, puis 3 s aux runs coupés pour enregistrer leur échec |
-| `web` | le client web sur `http://localhost:4200`, servi par nginx, qui transmet `/api/` à l'API sur la même origine, comme le demande le cookie de session (ADR 0008 ; voir `web/README.md`) |
-| `mobile` | `artifacts/area.apk`, à installer avec `adb install artifacts/area.apk` (voir `mobile/README.md`) |
+| `web` | le client web (adresse ci-dessus), servi par nginx, qui transmet `/api/` à l'API sur la même origine, comme le demande le cookie de session (ADR 0008 ; voir `web/README.md`) |
+| `mobile` | construit `artifacts/area.apk` (ci-dessus ; voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
 suivantes réutilisent le cache de Docker. Les ports 8080 (API) et 4200 (client web) de la machine doivent être libres.
