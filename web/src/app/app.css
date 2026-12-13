@@ -37,3 +37,13 @@ main {
   padding: 0.5rem 1rem;
   background: #ffffff;
 }
+
+.account {
+  color: #57606a;
+}
+
+app-language-switcher {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}

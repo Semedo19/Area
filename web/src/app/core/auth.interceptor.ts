@@ -1,9 +1,11 @@
-import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject, Injector } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
+import { SessionService } from './session';
+import { SKIP_LOGIN_REDIRECT } from './skip-login-redirect';
 
-export const SKIP_LOGIN_REDIRECT = new HttpContextToken<boolean>(() => false);
+export { SKIP_LOGIN_REDIRECT } from './skip-login-redirect';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const injector = inject(Injector);
@@ -14,6 +16,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       // -> HttpClient), and injecting it eagerly throws NG0200 (circular dependency).
       const router = injector.get(Router);
       const onLoginPage = router.url.split(/[?#]/)[0] === '/login';
+      if (
+        error instanceof HttpErrorResponse &&
+        error.status === 401 &&
+        !req.context.get(SKIP_LOGIN_REDIRECT)
+      ) {
+        injector.get(SessionService).forget();
+      }
       if (
         error instanceof HttpErrorResponse &&
         error.status === 401 &&
