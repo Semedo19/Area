@@ -3,6 +3,8 @@
 - **Statut :** Proposé
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
+- **Relations :** corrigé par l'ADR 0024 sur un point : le HTTP en clair n'est pas limité au build debug pour notre
+  client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas.
 - **Pourquoi un ADR :** le framework mobile fixe le langage, la chaîne de build de l'APK, le client OpenAPI, l'outil
   de traduction et les outils d'accessibilité du client. Le changer en cours de projet voudrait dire réécrire tout le
   client.

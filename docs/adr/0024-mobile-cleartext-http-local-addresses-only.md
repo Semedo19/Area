@@ -1,0 +1,125 @@
+# 0024. Client mobile : `http://` seulement vers une adresse locale
+
+- **Statut :** Proposé
+- **Date :** 2026-12-13
+- **Décideurs :** Lucas (client mobile, proposition, #156), à valider par Guillaume, Orion et Thiago
+- **Pourquoi un ADR :** l'adresse du serveur fixe par où passent le mot de passe et le jeton de session du mobile
+  (ADR 0008). La règle choisie décide si l'APK du compose peut joindre une stack locale, donc comment se fait la démo,
+  et elle corrige un argument de l'ADR 0004 qui s'est révélé faux.
+- **Relations :** cet ADR **corrige** l'ADR 0004 sur un point (« le HTTP en clair limité au build debug ») et tranche
+  la question ouverte par #156, soulevée par Orion en revue de #151.
+
+## Contexte
+
+- Le sujet demande un APK produit par le compose, et un mobile dont l'adresse du serveur se règle. L'APK du compose
+  est un build release (#64).
+- ADR 0004 : parmi les raisons du choix de Flutter, « le HTTP en clair limité au build debug ». Le squelette mobile
+  (#151) l'applique par les manifestes Android : `usesCleartextTraffic="true"` en debug et en profile, rien dans
+  `main`. Le validateur d'adresse (`mobile/lib/settings/server_settings.dart`) et `mobile/README.md` en concluent
+  qu'un APK release refuse `http://` à la première requête.
+- **C'est faux pour notre client.** Les règles de trafic en clair d'Android (`usesCleartextTraffic`,
+  `network_security_config`) ne s'appliquent qu'aux piles réseau d'Android (`HttpURLConnection`, OkHttp, WebView).
+  Le mobile appelle l'API avec `package:http`, donc le `HttpClient` de `dart:io`, qui ouvre ses propres sockets.
+  Flutter 2.0 avait ajouté un contrôle côté Dart, retiré en avril 2021 (flutter/flutter#72723) ; la documentation de
+  Flutter dit qu'aucune règle n'est appliquée à une socket ouverte par Dart.
+- Le test du 13/12 le confirme sur un vrai téléphone (§ Preuve) : l'APK release du compose s'est connecté en
+  `http://`, mot de passe et jeton compris.
+- La cible de déploiement, et donc un serveur en HTTPS, ne sera décidée qu'à M3 (#111).
+
+## Options envisagées
+
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| **`http://` seulement vers une adresse locale** : `localhost`, boucle locale, réseau privé ; `https://` partout ailleurs | l'APK du compose joint une stack locale, émulateur et téléphone sur le même Wi-Fi compris ; le jeton ne part jamais en clair sur Internet ; une seule règle, testable, dans le code de l'app | le jeton passe en clair sur le réseau local, celui de la soutenance compris ; une liste d'adresses à tenir juste |
+| `https://` obligatoire en release, `http://` en debug et profile | le jeton ne circule jamais en clair hors du développement ; fidèle à l'intention de l'ADR 0004 | l'APK du compose ne joint aucune stack locale tant qu'aucun serveur HTTPS n'existe (#111, M3) ; la démo mobile de M2 passe par `flutter run` ; un certificat de confiance pour une stack locale demande un domaine ou une autorité installée sur chaque téléphone |
+| `http://` partout, avec un avertissement dans l'app | le plus simple ; marche avec n'importe quelle adresse | le jeton peut passer en clair sur n'importe quel réseau, Internet compris ; un avertissement s'ignore |
+| Laisser les manifestes Android décider (état actuel) | aucun code | ne protège rien : prouvé inopérant pour `dart:io` (§ Preuve) |
+
+## Décision
+
+> Le client mobile n'accepte `http://` que vers une **adresse locale**, dans tous les builds. Vers toute autre
+> adresse, il exige `https://`. La règle vit dans le code de l'app, pas dans les manifestes Android.
+
+Une adresse est locale quand son hôte est :
+- `localhost` ;
+- une adresse IP de boucle locale (`127.0.0.0/8`, `::1`) ;
+- une adresse IPv4 privée (`10.0.0.0/8`, qui contient le `10.0.2.2` de l'émulateur, `172.16.0.0/12`,
+  `192.168.0.0/16`) ou IPv6 locale unique (`fc00::/7`).
+
+Un autre nom d'hôte (`monpc.local`, `area.example`) n'est pas local, même s'il pointe vers le réseau privé :
+l'app ne sait pas vers quoi il pointera à la prochaine résolution.
+
+Raisons qui ont tranché :
+- **La démo et l'usage local marchent avec l'APK du compose**, ce que le sujet demande, sans attendre le serveur de
+  M3.
+- **Le jeton ne part jamais en clair sur Internet**, là où il serait le plus exposé. Pour un vrai déploiement, le
+  serveur sera en HTTPS (#111), et l'app ne l'acceptera pas autrement.
+- **La règle est dans notre code** : elle se teste comme le reste du validateur, au lieu de reposer sur un réglage
+  d'Android qui ne s'applique pas à Dart.
+
+Options écartées, pour ce projet :
+- **`https://` obligatoire en release** : la plus sûre, mais l'APK du compose ne servirait à rien avant M3, et une
+  stack locale en HTTPS demande un certificat de confiance sur chaque téléphone. Elle redevient la bonne option si
+  l'équipe sert le produit en HTTPS dès M2.
+- **`http://` partout avec avertissement** : rien n'empêche alors d'envoyer le mot de passe en clair à un serveur
+  sur Internet.
+- **Manifestes seuls** : c'est l'état actuel, et il ne protège rien.
+
+Mise en œuvre (PR suivante, #156) :
+- `validateServerAddress` refuse `http://` vers une adresse non locale, avec son propre message dans les deux
+  langues ;
+- l'adresse enregistrée est revalidée au lancement : une adresse acceptée par une version précédente, puis devenue
+  refusée, renvoie aux Réglages ;
+- le client HTTP ne suit pas une redirection vers une adresse que le validateur refuserait (par exemple de
+  `https://` vers `http://`) ;
+- les commentaires des manifestes, le validateur et `mobile/README.md` cessent d'affirmer que le release refuse
+  `http://`.
+
+### Preuve
+
+Faite le 13/12/2026 sur un téléphone Android 15 (API 35), avec l'APK du compose construit depuis `main` (`3138f5b`) :
+release, non débogable, `targetSdk` 36, sans `usesCleartextTraffic` ni `networkSecurityConfig` dans son manifeste
+(`aapt2 dump xmltree`).
+
+1. Stack lancée avec `docker compose up -d --wait` et les valeurs de `.env.example`.
+2. `adb install artifacts/area.apk`, puis `adb reverse tcp:8080 tcp:8080` : sur le téléphone, `localhost:8080` mène
+   à l'API du PC, en HTTP.
+3. Dans l'app, adresse du serveur `http://localhost:8080`, puis connexion avec un compte créé depuis le web.
+
+Résultat, dans les logs de l'API : `POST /api/auth/token` → `200`, puis `GET /api/workflows` → `200`. Le mot de passe
+et le jeton de session ont donc circulé en clair, malgré la règle par défaut d'Android, qui refuse le trafic en clair
+de toute application ciblant l'API 28 ou plus. Les logs du téléphone (`adb logcat`) ne montrent aucune erreur de
+trafic en clair.
+
+Pour rejouer : mêmes étapes, puis lire `docker compose logs api | grep 'request served'`.
+
+## Conséquences
+
+- **Positives :**
+  - l'APK du compose sert à la démo et à l'usage local, sur émulateur comme sur téléphone ;
+  - le mot de passe et le jeton ne partent jamais en clair vers un serveur hors du réseau local ;
+  - la règle est testée par les tests du validateur, sans téléphone.
+- **Négatives :**
+  - **le jeton passe en clair sur le réseau local.** Sur le Wi-Fi de la soutenance, quelqu'un qui écoute le réseau
+    peut lire le mot de passe et le jeton de la démo. Nous l'acceptons pour la démo : le compte de démo ne sert qu'à
+    elle, et la déconnexion supprime sa session (ADR 0008). Une adresse locale ne prouve pas non plus que le
+    réseau est de confiance (Wi-Fi public, `10.x` d'un opérateur).
+  - **une liste d'adresses à tenir juste** : une plage oubliée refuse une démo, une plage de trop envoie le jeton en
+    clair. Chaque plage a son test.
+  - **l'ADR 0004 perd un argument.** « Le HTTP en clair limité au build debug » ne vaut pas pour `dart:io`. Le choix
+    de Flutter reste justifié par ses autres raisons (deux dépendances, permission INTERNET seule, tests
+    d'accessibilité automatiques) ; la matrice de M1 (`decision/matrix-mobile.md`) n'est pas renotée, elle reste la
+    trace de ce que nous savions alors.
+- **Neutres :**
+  - les manifestes debug et profile gardent `usesCleartextTraffic="true"` : il ne change rien pour `dart:io`, mais
+    une future vue web native, si la connexion OIDC (#99) en utilise une, en dépendrait ;
+  - si l'équipe sert le produit en HTTPS (#111), il suffit de retirer l'exception locale pour passer à l'option
+    « `https://` obligatoire ».
+
+## Sources
+
+- flutter/flutter#72723 : contrôle du HTTP en clair côté Dart, retiré en avril 2021.
+- Flutter, [Insecure HTTP connections are disabled by default on iOS and Android](https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android) :
+  la page décrit le contrôle retiré, et précise qu'aucune règle n'est appliquée à une socket ouverte par Dart.
+- Android, [Network security configuration](https://developer.android.com/privacy-and-security/security-config) :
+  trafic en clair refusé par défaut à partir de l'API 28.
