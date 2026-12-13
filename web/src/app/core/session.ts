@@ -44,7 +44,8 @@ export class SessionService {
     return firstValueFrom(
       this.auth
         .createSession(credentials, 'body', false, NO_REDIRECT)
-        .pipe(switchMap(() => this.refresh())),
+        // A fresh /me: one still in flight from before the login would answer 401.
+        .pipe(switchMap(() => this.fetchMe())),
     );
   }
 

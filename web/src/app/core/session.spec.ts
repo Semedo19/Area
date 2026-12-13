@@ -65,6 +65,22 @@ describe('SessionService', () => {
     expect(await done).toEqual(user);
   });
 
+  it('reads the user again after the login, even while an older /me is pending', async () => {
+    const before = session.refresh();
+    const done = session.login({ email: user.email, password: 'secret-pass' });
+    backend.expectOne('/api/auth/session').flush(null, { status: 204, statusText: 'No Content' });
+    await Promise.resolve();
+    const requests = backend.match('/api/me');
+    expect(requests.length).toBe(2);
+    requests[0].flush(
+      { code: 'unauthenticated', message: 'x' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+    requests[1].flush(user);
+    expect(await before).toBeNull();
+    expect(await done).toEqual(user);
+  });
+
   it('forgets the user on logout', async () => {
     const refreshed = session.refresh();
     backend.expectOne('/api/me').flush(user);
