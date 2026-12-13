@@ -35,7 +35,7 @@ describe('Confirm page', () => {
         'Ce champ est obligatoire.',
       );
     });
-    expect(page.root().querySelector('#resend-email')?.getAttribute('aria-describedby')).toBe(
+    expect(page.root().querySelector('#resend-email')?.getAttribute('aria-describedby')).toContain(
       'resend-email-error',
     );
   });

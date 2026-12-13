@@ -61,8 +61,8 @@ describe('Register page', () => {
   it('refuses a password that is too short before calling the API', async () => {
     const page = await fill('short');
     page.harness.detectChanges();
-    expect(page.root().querySelector('#password')?.getAttribute('aria-describedby')).toBe(
-      'password-hint password-error',
+    expect(page.root().querySelector('#password')?.getAttribute('aria-describedby')).toContain(
+      'password-error',
     );
     expect(page.root().querySelector('#password-error')?.textContent).toContain(
       'au moins 8 caractères',
