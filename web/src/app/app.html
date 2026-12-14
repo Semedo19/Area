@@ -38,6 +38,13 @@
           ariaCurrentWhenActive="page"
           >{{ 'nav.workflows' | transloco }}</a
         >
+        <a
+          mat-menu-item
+          routerLink="/services"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.services' | transloco }}</a
+        >
         <button mat-menu-item type="button" (click)="logout()">
           {{ 'nav.logout' | transloco }}
         </button>
@@ -75,6 +82,13 @@
           routerLinkActive="active"
           ariaCurrentWhenActive="page"
           >{{ 'nav.workflows' | transloco }}</a
+        >
+        <a
+          mat-button
+          routerLink="/services"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          >{{ 'nav.services' | transloco }}</a
         >
       }
     </nav>
