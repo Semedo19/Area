@@ -37,6 +37,9 @@ export interface VisibleKey {
 
 type Lookup = (typeId: string) => AboutNodeType | undefined;
 
+/** A decimal number with a point (ADR 0009): no hexadecimal, no exponent. */
+const DECIMAL = /^-?\d+(\.\d+)?$/;
+
 const LONE_KEY_PATH = /^\{\{\s*[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*\s*\}\}$/;
 
 export function nodeForm(id: string): NodeForm {
@@ -81,7 +84,7 @@ function paramControl(param: AboutParam): FormControl<ParamValue> {
 /** A number parameter takes a number, or a lone key path of type number (contract). */
 function numberOrKeyPath(control: AbstractControl<ParamValue>): ValidationErrors | null {
   const value = String(control.value).trim();
-  if (value === '' || LONE_KEY_PATH.test(value) || Number.isFinite(Number(value))) {
+  if (value === '' || LONE_KEY_PATH.test(value) || DECIMAL.test(value)) {
     return null;
   }
   return { message: { key: 'builder.errors.number', params: { example: '{{ trigger.number }}' } } };

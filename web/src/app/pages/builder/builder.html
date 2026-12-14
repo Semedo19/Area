@@ -20,9 +20,17 @@
             @for (problem of problems(); track $index) {
               <li>
                 @if (problem.where) {
-                  <strong>{{ problem.where }} :</strong>
+                  {{
+                    'builder.problemAt'
+                      | transloco
+                        : {
+                            where: problem.where,
+                            message: (problem.message.key | transloco: problem.message.params),
+                          }
+                  }}
+                } @else {
+                  {{ problem.message.key | transloco: problem.message.params }}
                 }
-                {{ problem.message.key | transloco: problem.message.params }}
               </li>
             }
           </ul>
@@ -32,7 +40,7 @@
       <form class="workflow" (submit)="$event.preventDefault(); save()" novalidate>
         <mat-form-field appearance="outline" subscriptSizing="dynamic">
           <mat-label>{{ 'builder.name' | transloco }}</mat-label>
-          <input matInput id="workflow-name" [formControl]="name" required maxlength="100" />
+          <input matInput id="workflow-name" [formControl]="name" required />
           <mat-error>
             @for (m of messages(name); track m.key) {
               {{ m.key | transloco: m.params }}
@@ -53,7 +61,7 @@
             <app-node-editor
               [node]="node"
               kind="reaction"
-              [label]="'builder.reactionN' | transloco: { n: i + 1 }"
+              [label]="'builder.reactionN' | transloco: { n: i + 1, id: node.controls.id.value }"
               [keys]="keysBefore(i)"
               [removable]="reactions.length > 1 || condition() !== null"
               (remove)="removeReaction(i)"
@@ -114,6 +122,9 @@
                 <mat-form-field appearance="outline" subscriptSizing="dynamic">
                   <mat-label>{{ 'builder.right' | transloco }}</mat-label>
                   <input matInput id="condition-right" formControlName="right" />
+                  @if (leftType() === 'number' || leftType() === 'datetime') {
+                    <mat-hint>{{ 'builder.rightFormat.' + leftType() | transloco }}</mat-hint>
+                  }
                   <mat-error>
                     @for (m of messages(cond.controls.right); track m.key) {
                       {{ m.key | transloco: m.params }}
@@ -139,7 +150,10 @@
                   <app-node-editor
                     [node]="node"
                     kind="reaction"
-                    [label]="'builder.' + branch + 'N' | transloco: { n: i + 1 }"
+                    [label]="
+                      'builder.' + branch + 'N'
+                        | transloco: { n: i + 1, id: node.controls.id.value }
+                    "
                     [keys]="keysInBranch(branch, i)"
                     [removable]="true"
                     (remove)="removeFromBranch(branch, i)"

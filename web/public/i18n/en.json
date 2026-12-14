@@ -183,7 +183,7 @@
     "name": "Workflow name",
     "trigger": "Trigger",
     "reactions": "Reactions",
-    "reactionN": "Reaction {{n}}",
+    "reactionN": "Reaction {{n}} · {{id}}",
     "chooseType": "Choose…",
     "oneItemPerLine": "One item per line.",
     "availableData": "Available data ({{count}})",
@@ -201,16 +201,24 @@
     "removeCondition": "Remove the condition",
     "thenBranch": "If true",
     "elseBranch": "Otherwise",
-    "thenN": "If true · reaction {{n}}",
-    "elseN": "Otherwise · reaction {{n}}",
+    "thenN": "If true · reaction {{n}} · {{id}}",
+    "elseN": "Otherwise · reaction {{n}} · {{id}}",
     "addToThen": "Add a reaction if true",
     "addToElse": "Add a reaction otherwise",
     "cancel": "Cancel",
     "save": "Save the workflow",
     "errors": {
       "fix": "Fix the fields marked below.",
-      "number": "A number or a single data marker, for example {{example}}."
+      "number": "A number or a single data marker, for example {{example}}.",
+      "refusedBecause": "Value refused: {{reason}}"
     },
-    "type": "Type"
+    "type": "Type",
+    "problemAt": "{{where}}: {{message}}",
+    "problemField": "{{field}}: {{message}}",
+    "confirmRemoveCondition": "Removing the condition also deletes the {{count}} reaction(s) of its branches. Continue?",
+    "rightFormat": {
+      "number": "A number with a decimal point, for example 3.5.",
+      "datetime": "An RFC 3339 date, for example 2026-12-14T09:00:00Z."
+    }
   }
 }

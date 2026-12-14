@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -13,7 +14,9 @@ import {
   AbstractControl,
   FormArray,
   FormControl,
+  FormGroup,
   ReactiveFormsModule,
+  ValidationErrors,
   Validators,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -67,6 +70,7 @@ export class Builder implements OnInit {
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
   private readonly summary = viewChild<ElementRef<HTMLElement>>('summary');
   protected readonly catalogue = inject(Catalogue);
   protected readonly messages = messages;
@@ -77,7 +81,7 @@ export class Builder implements OnInit {
 
   protected readonly name = new FormControl('', {
     nonNullable: true,
-    validators: [Validators.required, Validators.maxLength(100)],
+    validators: [Validators.required, nameLength],
   });
   protected readonly trigger = nodeForm('trigger');
   protected readonly reactions = new FormArray<NodeForm>([]);
@@ -104,6 +108,24 @@ export class Builder implements OnInit {
 
   protected changed(): void {
     this.revision.update((n) => n + 1);
+    this.dropStaleComparison();
+  }
+
+  /**
+   * A removed node, or one whose type changed, may take away the key the condition compares,
+   * or change its type: the comparison is cleared rather than left pointing at nothing.
+   */
+  private dropStaleComparison(): void {
+    const condition = this.condition();
+    if (!condition) {
+      return;
+    }
+    const { left, operator } = condition.controls;
+    if (left.value !== '' && !this.conditionKeys().some((key) => key.path === left.value)) {
+      condition.patchValue({ left: '', operator: '', right: '' });
+    } else if (operator.value !== '' && !this.operators().some((o) => o.id === operator.value)) {
+      condition.patchValue({ operator: '', right: '' });
+    }
   }
 
   private newId(): string {
@@ -162,6 +184,15 @@ export class Builder implements OnInit {
   }
 
   protected removeCondition(): void {
+    const condition = this.condition();
+    const inBranches =
+      (condition?.controls.then.length ?? 0) + (condition?.controls.else.length ?? 0);
+    const question = this.transloco.translate('builder.confirmRemoveCondition', {
+      count: inBranches,
+    });
+    if (inBranches > 0 && !this.document.defaultView?.confirm(question)) {
+      return;
+    }
     this.condition.set(null);
     this.changed();
   }
@@ -196,6 +227,12 @@ export class Builder implements OnInit {
     return this.operators().find((o) => o.id === operator)?.operand ?? false;
   }
 
+  /** The type of the compared key, for the format hint of the value (ADR 0009). */
+  protected leftType(): string {
+    const left = this.condition()?.controls.left.value;
+    return this.conditionKeys().find((key) => key.path === left)?.type ?? '';
+  }
+
   // --- Saving.
 
   protected async save(): Promise<void> {
@@ -203,13 +240,20 @@ export class Builder implements OnInit {
     const condition = this.condition();
     if (condition) {
       forms.push(condition);
-      if (!this.needsRight()) {
-        condition.controls.right.setValue('');
+      const right = condition.controls.right;
+      if (this.needsRight()) {
+        right.setValidators(Validators.required);
+      } else {
+        right.clearValidators();
+        right.setValue('');
       }
     }
+    // The errors of the previous answer are the server's: the fix may be on another node,
+    // so they must not stop this attempt. The server says again what is still wrong.
+    forms.forEach((form) => recheck(form));
     forms.forEach((form) => form.markAllAsTouched());
     if (forms.some((form) => form.invalid)) {
-      this.problems.set([{ where: '', message: { key: 'builder.errors.fix', params: {} } }]);
+      this.problems.set(this.localProblems());
       this.focusSummary();
       return;
     }
@@ -236,6 +280,50 @@ export class Builder implements OnInit {
     }
   }
 
+  /** The fields that block the save, named like the server's errors in the summary. */
+  private localProblems(): Problem[] {
+    const problems: Problem[] = [];
+    const add = (where: string, field: string, control: AbstractControl) => {
+      for (const message of messages(control)) {
+        const text = this.transloco.translate(message.key, message.params);
+        problems.push({
+          where,
+          message: { key: 'builder.problemField', params: { field, message: text } },
+        });
+      }
+    };
+    const t = (key: string) => this.transloco.translate(key);
+    add('', t('builder.name'), this.name);
+    const nodes: [NodeForm, string][] = [[this.trigger, t('builder.trigger')]];
+    const condition = this.condition();
+    const lists: [readonly NodeForm[], string][] = [[this.reactions.controls, 'builder.reactionN']];
+    if (condition) {
+      lists.push([condition.controls.then.controls, 'builder.thenN']);
+      lists.push([condition.controls.else.controls, 'builder.elseN']);
+    }
+    for (const [list, key] of lists) {
+      list.forEach((node, i) => {
+        const id = node.controls.id.value;
+        nodes.push([node, this.transloco.translate(key, { n: i + 1, id })]);
+      });
+    }
+    for (const [node, label] of nodes) {
+      add(label, t('builder.type'), node.controls.type);
+      const spec = this.catalogue.nodeType(node.controls.type.value);
+      for (const [id, control] of Object.entries(node.controls.params.controls)) {
+        const param = spec?.params.find((p) => p.id === id);
+        add(label, param ? this.catalogue.text(param.name) : id, control);
+      }
+    }
+    if (condition) {
+      const where = t('builder.condition');
+      add(where, t('builder.left'), condition.controls.left);
+      add(where, t('builder.operator'), condition.controls.operator);
+      add(where, t('builder.right'), condition.controls.right);
+    }
+    return problems;
+  }
+
   /** Puts each error of the server under its field, and lists all of them in the summary. */
   private showServerErrors(error: unknown): void {
     const uiError = toUiError(error);
@@ -244,7 +332,10 @@ export class Builder implements OnInit {
       return;
     }
     const problems = uiError.fields.map((field) => {
-      const message = { key: field.key, params: this.withNames(field.params) };
+      const message =
+        field.params['reason'] && field.key === 'errors.validation.invalid_param_value'
+          ? { key: 'builder.errors.refusedBecause', params: { reason: field.params['reason'] } }
+          : { key: field.key, params: this.withNames(field.params) };
       const target = this.locate(field.path);
       if (target.control) {
         const previous = (target.control.errors?.['server'] as Message[] | undefined) ?? [];
@@ -296,7 +387,8 @@ export class Builder implements OnInit {
     for (const [nodes, key] of lists) {
       const index = nodes.findIndex((node) => node.controls.id.value === id);
       if (index >= 0) {
-        return { node: nodes[index], label: this.transloco.translate(key, { n: index + 1 }) };
+        const label = this.transloco.translate(key, { n: index + 1, id });
+        return { node: nodes[index], label };
       }
     }
     return null;
@@ -305,4 +397,19 @@ export class Builder implements OnInit {
   private focusSummary(): void {
     afterNextRender(() => this.summary()?.nativeElement.focus(), { injector: this.injector });
   }
+}
+
+/** Runs the validators of every field again, which drops the errors set by the server. */
+function recheck(control: AbstractControl): void {
+  if (control instanceof FormGroup || control instanceof FormArray) {
+    Object.values(control.controls as Record<string, AbstractControl>).forEach(recheck);
+  }
+  control.updateValueAndValidity({ emitEvent: false });
+}
+
+/** 1 to 100 characters, counted as the server counts them (code points, not UTF-16). */
+function nameLength(control: AbstractControl<string>): ValidationErrors | null {
+  return [...control.value].length > 100
+    ? { message: { key: 'errors.validation.name_too_long', params: { max: '100' } } }
+    : null;
 }

@@ -183,7 +183,7 @@
     "name": "Nom du workflow",
     "trigger": "Déclencheur",
     "reactions": "Réactions",
-    "reactionN": "Réaction {{n}}",
+    "reactionN": "Réaction {{n}} · {{id}}",
     "chooseType": "Choisir…",
     "oneItemPerLine": "Un élément par ligne.",
     "availableData": "Données disponibles ({{count}})",
@@ -201,16 +201,24 @@
     "removeCondition": "Retirer la condition",
     "thenBranch": "Si vrai",
     "elseBranch": "Sinon",
-    "thenN": "Si vrai · réaction {{n}}",
-    "elseN": "Sinon · réaction {{n}}",
+    "thenN": "Si vrai · réaction {{n}} · {{id}}",
+    "elseN": "Sinon · réaction {{n}} · {{id}}",
     "addToThen": "Ajouter une réaction si vrai",
     "addToElse": "Ajouter une réaction sinon",
     "cancel": "Annuler",
     "save": "Enregistrer le workflow",
     "errors": {
       "fix": "Corrigez les champs signalés.",
-      "number": "Un nombre ou un repère de donnée seul, par exemple {{example}}."
+      "number": "Un nombre ou un repère de donnée seul, par exemple {{example}}.",
+      "refusedBecause": "Valeur refusée : {{reason}}"
     },
-    "type": "Type"
+    "type": "Type",
+    "problemAt": "{{where}} : {{message}}",
+    "problemField": "{{field}} : {{message}}",
+    "confirmRemoveCondition": "Retirer la condition supprime aussi les {{count}} réaction(s) de ses branches. Continuer ?",
+    "rightFormat": {
+      "number": "Nombre avec un point décimal, par exemple 3.5.",
+      "datetime": "Date au format RFC 3339, par exemple 2026-12-14T09:00:00Z."
+    }
   }
 }

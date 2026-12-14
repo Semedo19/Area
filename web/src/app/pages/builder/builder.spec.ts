@@ -228,9 +228,9 @@ describe('Builder page', () => {
     const page = await ready();
     await page.submit();
     page.backend.expectNone('/api/workflows');
-    expect(page.root().querySelector('[role="alert"]')?.textContent).toContain(
-      'Corrigez les champs signalés.',
-    );
+    const summary = page.root().querySelector('[role="alert"]')?.textContent ?? '';
+    expect(summary).toContain('Nom du workflow : Ce champ est obligatoire.');
+    expect(summary).toContain('Réaction 1 · node_1 : Type : Ce champ est obligatoire.');
   });
 
   it('puts each error of the server under its field, and names the node in the summary', async () => {
@@ -250,18 +250,123 @@ describe('Builder page', () => {
     );
     await page.settle();
     const summary = page.root().querySelector('[role="alert"]')?.textContent ?? '';
-    expect(summary).toContain('Réaction 1');
+    expect(summary).toContain('Réaction 1 · node_1 :');
     expect(summary).toContain('node_9.x');
     const error = page.root().querySelector('#node_1-text')?.closest('mat-form-field');
     expect(error?.textContent).toContain('node_9.x');
     expect(TestBed.inject(Router).url).toBe('/workflows/new');
   });
 
+  async function demo() {
+    const page = await ready();
+    await page.type('workflow-name', 'Demo');
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.type('trigger-repo', 'octo/demo');
+    await page.choose('node_1-type', 'discord.send_message');
+    await page.type('node_1-channel', '123');
+    await page.type('node_1-text', 'Salut');
+    return page;
+  }
+
+  const unprocessable = { status: 422, statusText: 'Unprocessable Entity' };
+
+  it('sends again after an error of the server, even if its field did not change', async () => {
+    const page = await demo();
+    await page.submit();
+    page.backend.expectOne('/api/workflows').flush(
+      {
+        errors: [{ code: 'unknown_key', path: 'node_1.params.text', args: { ref: 'trigger.x' } }],
+      },
+      unprocessable,
+    );
+    await page.settle();
+    await page.submit();
+    page.backend.expectOne('/api/workflows').flush({}, { status: 201, statusText: 'Created' });
+    await page.settle();
+    expect(TestBed.inject(Router).url).toBe('/workflows');
+  });
+
+  it('shows the reason the server gives for a refused value', async () => {
+    const page = await demo();
+    await page.submit();
+    page.backend.expectOne('/api/workflows').flush(
+      {
+        errors: [
+          {
+            code: 'invalid_param_value',
+            path: 'trigger.params.repo',
+            args: { reason: 'expected owner/repo' },
+          },
+        ],
+      },
+      unprocessable,
+    );
+    await page.settle();
+    expect(page.root().querySelector('[role="alert"]')?.textContent).toContain(
+      'Déclencheur : Valeur refusée : expected owner/repo',
+    );
+  });
+
+  it('clears the comparison when the node it reads is removed', async () => {
+    const page = await demo();
+    await page.click('Ajouter une condition');
+    await page.click('Ajouter une réaction');
+    await page.choose('node_4-type', 'discord.send_message');
+    await page.choose('condition-left', '{{ node_4.message_url }}');
+    await page.choose('condition-operator', 'contains');
+    await page.click('Retirer : Réaction 2 · node_4');
+    // The select shows nothing either way: what matters is what would be sent.
+    await page.submit();
+    page.backend.expectNone('/api/workflows');
+    expect(page.root().querySelector('[role="alert"]')?.textContent).toContain(
+      'Condition : Donnée comparée : Ce champ est obligatoire.',
+    );
+  });
+
+  it('asks for the value when the operator takes one', async () => {
+    const page = await demo();
+    await page.click('Ajouter une condition');
+    await page.choose('condition-left', '{{ trigger.title }}');
+    await page.choose('condition-operator', 'contains');
+    await page.choose('node_3-type', 'discord.send_message');
+    await page.type('node_3-channel', '1');
+    await page.type('node_3-text', 'x');
+    await page.submit();
+    page.backend.expectNone('/api/workflows');
+    expect(page.root().querySelector('[role="alert"]')?.textContent).toContain(
+      'Condition : Valeur : Ce champ est obligatoire.',
+    );
+  });
+
+  it('counts the name in characters, as the server does', async () => {
+    const page = await demo();
+    await page.type('workflow-name', '😀'.repeat(101));
+    await page.submit();
+    page.backend.expectNone('/api/workflows');
+    expect(page.root().querySelector('[role="alert"]')?.textContent).toContain('au plus 100');
+    await page.type('workflow-name', '😀'.repeat(100));
+    await page.submit();
+    page.backend.expectOne('/api/workflows').flush({}, { status: 201, statusText: 'Created' });
+  });
+
+  it('asks before removing a condition that has reactions in its branches', async () => {
+    const page = await demo();
+    await page.click('Ajouter une condition');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await page.click('Retirer la condition');
+    expect(confirm).toHaveBeenCalled();
+    expect(page.root().querySelector('#condition-left')).not.toBeNull();
+    confirm.mockReturnValue(true);
+    await page.click('Retirer la condition');
+    expect(page.root().querySelector('#condition-left')).toBeNull();
+    confirm.mockRestore();
+  });
+
   it('never reuses the id of a removed node', async () => {
     const page = await ready();
     await page.click('Ajouter une réaction');
     expect(page.root().querySelector('#node_2-type')).not.toBeNull();
-    await page.click('Retirer : Réaction 2');
+    await page.click('Retirer : Réaction 2 · node_2');
     await page.click('Ajouter une réaction');
     expect(page.root().querySelector('#node_2-type')).toBeNull();
     expect(page.root().querySelector('#node_3-type')).not.toBeNull();

@@ -56,9 +56,21 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
         <div formGroupName="params" class="params">
           @for (param of type.params; track param.id) {
             @if (param.type === 'boolean') {
-              <mat-checkbox [formControlName]="param.id">{{
-                catalogue.text(param.name)
-              }}</mat-checkbox>
+              <div class="boolean">
+                <mat-checkbox
+                  [formControlName]="param.id"
+                  [aria-describedby]="node().controls.id.value + '-' + param.id + '-hint'"
+                  >{{ catalogue.text(param.name) }}</mat-checkbox
+                >
+                <p class="hint" [id]="node().controls.id.value + '-' + param.id + '-hint'">
+                  {{ catalogue.text(param.description) }}
+                </p>
+                @if (param$(param.id).touched) {
+                  @for (m of messages(param$(param.id)); track m.key) {
+                    <p class="field-error" role="alert">{{ m.key | transloco: m.params }}</p>
+                  }
+                }
+              </div>
             } @else {
               <mat-form-field appearance="outline" subscriptSizing="dynamic">
                 <mat-label>{{ catalogue.text(param.name) }}</mat-label>
@@ -136,8 +148,18 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
       display: grid;
       gap: 0.5rem;
     }
-    .keys {
+    .keys,
+    .hint,
+    .field-error {
       font: var(--mat-sys-body-small);
+    }
+    .hint {
+      margin: 0 0 0 2.5rem;
+      color: var(--mat-sys-on-surface-variant);
+    }
+    .field-error {
+      margin: 0 0 0 2.5rem;
+      color: var(--mat-sys-error);
     }
     .keys ul {
       margin: 0.25rem 0 0;
