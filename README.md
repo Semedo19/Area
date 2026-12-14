@@ -200,16 +200,16 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `SCHEDULER_POLL_MARGIN` | planificateur seul : ce que chaque interrogation relit avant le curseur (ADR 0010) | `0s` à `1h` | `1m` |
 | `OCCURRENCE_RETENTION` | planificateur seul : durée pendant laquelle un élément reste en mémoire pour la déduplication ; un élément plus ancien est ignoré | `1h` à `8760h` | `720h` (30 jours) |
 | `CONNECTORS_TOKEN_API`, `CONNECTORS_TOKEN_SCHEDULER`, `CONNECTORS_TOKEN_WORKER` | connecteurs seuls : jeton de chaque service qui les appelle (ADR 0022), jamais affiché | au moins 32 caractères, tous différents (`openssl rand -hex 32`) | aucun : les connecteurs ne démarrent pas sans eux |
-| `CONNECTORS_URL` | API et worker : adresse de l'API interne des connecteurs | URL `http` ou `https`, sans utilisateur, requête ni fragment (`http://connectors:8080/internal` dans le compose) | aucune : ni l'API ni le worker ne démarrent sans elle |
-| `CONNECTORS_TOKEN` | API et worker : le jeton du service auprès des connecteurs, jamais affiché | pour l'API, la valeur de `CONNECTORS_TOKEN_API` ; pour le worker, celle de `CONNECTORS_TOKEN_WORKER` | aucun : ni l'API ni le worker ne démarrent sans lui |
+| `CONNECTORS_URL` | API, worker et planificateur : adresse de l'API interne des connecteurs | URL `http` ou `https`, sans utilisateur, requête ni fragment (`http://connectors:8080/internal` dans le compose) | aucune : ni l'API, ni le worker, ni le planificateur ne démarrent sans elle |
+| `CONNECTORS_TOKEN` | API, worker et planificateur : le jeton du service auprès des connecteurs, jamais affiché | pour l'API, la valeur de `CONNECTORS_TOKEN_API` ; pour le worker, celle de `CONNECTORS_TOKEN_WORKER` ; pour le planificateur, celle de `CONNECTORS_TOKEN_SCHEDULER` | aucun : ni l'API, ni le worker, ni le planificateur ne démarrent sans lui |
 | `API_PUBLIC_URL` | API : son adresse telle que les navigateurs et les services la joignent ; après leur page de consentement, les services renvoient le navigateur sur `<API_PUBLIC_URL>/api/subscriptions/<service>/callback` (ADR 0016) | `http://localhost:8080`, sans chemin ; l'adresse de la machine sur le réseau pour relier un service depuis un téléphone | aucune : l'API ne démarre pas sans elle |
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*` et, si elles sont réglées,
 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `DISCORD_BOT_TOKEN`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL` et son jeton
-(`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL` (et, si elles sont réglées,
-`SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`), pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
+(`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
+`SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
 
 Le service des connecteurs est le seul à appeler des services tiers. Tous ses appels passent par le client de

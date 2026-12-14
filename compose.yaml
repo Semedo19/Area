@@ -113,9 +113,9 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
-  # Polls the Actions every SCHEDULER_INTERVAL, records the new items once and
-  # creates their runs (ADR 0010). A single instance (ADR 0005). Until the
-  # connectors can poll an Action (#49), every poll fails and is logged.
+  # Polls the Actions every SCHEDULER_INTERVAL, through the connectors, records
+  # the new items once and creates their runs (ADR 0010). A single instance
+  # (ADR 0005).
   scheduler:
     build:
       context: ./server
@@ -130,10 +130,16 @@ services:
       SCHEDULER_INTERVAL: ${SCHEDULER_INTERVAL:?set SCHEDULER_INTERVAL in .env}
       SCHEDULER_POLL_MARGIN: ${SCHEDULER_POLL_MARGIN:-}
       OCCURRENCE_RETENTION: ${OCCURRENCE_RETENTION:-}
+      # The connectors poll the Actions, reached with the token of the
+      # scheduler (ADR 0022).
+      CONNECTORS_URL: http://connectors:8080/internal
+      CONNECTORS_TOKEN: ${CONNECTORS_TOKEN_SCHEDULER:?set CONNECTORS_TOKEN_SCHEDULER in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:
         condition: service_completed_successfully
+      connectors:
+        condition: service_started
     restart: unless-stopped
 
   # Executes the workflow runs queued in River (ADR 0010), at most
