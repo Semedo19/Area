@@ -26,8 +26,8 @@ var errStore = errors.New("subscription store")
 //   - a Subscription to reconnect: token_rejected, and the run waits for it.
 //
 // A service without credentials, linked without a Subscription, gets the
-// bare client. An error of the store wraps errStore. The operation that
-// polls an Action will give its node the same call.
+// bare client. An error of the store wraps errStore. ExecuteReaction and
+// PollAction give their node this same call.
 func (s *Server) nodeCall(ctx context.Context, userID uuid.UUID, typeID string) (node.Call, *Subscription, error) {
 	service, _, _ := strings.Cut(typeID, ".")
 	credential, ok := s.credentials[service]

@@ -72,29 +72,38 @@ func (s *Server) execute(ctx context.Context, userID uuid.UUID, typeID string, p
 			return out, nil
 		}
 	}
-
-	var failure *node.Error
-	if sub != nil && errors.As(err, &failure) && failure.Code == node.CodeTokenRejected {
-		service, _, _ := strings.Cut(typeID, ".")
-		// The node may have used all of ctx before the refusal: the pause
-		// gets its own short context.
-		pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pauseTimeout)
-		defer cancel()
-		paused, pause := s.store.NeedsReconnect(pctx, userID, service, *sub)
-		if pause != nil {
-			return nil, fmt.Errorf("%w: %w", errStore, pause)
-		}
-		if paused {
-			s.logger.InfoContext(ctx, "subscription paused: the service refused its token",
-				append(attrs, slog.String("service", service))...)
-		}
-	}
-	return nil, err
+	return nil, s.pauseOnRejectedToken(ctx, userID, typeID, sub, err, attrs)
 }
 
-// pauseTimeout bounds the pause of a Subscription after the REAction
+// pauseOnRejectedToken returns err, the failure of a node of typeID that ran
+// with sub, the Subscription of userID. When the service refused the token,
+// it first pauses sub (needs_reconnect, ADR 0013), unless it already was: an
+// error of that pause wraps errStore. attrs name the call in the log of the
+// pause.
+func (s *Server) pauseOnRejectedToken(ctx context.Context, userID uuid.UUID, typeID string, sub *Subscription, err error, attrs []any) error {
+	var failure *node.Error
+	if sub == nil || !errors.As(err, &failure) || failure.Code != node.CodeTokenRejected {
+		return err
+	}
+	service, _, _ := strings.Cut(typeID, ".")
+	// The node may have used all of ctx before the refusal: the pause gets
+	// its own short context.
+	pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pauseTimeout)
+	defer cancel()
+	paused, pause := s.store.NeedsReconnect(pctx, userID, service, *sub)
+	if pause != nil {
+		return fmt.Errorf("%w: %w", errStore, pause)
+	}
+	if paused {
+		s.logger.InfoContext(ctx, "subscription paused: the service refused its token",
+			append(attrs, slog.String("service", service))...)
+	}
+	return err
+}
+
+// pauseTimeout bounds the pause of a Subscription after the node
 // (config.ReactionTimeout): both fit in the write timeout of the server,
-// which leaves 3 s after the REAction.
+// which leaves 3 s after the node.
 const pauseTimeout = 2 * time.Second
 
 // classifyNodeError returns the classified failure of a node. A node type
