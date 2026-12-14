@@ -119,6 +119,11 @@ L'application liste les workflows, avec leur état (actif, inactif, en pause), e
 les modifie jamais : ils se construisent sur le web. Une activation refusée dit pourquoi, par exemple le service à
 relier sur le web.
 
+Un appui sur un workflow ouvre son détail, en lecture seule : son trigger, ses réactions et sa condition, avec les
+noms du catalogue (`GET /about.json`) dans la langue de l'application. Un type que le catalogue ne décrit plus garde
+son identifiant brut, et un key path (`{{ trigger.title }}`) est montré tel qu'il est enregistré. L'interrupteur du
+détail fait la même chose que celui de la liste.
+
 ## Adresse du serveur
 
 Elle se règle dans l'écran Réglages et reste sur l'appareil (`shared_preferences`). Une adresse avec identifiant ou mot

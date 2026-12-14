@@ -7,6 +7,8 @@ import '../l10n/app_localizations.dart';
 import '../session/session.dart';
 import '../settings/server_settings.dart';
 import '../settings/settings_screen.dart';
+import 'workflow_activation.dart';
+import 'workflow_detail_screen.dart';
 
 /// Lists the user's workflows and turns each one on or off. The mobile client
 /// never edits a workflow: it is built on the web.
@@ -53,11 +55,7 @@ class _WorkflowsScreenState extends State<WorkflowsScreen> {
     final id = workflow.id;
     setState(() => _switching.add(id));
     try {
-      final updated = await widget.session.call(
-        (api, abort) => active
-            ? WorkflowsApi(api).activateWorkflow(id, abortTrigger: abort)
-            : WorkflowsApi(api).deactivateWorkflow(id, abortTrigger: abort),
-      );
+      final updated = await setWorkflowActive(widget.session, id, active);
       if (mounted) {
         setState(() {
           _workflows = [for (final w in _workflows!) w.id == id ? updated : w];
@@ -70,6 +68,18 @@ class _WorkflowsScreenState extends State<WorkflowsScreen> {
     } finally {
       if (mounted) setState(() => _switching.remove(id));
     }
+  }
+
+  /// Opens the detail of [workflow], then reads the list again: the workflow
+  /// may have been turned on or off there, or deleted on the web meanwhile.
+  Future<void> _open(Workflow workflow) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            WorkflowDetailScreen(session: widget.session, workflow: workflow),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   @override
@@ -128,14 +138,22 @@ class _WorkflowsScreenState extends State<WorkflowsScreen> {
             )
           : ListView(
               children: [
+                // The row opens the detail, the switch alone turns the
+                // workflow on or off: two separate tap targets.
                 for (final workflow in workflows)
-                  SwitchListTile(
+                  ListTile(
                     title: Text(workflow.name),
                     subtitle: Text(_status(l10n, workflow)),
-                    value: workflow.active,
-                    onChanged: _switching.contains(workflow.id)
-                        ? null
-                        : (active) => _setActive(workflow, active),
+                    onTap: () => _open(workflow),
+                    trailing: Semantics(
+                      label: l10n.workflowToggle(workflow.name),
+                      child: Switch(
+                        value: workflow.active,
+                        onChanged: _switching.contains(workflow.id)
+                            ? null
+                            : (active) => _setActive(workflow, active),
+                      ),
+                    ),
                   ),
               ],
             ),
