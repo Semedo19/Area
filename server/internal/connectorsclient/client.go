@@ -22,9 +22,10 @@ import (
 )
 
 // requestTimeout bounds a call to the connectors. It stays well above the time
-// the connectors give a REAction (config.ReactionTimeout), all its calls to the
-// service included, and the write timeout of their server: the connectors
-// answer first, even with a timeout.
+// the connectors give a REAction or the poll of an Action
+// (config.ReactionTimeout), all its calls to the service included, and the
+// write timeout of their server: the connectors answer first, even with a
+// timeout.
 const requestTimeout = 30 * time.Second
 
 // ValidateTimeout bounds the check of a workflow (ADR 0023). The API waits

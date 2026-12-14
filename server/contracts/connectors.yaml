@@ -787,7 +787,9 @@ components:
       additionalProperties: false
       description: |
         A failed poll. Its codes are those of a REAction (`ReactionErrorCode`): the same table of
-        ADR 0013 applies to every call of a node to its service.
+        ADR 0013 applies to every call of a node to its service. Its fields are those of
+        `ReactionFailure`: a schema of its own names the failure of an Action in the generated code,
+        without renaming the types that the worker already uses.
       required: [code, message, retryable]
       properties:
         code:
