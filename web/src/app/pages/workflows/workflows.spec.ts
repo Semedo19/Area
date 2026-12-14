@@ -261,6 +261,8 @@ describe('Workflows page', () => {
   });
 
   describe('deleting', () => {
+    afterEach(() => vi.restoreAllMocks());
+
     async function listed() {
       const page = await open();
       page.backend.expectOne('/api/about.json').flush(about);
@@ -289,16 +291,33 @@ describe('Workflows page', () => {
       expect(req.request.method).toBe('DELETE');
       req.flush(null, { status: 204, statusText: 'No Content' });
       await page.settle();
-      expect(page.root().textContent).not.toContain('Issue vers Discord');
-      confirm.mockRestore();
+      expect(page.root().querySelector('mat-card h2')).toBeNull();
+      expect(page.root().querySelector('[role="status"].visually-hidden')?.textContent).toContain(
+        '« Issue vers Discord » a été supprimé.',
+      );
+      // The button that had the focus is gone with its card: the title takes it.
+      expect(document.activeElement?.tagName).toBe('H1');
+      expect(confirm).toHaveBeenCalled();
+    });
+
+    it('drops the card when the workflow was already deleted elsewhere', async () => {
+      const page = await listed();
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      button(page.root(), 'Supprimer').click();
+      page.backend
+        .expectOne('/api/workflows/w1')
+        .flush({ code: 'not_found', message: 'x' }, { status: 404, statusText: 'Not Found' });
+      await page.settle();
+      expect(page.root().querySelector('mat-card h2')).toBeNull();
+      expect(page.root().querySelector('.form-error')).toBeNull();
     });
 
     it('does nothing when the user does not confirm', async () => {
       const page = await listed();
       const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
       button(page.root(), 'Supprimer').click();
+      expect(confirm).toHaveBeenCalled();
       page.backend.expectNone('/api/workflows/w1');
-      confirm.mockRestore();
     });
 
     it('explains why the server refused to delete', async () => {
@@ -310,10 +329,10 @@ describe('Workflows page', () => {
         .flush({ code: 'workflow_active', message: 'x' }, { status: 409, statusText: 'Conflict' });
       await page.settle();
       expect(page.root().textContent).toContain('Issue vers Discord');
-      expect(page.root().querySelector('.form-error')?.textContent).toContain(
-        'Désactivez le workflow',
+      expect(page.root().querySelector('.form-error')?.textContent?.trim()).toBe(
+        "Désactivez d'abord le workflow pour le supprimer.",
       );
-      confirm.mockRestore();
+      expect(confirm).toHaveBeenCalled();
     });
   });
 });

@@ -1,5 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  ElementRef,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -26,9 +35,15 @@ type Load = 'loading' | 'ready' | 'failed';
   template: `
     <section class="workflows">
       <div class="heading">
-        <h1>{{ 'workflows.title' | transloco }}</h1>
+        <h1 #title tabindex="-1">{{ 'workflows.title' | transloco }}</h1>
         <a mat-flat-button routerLink="/workflows/new">{{ 'workflows.create' | transloco }}</a>
       </div>
+      <!-- Outside the cards: still there to be read once a deleted card is gone. -->
+      <p class="visually-hidden" role="status">
+        @if (deleted(); as name) {
+          {{ 'workflows.deleted' | transloco: { name } }}
+        }
+      </p>
 
       @switch (load()) {
         @case ('loading') {
@@ -138,14 +153,6 @@ type Load = 'loading' | 'ready' | 'failed';
       justify-content: flex-end;
       gap: 0.5rem;
     }
-    .visually-hidden {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
     .heading {
       display: flex;
       flex-wrap: wrap;
@@ -210,6 +217,9 @@ export class Workflows implements OnInit {
   protected readonly catalogue = inject(Catalogue);
   private readonly transloco = inject(TranslocoService);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly title = viewChild<ElementRef<HTMLElement>>('title');
+  protected readonly deleted = signal<string | null>(null);
 
   protected readonly load = signal<Load>('loading');
   protected readonly loadError = signal<UiError | null>(null);
@@ -267,13 +277,30 @@ export class Workflows implements OnInit {
     this.errors.update((e) => Object.fromEntries(Object.entries(e).filter(([key]) => key !== id)));
     try {
       await firstValueFrom(this.api.deleteWorkflow(id));
-      this.workflows.update((list) => list.filter((w) => w.id !== id));
+      this.dropDeleted(workflow);
     } catch (error: unknown) {
       const uiError = toUiError(error);
-      this.errors.update((e) => ({ ...e, [id]: [{ key: uiError.key, params: {} }] }));
+      if (uiError.code === 'not_found') {
+        // Already deleted elsewhere (another tab): the wanted result is reached.
+        this.dropDeleted(workflow);
+        return;
+      }
+      // The generic message speaks of editing: deleting an active workflow gets its own.
+      const key = uiError.code === 'workflow_active' ? 'workflows.deleteActive' : uiError.key;
+      this.errors.update((e) => ({ ...e, [id]: [{ key, params: {} }] }));
     } finally {
       this.pending.update((p) => ({ ...p, [id]: false }));
     }
+  }
+
+  /**
+   * Removes the card, says so, and puts the focus on the page title: the button that had it
+   * is gone with its card (WCAG 2.4.3).
+   */
+  private dropDeleted(workflow: Workflow): void {
+    this.workflows.update((list) => list.filter((w) => w.id !== workflow.id));
+    this.deleted.set(workflow.name);
+    afterNextRender(() => this.title()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected async toggle(workflow: Workflow, event: MatSlideToggleChange): Promise<void> {

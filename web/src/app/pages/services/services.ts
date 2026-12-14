@@ -120,14 +120,6 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
     .form-error {
       margin-top: 0.5rem;
     }
-    .visually-hidden {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
     @media (max-width: 480px) {
       .item {
         flex-direction: column;
