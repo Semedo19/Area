@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { About, AboutService, CatalogueService } from '@api';
+import { About, AboutNodeType, AboutService, CatalogueService, ConditionOperator } from '@api';
 import { TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 
@@ -16,6 +16,17 @@ export class Catalogue {
 
   /** The services of the catalogue, empty until it is loaded. */
   readonly services = computed<readonly AboutService[]>(() => this.about()?.services ?? []);
+  private readonly nodeTypes = computed(() => indexNodeTypes(this.about()));
+
+  /** The declaration of an Action or a REAction, if the catalogue has it. */
+  nodeType(id: string): AboutNodeType | undefined {
+    return this.nodeTypes().get(id);
+  }
+
+  /** The operators a condition may apply to a key of this type. */
+  operators(type: string): readonly ConditionOperator[] {
+    return this.about()?.condition_operators[type] ?? [];
+  }
 
   /** Loads the catalogue once; resolves to false when it could not be read. */
   load(): Promise<boolean> {
@@ -52,4 +63,14 @@ function indexNames(about: About | null): ReadonlyMap<string, Texts> {
     }
   }
   return names;
+}
+
+function indexNodeTypes(about: About | null): ReadonlyMap<string, AboutNodeType> {
+  const types = new Map<string, AboutNodeType>();
+  for (const service of about?.services ?? []) {
+    for (const node of [...service.actions, ...service.reactions]) {
+      types.set(node.id, node);
+    }
+  }
+  return types;
 }

@@ -22,6 +22,9 @@ export function messages(control: AbstractControl): readonly Message[] {
   if (errors['maxlength']) {
     return [{ key: 'errors.validation.password_too_long', params: PASSWORD_LIMITS }];
   }
+  if (errors['message']) {
+    return [errors['message'] as Message];
+  }
   return (errors['server'] as readonly Message[] | undefined) ?? [];
 }
 
