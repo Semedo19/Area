@@ -4,6 +4,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Workflow, WorkflowsService } from '@api';
+import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError, UiError } from '../../core/api-errors';
@@ -18,11 +19,15 @@ type Load = 'loading' | 'ready' | 'failed';
     MatCardModule,
     MatProgressBarModule,
     MatSlideToggleModule,
+    RouterLink,
     TranslocoPipe,
   ],
   template: `
     <section class="workflows">
-      <h1>{{ 'workflows.title' | transloco }}</h1>
+      <div class="heading">
+        <h1>{{ 'workflows.title' | transloco }}</h1>
+        <a mat-flat-button routerLink="/workflows/new">{{ 'workflows.create' | transloco }}</a>
+      </div>
 
       @switch (load()) {
         @case ('loading') {
@@ -112,6 +117,13 @@ type Load = 'loading' | 'ready' | 'failed';
     </section>
   `,
   styles: `
+    .heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
     .workflows {
       max-width: 48rem;
       margin: 0 auto;

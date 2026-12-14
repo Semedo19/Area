@@ -42,7 +42,8 @@
     "confirm": "Confirm account",
     "workflows": "My workflows",
     "services": "My services",
-    "callback": "Linking a service"
+    "callback": "Linking a service",
+    "builder": "New workflow"
   },
   "auth": {
     "email": "Email address",
@@ -131,7 +132,7 @@
     "title": "My workflows",
     "loading": "Loading workflows",
     "retry": "Try again",
-    "empty": "You have no workflow yet. The builder to create one is coming soon.",
+    "empty": "You have no workflow yet. Create one with “New workflow”.",
     "trigger": "Trigger: {{name}}",
     "reactions": {
       "one": "{{count}} reaction",
@@ -140,7 +141,8 @@
     "withCondition": "with a condition ({{then}} if true, {{else}} otherwise)",
     "paused": "Paused: a service it uses needs to be reconnected.",
     "on": "On",
-    "off": "Off"
+    "off": "Off",
+    "create": "New workflow"
   },
   "services": {
     "title": "My services",
@@ -174,5 +176,41 @@
       "server_error": "The service ran into an error. Try again later.",
       "temporarily_unavailable": "The service is temporarily unavailable. Try again later."
     }
+  },
+  "builder": {
+    "title": "New workflow",
+    "loading": "Loading the catalogue",
+    "name": "Workflow name",
+    "trigger": "Trigger",
+    "reactions": "Reactions",
+    "reactionN": "Reaction {{n}}",
+    "chooseType": "Choose…",
+    "oneItemPerLine": "One item per line.",
+    "availableData": "Available data ({{count}})",
+    "availableDataHint": "Write one of these markers in a parameter to insert the value: for example {{example}}.",
+    "remove": "Remove: {{node}}",
+    "addReaction": "Add a reaction",
+    "condition": "Condition",
+    "comparison": "Comparison",
+    "left": "Compared value",
+    "chooseData": "Choose a value…",
+    "operator": "Operator",
+    "chooseOperator": "Choose an operator…",
+    "right": "Value",
+    "addCondition": "Add a condition",
+    "removeCondition": "Remove the condition",
+    "thenBranch": "If true",
+    "elseBranch": "Otherwise",
+    "thenN": "If true · reaction {{n}}",
+    "elseN": "Otherwise · reaction {{n}}",
+    "addToThen": "Add a reaction if true",
+    "addToElse": "Add a reaction otherwise",
+    "cancel": "Cancel",
+    "save": "Save the workflow",
+    "errors": {
+      "fix": "Fix the fields marked below.",
+      "number": "A number or a single data marker, for example {{example}}."
+    },
+    "type": "Type"
   }
 }

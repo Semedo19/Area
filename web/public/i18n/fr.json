@@ -42,7 +42,8 @@
     "confirm": "Confirmer le compte",
     "workflows": "Mes workflows",
     "services": "Mes services",
-    "callback": "Liaison d'un service"
+    "callback": "Liaison d'un service",
+    "builder": "Nouveau workflow"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -131,7 +132,7 @@
     "title": "Mes workflows",
     "loading": "Chargement des workflows",
     "retry": "Réessayer",
-    "empty": "Vous n'avez pas encore de workflow. Le builder pour en créer arrive bientôt.",
+    "empty": "Vous n'avez pas encore de workflow. Créez-en un avec « Nouveau workflow ».",
     "trigger": "Déclencheur : {{name}}",
     "reactions": {
       "one": "{{count}} réaction",
@@ -140,7 +141,8 @@
     "withCondition": "avec une condition ({{then}} si vrai, {{else}} sinon)",
     "paused": "En pause : un service utilisé est à reconnecter.",
     "on": "Activé",
-    "off": "Désactivé"
+    "off": "Désactivé",
+    "create": "Nouveau workflow"
   },
   "services": {
     "title": "Mes services",
@@ -174,5 +176,41 @@
       "server_error": "Le service a rencontré une erreur. Réessayez plus tard.",
       "temporarily_unavailable": "Le service est momentanément indisponible. Réessayez plus tard."
     }
+  },
+  "builder": {
+    "title": "Nouveau workflow",
+    "loading": "Chargement du catalogue",
+    "name": "Nom du workflow",
+    "trigger": "Déclencheur",
+    "reactions": "Réactions",
+    "reactionN": "Réaction {{n}}",
+    "chooseType": "Choisir…",
+    "oneItemPerLine": "Un élément par ligne.",
+    "availableData": "Données disponibles ({{count}})",
+    "availableDataHint": "Écrivez un de ces repères dans un paramètre pour y mettre la donnée : par exemple {{example}}.",
+    "remove": "Retirer : {{node}}",
+    "addReaction": "Ajouter une réaction",
+    "condition": "Condition",
+    "comparison": "Comparaison",
+    "left": "Donnée comparée",
+    "chooseData": "Choisir une donnée…",
+    "operator": "Opérateur",
+    "chooseOperator": "Choisir un opérateur…",
+    "right": "Valeur",
+    "addCondition": "Ajouter une condition",
+    "removeCondition": "Retirer la condition",
+    "thenBranch": "Si vrai",
+    "elseBranch": "Sinon",
+    "thenN": "Si vrai · réaction {{n}}",
+    "elseN": "Sinon · réaction {{n}}",
+    "addToThen": "Ajouter une réaction si vrai",
+    "addToElse": "Ajouter une réaction sinon",
+    "cancel": "Annuler",
+    "save": "Enregistrer le workflow",
+    "errors": {
+      "fix": "Corrigez les champs signalés.",
+      "number": "Un nombre ou un repère de donnée seul, par exemple {{example}}."
+    },
+    "type": "Type"
   }
 }
