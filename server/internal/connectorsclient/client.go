@@ -1,8 +1,8 @@
 // Package connectorsclient calls the internal API of the connectors service
 // (ADR 0005), with the token of the calling service (ADR 0022). The API uses
 // it to check the connectors, read the catalogue, check the workflows and
-// link the services, the worker to execute
-// the REActions (#48); the scheduler will to poll the Actions (#49).
+// link the services, the worker to execute the REActions (#48), the scheduler
+// to poll the Actions (#230).
 package connectorsclient
 
 import (
@@ -22,9 +22,10 @@ import (
 )
 
 // requestTimeout bounds a call to the connectors. It stays well above the time
-// the connectors give a REAction (config.ReactionTimeout), all its calls to the
-// service included, and the write timeout of their server: the connectors
-// answer first, even with a timeout.
+// the connectors give a REAction or the poll of an Action
+// (config.ReactionTimeout), all its calls to the service included, and the
+// write timeout of their server: the connectors answer first, even with a
+// timeout.
 const requestTimeout = 30 * time.Second
 
 // ValidateTimeout bounds the check of a workflow (ADR 0023). The API waits
@@ -192,6 +193,57 @@ func (c *Client) ExecuteReaction(ctx context.Context, r Reaction) (node.Values, 
 	default:
 		return nil, unexpected("execute reaction", response.StatusCode(), response.Body)
 	}
+}
+
+// Poll is one Action for the connectors to poll.
+type Poll struct {
+	WatchID  uuid.UUID // ties the logs of the caller and the connectors together
+	UserID   uuid.UUID // owner of the Subscription of the watch
+	NodeType string
+	Params   map[string]any // the trigger's parameters, never a key path
+	Since    time.Time      // the oldest date of an item wanted
+}
+
+// PollAction asks the connectors to poll an Action (ADR 0010). It returns the
+// valid items and the ones left out, or the *node.Error of a failed Action,
+// as its connector classified it. Any other error means that the call itself
+// failed, as for ExecuteReaction. Its text never quotes a third-party
+// service.
+func (c *Client) PollAction(ctx context.Context, p Poll) (node.PollResult, error) {
+	params := p.Params
+	if params == nil {
+		params = map[string]any{}
+	}
+	response, err := c.api.PollActionWithResponse(ctx, connectorsapi.PollActionRequest{
+		WatchId: p.WatchID, UserId: p.UserID, NodeType: p.NodeType, Params: params, Since: p.Since,
+	})
+	if err != nil {
+		return node.PollResult{}, unreachable(err)
+	}
+	switch {
+	case response.JSON200 != nil:
+		return pollResult(*response.JSON200), nil
+	case response.JSON422 != nil:
+		f := response.JSON422
+		return node.PollResult{}, &node.Error{Code: string(f.Code), Message: f.Message, Retryable: f.Retryable}
+	default:
+		return node.PollResult{}, unexpected("poll action", response.StatusCode(), response.Body)
+	}
+}
+
+// pollResult turns the answer of the contract into what Registry.Poll found.
+func pollResult(r connectorsapi.PollResult) node.PollResult {
+	out := node.PollResult{
+		Occurrences: make([]node.Occurrence, len(r.Occurrences)),
+		Rejected:    make([]node.Rejection, len(r.Rejected)),
+	}
+	for i, occ := range r.Occurrences {
+		out.Occurrences[i] = node.Occurrence{ID: occ.Id, At: occ.At, Outputs: occ.Outputs}
+	}
+	for i, rej := range r.Rejected {
+		out.Rejected[i] = node.Rejection{Index: rej.Index, ID: rej.Id, Reason: rej.Reason}
+	}
+	return out
 }
 
 // ValidateWorkflow asks the connectors to check a workflow against the

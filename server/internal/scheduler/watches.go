@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -55,7 +54,7 @@ func (s *Scheduler) syncWatches(ctx context.Context) error {
 // does not move: at the reconnection, polling resumes from it (ADR 0010).
 func (s *Scheduler) pollableWatches(ctx context.Context) ([]Watch, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT wa.id, wa.subscription_id, wa.action, wa.params, wa.cursor
+		SELECT wa.id, wa.subscription_id, s.user_id, wa.action, wa.params, wa.cursor
 		FROM watch wa JOIN subscription s ON s.id = wa.subscription_id
 		WHERE s.state = 'active'
 		ORDER BY wa.id`)
@@ -64,7 +63,7 @@ func (s *Scheduler) pollableWatches(ctx context.Context) ([]Watch, error) {
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Watch, error) {
 		var w Watch
-		err := row.Scan(&w.ID, &w.SubscriptionID, &w.Action, &w.Params, &w.Cursor)
+		err := row.Scan(&w.ID, &w.SubscriptionID, &w.UserID, &w.Action, &w.Params, &w.Cursor)
 		return w, err
 	})
 }
@@ -82,7 +81,7 @@ func (s *Scheduler) pollWatch(ctx context.Context, w Watch, start, cutoff time.T
 	}
 	result, err := s.poll(ctx, w, since)
 	if err != nil {
-		return errors.New(actionError(err))
+		return err
 	}
 	for _, rejected := range result.Rejected {
 		s.logger.Warn("item left out: it does not match the declaration of the Action",

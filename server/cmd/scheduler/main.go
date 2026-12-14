@@ -9,10 +9,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"area/server/internal/config"
+	"area/server/internal/connectorsclient"
 	"area/server/internal/database"
 	"area/server/internal/logging"
+	"area/server/internal/node"
 	"area/server/internal/scheduler"
 )
 
@@ -43,10 +46,21 @@ func run() int {
 	}
 	defer pool.Close()
 
+	client, err := connectorsclient.New(cfg.Connectors)
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	// The connectors poll each Action with the token of the owner of its
+	// watch (#230).
+	poll := func(ctx context.Context, w scheduler.Watch, since time.Time) (node.PollResult, error) {
+		return client.PollAction(ctx, connectorsclient.Poll{
+			WatchID: w.ID, UserID: w.UserID, NodeType: w.Action, Params: w.Params, Since: since,
+		})
+	}
+
 	settings := scheduler.Settings{Interval: cfg.Interval, PollMargin: cfg.PollMargin, Retention: cfg.Retention}
-	// The connectors service is not reachable yet: every poll fails and is
-	// logged, and the cursors wait.
-	s, err := scheduler.New(pool, scheduler.MissingPoller(), settings, logger)
+	s, err := scheduler.New(pool, poll, settings, logger)
 	if err != nil {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1

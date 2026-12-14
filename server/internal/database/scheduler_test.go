@@ -100,13 +100,14 @@ type fakeAction struct {
 type poll struct {
 	repo  string
 	since time.Time
+	user  string // owner of the subscription of the watch
 }
 
 func (f *fakeAction) poll(_ context.Context, w scheduler.Watch, since time.Time) (areanode.PollResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	repo, _ := w.Params["repo"].(string)
-	f.polls = append(f.polls, poll{repo, since})
+	f.polls = append(f.polls, poll{repo, since, w.UserID.String()})
 	if f.fail[repo] {
 		return areanode.PollResult{}, &areanode.Error{Code: areanode.CodeServiceUnavailable, Message: "down"}
 	}
@@ -208,6 +209,15 @@ func TestSchedulerKeepsAccountsApart(t *testing.T) {
 
 	if n := e.count("SELECT count(*) FROM watch"); n != 2 {
 		t.Fatalf("%d watches, want one per account", n)
+	}
+	// Each watch is polled with the account that owns it: the connectors use
+	// its token (#230).
+	users := map[string]bool{}
+	for _, p := range action.polls {
+		users[p.user] = true
+	}
+	if len(action.polls) != 2 || !users[ownerID] || !users[otherID] {
+		t.Fatalf("polls %+v, want one with each account", action.polls)
 	}
 	for _, workflow := range []string{mine, theirs} {
 		// The run's occurrence comes from the watch of its own account.
@@ -462,23 +472,5 @@ func TestSchedulerKeepsTheCursorWhenAPollFails(t *testing.T) {
 	}
 	if n := e.count("SELECT count(*) FROM run WHERE workflow_id = $1", working); n != 1 {
 		t.Fatal("the failing watch stopped the others")
-	}
-}
-
-// TestSchedulerWithoutConnectorsLosesNothing: until the connectors are wired,
-// every poll fails and the cursors stay.
-func TestSchedulerWithoutConnectorsLosesNothing(t *testing.T) {
-	e := newSchedulerEnv(t)
-	e.subscription("github")
-	e.subscription("discord")
-	e.workflow("a/b", "process", time.Now().Add(-time.Hour))
-
-	e.cycle(scheduler.MissingPoller(), defaultSettings)
-
-	if n := e.count("SELECT count(*) FROM watch WHERE cursor < now() - interval '59 minutes'"); n != 1 {
-		t.Fatal("the cursor moved without a poll")
-	}
-	if n := e.count("SELECT count(*) FROM run"); n != 0 {
-		t.Fatalf("%d runs without a poll, want none", n)
 	}
 }

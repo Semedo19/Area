@@ -25,8 +25,7 @@ const BaseURL = "/internal"
 const MaxBodyBytes = 8 << 20
 
 // Server implements every operation of the internal contract
-// (connectorsapi.StrictServerInterface). The operation that polls an Action
-// (#49) comes with its ticket.
+// (connectorsapi.StrictServerInterface).
 type Server struct {
 	// registry holds the node types of every service.
 	registry *node.Registry

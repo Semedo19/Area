@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -111,9 +112,34 @@ func (postNode) Execute(_ context.Context, in node.ExecInput) (node.Values, erro
 	return nil, node.Temporary(node.CodeRateLimited, "the service answered 429")
 }
 
+// pingedAction is an Action that finds a valid item and one without an
+// id, or fails, as its "outcome" param says.
+type pingedAction struct{}
+
+func (pingedAction) Spec() node.Spec {
+	return node.Spec{
+		ID: "chat.pinged", Name: text("Pinged"), Description: text("Pinged"),
+		Params:  []node.Param{{ID: "outcome", Type: node.TypeString, Required: true, Name: text("outcome"), Description: text("outcome")}},
+		Outputs: []node.Output{{ID: "text", Type: node.TypeString, Name: text("text")}},
+	}
+}
+
+func (pingedAction) Validate(node.Values) []node.ParamError { return nil }
+
+func (pingedAction) Poll(_ context.Context, in node.PollInput) ([]node.Occurrence, error) {
+	if in.Params["outcome"] != "ok" {
+		return nil, node.Temporary(node.CodeServiceUnavailable, "the service answered 503")
+	}
+	return []node.Occurrence{
+		{ID: "m-1", At: in.Since, Outputs: node.Values{"text": "hello"}},
+		{At: in.Since, Outputs: node.Values{"text": "no id"}},
+	}, nil
+}
+
 func testRegistry() *node.Registry {
 	reg, err := node.NewRegistry(node.Service{
 		Spec:      node.ServiceSpec{ID: "chat", Name: text("Chat"), Description: text("Chat"), Subscription: node.SubscriptionOAuth2},
+		Actions:   []node.Action{pingedAction{}},
 		Reactions: []node.Reaction{postNode{}},
 	})
 	if err != nil {
@@ -173,5 +199,57 @@ func TestClientReportsUnreachableConnectorsOnExecution(t *testing.T) {
 
 	if err == nil || errors.As(err, new(*node.Error)) || !strings.Contains(err.Error(), "reach the connectors") {
 		t.Fatalf("ExecuteReaction() = %v, want an error that the connectors are unreachable", err)
+	}
+}
+
+func poll(outcome string) connectorsclient.Poll {
+	return connectorsclient.Poll{
+		WatchID: uuid.New(), UserID: uuid.New(), NodeType: "chat.pinged",
+		Params: map[string]any{"outcome": outcome}, Since: time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC),
+	}
+}
+
+// The valid items and the ones left out come back apart, for the scheduler
+// to record the first and log the others.
+func TestClientPollsAnAction(t *testing.T) {
+	server := connectorsServer(t)
+	p := poll("ok")
+
+	result, err := client(t, server.URL, schedulerToken).PollAction(context.Background(), p)
+
+	if err != nil {
+		t.Fatalf("PollAction() error = %v", err)
+	}
+	if len(result.Occurrences) != 1 || result.Occurrences[0].ID != "m-1" ||
+		!result.Occurrences[0].At.Equal(p.Since) || result.Occurrences[0].Outputs["text"] != "hello" {
+		t.Errorf("occurrences = %+v, want m-1 at since", result.Occurrences)
+	}
+	if len(result.Rejected) != 1 || result.Rejected[0].Index != 1 {
+		t.Errorf("rejected = %+v, want the item without an id", result.Rejected)
+	}
+}
+
+// The failure of the Action comes back as the *node.Error its connector
+// classified.
+func TestClientReturnsTheFailureOfTheAction(t *testing.T) {
+	server := connectorsServer(t)
+
+	_, err := client(t, server.URL, schedulerToken).PollAction(context.Background(), poll("down"))
+
+	var failure *node.Error
+	if !errors.As(err, &failure) || failure.Code != node.CodeServiceUnavailable || !failure.Retryable {
+		t.Fatalf("PollAction() = %v, want the temporary service_unavailable failure", err)
+	}
+}
+
+// Only the scheduler polls: another caller is refused, which is not a
+// failure of the Action.
+func TestClientReportsARefusedPoll(t *testing.T) {
+	server := connectorsServer(t)
+
+	_, err := client(t, server.URL, workerToken).PollAction(context.Background(), poll("ok"))
+
+	if !errors.Is(err, connectorsclient.ErrRefused) || errors.As(err, new(*node.Error)) {
+		t.Fatalf("PollAction() = %v, want ErrRefused", err)
 	}
 }

@@ -20,7 +20,6 @@ package scheduler
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -40,27 +39,18 @@ import (
 type Watch struct {
 	ID             uuid.UUID
 	SubscriptionID uuid.UUID
-	Action         string
-	Params         map[string]any
-	Cursor         time.Time
+	// UserID owns the subscription: the connectors poll with its token.
+	UserID uuid.UUID
+	Action string
+	Params map[string]any
+	Cursor time.Time
 }
 
 // Poller asks the Action of a watch for its items at or after since. The
-// connectors service does it for real, with the user's delegated token
-// (ADR 0005, ADR 0008).
+// connectors service does it, with the user's delegated token (ADR 0005,
+// ADR 0008), through connectorsclient.Client.PollAction. Its error never
+// quotes a third-party service, so the scheduler logs it as it is.
 type Poller func(ctx context.Context, w Watch, since time.Time) (node.PollResult, error)
-
-// errNoConnectors ends every poll while the connectors are not wired.
-var errNoConnectors = errors.New("polling through the connectors service is not wired yet")
-
-// MissingPoller stands in for the connectors until the scheduler can reach
-// them: every poll fails, the cursors stay where they are, and nothing is
-// lost.
-func MissingPoller() Poller {
-	return func(context.Context, Watch, time.Time) (node.PollResult, error) {
-		return node.PollResult{}, errNoConnectors
-	}
-}
 
 // Settings are the timings of the scheduler (config.Scheduler).
 type Settings struct {
@@ -132,21 +122,6 @@ func (s *Scheduler) Cycle(ctx context.Context) error {
 		return fmt.Errorf("purge the occurrences: %w", err)
 	}
 	return nil
-}
-
-// actionError returns the text of a failed poll fit for the logs. An error
-// of the Action that is not a *node.Error may quote a URL holding a secret,
-// so only its kind is kept (node.Registry.Execute does the same).
-func actionError(err error) string {
-	var nodeErr *node.Error
-	switch {
-	case errors.As(err, &nodeErr):
-		return nodeErr.Error()
-	case errors.Is(err, errNoConnectors), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		return err.Error()
-	default:
-		return "error of the Action, text withheld: it may quote a secret"
-	}
 }
 
 // queueRuns inserts the River jobs of the runs, in the transaction that

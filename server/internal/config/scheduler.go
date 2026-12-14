@@ -32,21 +32,28 @@ type Scheduler struct {
 	// Retention is how long an occurrence is kept. An older item is ignored,
 	// so that a purged occurrence never comes back as new.
 	Retention time.Duration
+	// Connectors is how the scheduler reaches the connectors, which poll the
+	// Actions (ADR 0022).
+	Connectors ConnectorsClient
 }
 
 // LoadScheduler reads the configuration of the scheduler through lookup.
 // SCHEDULER_INTERVAL has no default: the polling pace is always a choice
 // written in the configuration. The margin and the retention default to the
-// values of ADR 0010, one minute and 30 days.
+// values of ADR 0010, one minute and 30 days. CONNECTORS_URL and
+// CONNECTORS_TOKEN are required, as for the worker.
 func LoadScheduler(lookup LookupFunc) (Scheduler, error) {
 	cfg, sharedErr := parseShared(lookup)
 	interval, intervalErr := parseDuration(lookup, EnvSchedulerInterval, nil, minSchedulerInterval, maxSchedulerInterval)
 	margin, marginErr := parseDuration(lookup, EnvSchedulerPollMargin, ptr(defaultPollMargin), 0, maxPollMargin)
 	retention, retentionErr := parseDuration(lookup, EnvOccurrenceRetention, ptr(defaultRetention), minOccurrenceRetention, maxOccurrenceRetention)
-	if err := errors.Join(sharedErr, intervalErr, marginErr, retentionErr); err != nil {
+	client, clientErr := parseConnectorsClient(lookup)
+	if err := errors.Join(sharedErr, intervalErr, marginErr, retentionErr, clientErr); err != nil {
 		return Scheduler{}, invalid(err)
 	}
-	return Scheduler{Config: cfg, Interval: interval, PollMargin: margin, Retention: retention}, nil
+	return Scheduler{
+		Config: cfg, Interval: interval, PollMargin: margin, Retention: retention, Connectors: client,
+	}, nil
 }
 
 // parseDuration reads a Go duration between minimum and maximum. Without

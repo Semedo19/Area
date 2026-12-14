@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"area/server/internal/config"
+	"area/server/internal/secret"
 )
 
 func TestLoadSchedulerReadsItsSettings(t *testing.T) {
@@ -22,7 +23,7 @@ func TestLoadSchedulerReadsItsSettings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := config.LoadScheduler(env(withDB(tt.vars)))
+			got, err := config.LoadScheduler(env(withConnectorsClient(tt.vars)))
 			if err != nil {
 				t.Fatalf("LoadScheduler: %v", err)
 			}
@@ -32,6 +33,10 @@ func TestLoadSchedulerReadsItsSettings(t *testing.T) {
 			}
 			if got.Database != testDB(5432) {
 				t.Fatalf("database settings not read: %+v", got.Database)
+			}
+			wantClient := config.ConnectorsClient{URL: "http://connectors:8080/internal", Token: secret.New(callerCanary)}
+			if got.Connectors != wantClient {
+				t.Fatalf("connectors client not read: %+v", got.Connectors)
 			}
 		})
 	}
@@ -56,10 +61,13 @@ func TestLoadSchedulerInvalidEnvironment(t *testing.T) {
 			vars:      map[string]string{"DB_HOST": "", "OCCURRENCE_RETENTION": "x"},
 			wantInErr: []string{"DB_HOST", "SCHEDULER_INTERVAL", "OCCURRENCE_RETENTION"},
 		},
+		// The scheduler reaches the connectors to poll the Actions (#230).
+		{"connectors URL is unset", map[string]string{"SCHEDULER_INTERVAL": "1m", "CONNECTORS_URL": ""}, []string{"CONNECTORS_URL must be set"}},
+		{"connectors token is too short", map[string]string{"SCHEDULER_INTERVAL": "1m", "CONNECTORS_TOKEN": "short"}, []string{"CONNECTORS_TOKEN", "32"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := config.LoadScheduler(env(withDB(tt.vars)))
+			got, err := config.LoadScheduler(env(withConnectorsClient(tt.vars)))
 			if err == nil {
 				t.Fatalf("LoadScheduler() = %+v, want an error", got)
 			}

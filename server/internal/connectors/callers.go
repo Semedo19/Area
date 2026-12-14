@@ -34,6 +34,7 @@ var allowedCallers = map[string][]Caller{
 	"BuildAuthorizationURL": {CallerAPI},
 	"LinkSubscription":      {CallerAPI},
 	"ExecuteReaction":       {CallerWorker},
+	"PollAction":            {CallerScheduler},
 	"ValidateWorkflow":      {CallerAPI},
 }
 

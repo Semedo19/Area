@@ -262,7 +262,13 @@ en restant dans ses règles et dans les droits de l'ADR 0010 :
 - **Subscription GitHub sans jeton** : `token_rejected`, et la Subscription passe `needs_reconnect`, comme pour un
   jeton refusé : seule une nouvelle liaison y remédie ;
 - **pas de bot Discord** : sans `DISCORD_BOT_TOKEN`, un nœud Discord échoue en `forbidden`, sans appel à Discord.
-  C'est une erreur de configuration du serveur, qu'un nouvel essai ne corrige pas.
+  C'est une erreur de configuration du serveur, qu'un nouvel essai ne corrige pas ;
+- **échec de l'interrogation d'une Action** : il ne crée ni run ni étape. Le planificateur n'écrit rien, garde le
+  curseur de la surveillance et la réinterroge au cycle suivant (ADR 0010). Il ignore `retryable` : un échec
+  définitif (`invalid_params` après un changement de type, `unknown_node_type` après le retrait d'un type, `forbidden`
+  sans `DISCORD_BOT_TOKEN`) est retenté à chaque cycle et journalisé en `ERROR` à chaque fois, jusqu'à sa correction
+  ou jusqu'à ce que la fenêtre de rétention rattrape le curseur. Seul `token_rejected` arrête les interrogations : la
+  Subscription passe `needs_reconnect`, et le planificateur ne l'interroge plus jusqu'à la nouvelle liaison (#230).
 
 Le contrat décrit `forbidden` comme « le service refuse l'accès (`403`) ». Dans les deux cas `forbidden` ci-dessus, le
 refus vient du serveur, pas du service : le message du nœud dit la vraie cause, mais un client qui ne traduit que le
@@ -291,7 +297,11 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 - **un run perdu par le worker reste bloqué** jusqu'à ce que River abandonne sa tâche, puis jusqu'au passage de la
   tâche de rattrapage, et bloque pendant ce temps la modification du workflow ;
 - **chaque connecteur classe ses erreurs** : un classement faux donne des essais inutiles ou une dead letter
-  prématurée. `HOWTOCONTRIBUTE.md` l'expliquera (#109).
+  prématurée. `HOWTOCONTRIBUTE.md` l'expliquera (#109) ;
+- **une interrogation trop longue bloque sa surveillance** : les connecteurs bornent l'interrogation d'une Action à
+  12 s (`config.ReactionTimeout`). Au-delà, elle échoue en `timeout`, le curseur reste en place, et le cycle suivant
+  refait le même travail et échoue de même, jusqu'à ce que la fenêtre de rétention rattrape le curseur (30 jours par
+  défaut). Cas réaliste : `github.issue_opened`, qui relit jusqu'à 34 pages, après une longue pause. Suivi dans #245.
 
 ## 11. État au 11/12
 

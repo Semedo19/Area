@@ -107,12 +107,13 @@ var chatCredentials = map[string]connectors.Credential{
 	},
 }
 
-// subscribedRouter serves the internal API with chat.whoami calling api, and
-// the subscriptions of store.
+// subscribedRouter serves the internal API with chat.seen and chat.whoami
+// calling api, and the subscriptions of store.
 func subscribedRouter(t *testing.T, apiURL string, store *fakeStore) http.Handler {
 	t.Helper()
 	reg, err := node.NewRegistry(node.Service{
 		Spec:      node.ServiceSpec{ID: "chat", Name: text("Chat"), Description: text("Chat"), Subscription: node.SubscriptionOAuth2},
+		Actions:   []node.Action{seenAction{apiURL: apiURL}},
 		Reactions: []node.Reaction{whoamiNode{apiURL: apiURL}},
 	})
 	if err != nil {
