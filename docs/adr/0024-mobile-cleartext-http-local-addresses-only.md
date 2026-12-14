@@ -53,7 +53,11 @@ Tout le reste est refusé en `http://`, notamment :
 - la plage partagée des opérateurs et des VPN (`100.64.0.0/10`, celle de Tailscale) ;
 - l'adresse non spécifiée (`0.0.0.0`, `::`) ;
 - une adresse IPv4 écrite en IPv6 (`[::ffff:192.168.1.10]`), refusée sans conversion : personne ne la tape pour
-  joindre une stack locale, et la refuser évite un cas de conversion à tester.
+  joindre une stack locale, et la refuser évite un cas de conversion à tester ;
+- une adresse IPv4 qui n'est pas en notation pointée canonique (quatre nombres décimaux de 0 à 255, sans zéro en
+  tête) : `010.0.0.1`, `10.1`, `0x0a000001`, `167772161`. Elle est refusée sans conversion, pour la même raison :
+  si le validateur et la résolution de `dart:io` ne lisaient pas ces formes de la même façon, une adresse jugée
+  locale pourrait en joindre une autre.
 
 Chaque plage acceptée et chaque cas refusé a son test.
 
@@ -120,10 +124,18 @@ Pour rejouer : mêmes étapes, puis lire `docker compose logs api | grep 'reques
   - le mot de passe et le jeton ne partent jamais en clair vers une adresse publique ;
   - la règle est testée par les tests du validateur, sans téléphone.
 - **Négatives :**
-  - **le jeton passe en clair sur le réseau local.** Sur le Wi-Fi de la soutenance, quelqu'un qui écoute le réseau
-    peut lire le mot de passe et le jeton de la démo. Nous l'acceptons pour la démo : le compte de démo ne sert qu'à
-    elle, et la déconnexion supprime sa session (ADR 0008). La règle vérifie la destination, pas le chemin : une
-    adresse locale ne prouve pas que le réseau est de confiance (Wi-Fi public, `10.x` d'un opérateur, VPN).
+  - **le mot de passe et le jeton passent en clair sur le réseau local.** Sur le Wi-Fi de la soutenance, quelqu'un
+    qui écoute le réseau peut les lire :
+    - avec le jeton, tant que la session existe, il agit comme le compte de démo, y compris sur les comptes GitHub
+      et Discord qui lui sont liés : il peut créer et activer des workflows qui y publient. La déconnexion supprime
+      la session (ADR 0008) ;
+    - avec le mot de passe, il peut se reconnecter après la déconnexion.
+
+    Nous l'acceptons pour la démo, avec ces mesures : un compte AREA, un compte GitHub et un serveur Discord créés
+    pour la démo seulement, sans accès à nos vrais dépôts ni à nos vrais serveurs ; après la soutenance, le mot de
+    passe du compte de démo est changé (ou le compte supprimé), l'accès donné à l'application est révoqué dans les
+    réglages de GitHub, et le bot est retiré du serveur Discord de démo (ADR 0019). La règle vérifie la destination, pas le chemin : une adresse locale ne prouve
+    pas que le réseau est de confiance (Wi-Fi public, `10.x` d'un opérateur, VPN).
   - **une liste d'adresses à tenir juste** : une plage oubliée refuse une démo, une plage de trop envoie le jeton en
     clair. Chaque plage a son test.
   - **l'ADR 0004 perd un argument.** « Le HTTP en clair limité au build debug » ne vaut pas pour `dart:io`. Le choix
