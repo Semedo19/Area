@@ -130,8 +130,11 @@
     "retry": "Réessayer",
     "empty": "Vous n'avez pas encore de workflow. Le builder pour en créer arrive bientôt.",
     "trigger": "Déclencheur : {{name}}",
-    "reactions": "{{count}} réaction(s)",
-    "withCondition": "avec une condition",
+    "reactions": {
+      "one": "{{count}} réaction",
+      "other": "{{count}} réactions"
+    },
+    "withCondition": "avec une condition ({{then}} si vrai, {{else}} sinon)",
     "paused": "En pause : un service utilisé est à reconnecter.",
     "on": "Activé",
     "off": "Désactivé"

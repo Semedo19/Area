@@ -1,6 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { About, Workflow } from '@api';
@@ -78,10 +79,48 @@ describe('Workflows page', () => {
     const text = page.root().textContent ?? '';
     expect(text).toContain('Issue vers Discord');
     expect(text).toContain('Déclencheur : Nouvelle issue');
-    expect(text).toContain('2 réaction(s)');
-    expect(page.root().querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe(
-      'false',
-    );
+    expect(text).toContain('2 réactions');
+    const toggle = page.root().querySelector('[role="switch"]');
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    // Named by the workflow, not by its state, which aria-checked already gives.
+    const name = page.root().querySelector('#' + toggle?.getAttribute('aria-labelledby'));
+    expect(name?.textContent).toBe('Issue vers Discord');
+  });
+
+  it('writes one reaction in the singular, and each branch of a condition apart', async () => {
+    const page = await open();
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/workflows').flush([
+      workflow({
+        reactions: [{ id: 'node_1', type: 'discord.send_message', params: {} }],
+        condition: {
+          id: 'node_2',
+          params: { left: '{{ trigger.title }}', operator: 'contains', right: 'bug' },
+          then_reactions: [{ id: 'node_3', type: 'discord.send_message', params: {} }],
+          else_reactions: [],
+        },
+      } as Partial<Workflow>),
+    ]);
+    await page.settle();
+    const text = page.root().textContent ?? '';
+    expect(text).toMatch(/1 réaction\s+·/);
+    expect(text).toContain('avec une condition (1 si vrai, 0 sinon)');
+  });
+
+  it('asks the catalogue again on retry when it failed before', async () => {
+    const page = await open();
+    page.backend
+      .expectOne('/api/about.json')
+      .flush({ code: 'internal_error', message: 'x' }, { status: 500, statusText: 'Error' });
+    page.backend
+      .expectOne('/api/workflows')
+      .flush({ code: 'internal_error', message: 'x' }, { status: 500, statusText: 'Error' });
+    await page.settle();
+    (page.root().querySelector('[role="alert"] button') as HTMLButtonElement).click();
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/workflows').flush([workflow()]);
+    await page.settle();
+    expect(page.root().textContent).toContain('Déclencheur : Nouvelle issue');
   });
 
   it('falls back to the type id when the catalogue does not answer', async () => {
@@ -113,6 +152,7 @@ describe('Workflows page', () => {
       'Le serveur a rencontré une erreur.',
     );
     (page.root().querySelector('[role="alert"] button') as HTMLButtonElement).click();
+    page.backend.expectNone('/api/about.json');
     page.backend.expectOne('/api/workflows').flush([workflow()]);
     await page.settle();
     expect(page.root().textContent).toContain('Issue vers Discord');
@@ -130,6 +170,23 @@ describe('Workflows page', () => {
     await page.settle();
     expect(page.root().querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe('true');
     expect(page.root().textContent).toContain('Activé');
+    expect(page.root().querySelector('.form-error')).toBeNull();
+  });
+
+  it('turns an active workflow off', async () => {
+    const page = await open();
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/workflows').flush([workflow({ active: true })]);
+    await page.settle();
+    (page.root().querySelector('[role="switch"]') as HTMLButtonElement).click();
+    const req = page.backend.expectOne('/api/workflows/w1/deactivate');
+    expect(req.request.method).toBe('POST');
+    req.flush(workflow({ active: false }));
+    await page.settle();
+    expect(page.root().querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe(
+      'false',
+    );
+    expect(page.root().querySelector('.form-error')).toBeNull();
   });
 
   it('keeps a workflow off and names the service to link when activation is refused', async () => {
@@ -149,6 +206,28 @@ describe('Workflows page', () => {
       'false',
     );
     expect(page.root().textContent).toContain("Reliez d'abord le service GitHub.");
+  });
+
+  it('names the service to link in the language chosen after the error', async () => {
+    const page = await open();
+    const named = structuredClone(about) as About;
+    named.services[0].name = { fr: 'GitHub FR', en: 'GitHub EN' };
+    page.backend.expectOne('/api/about.json').flush(named);
+    page.backend.expectOne('/api/workflows').flush([workflow()]);
+    await page.settle();
+    (page.root().querySelector('[role="switch"]') as HTMLButtonElement).click();
+    page.backend
+      .expectOne('/api/workflows/w1/activate')
+      .flush(
+        { errors: [{ code: 'service_not_linked', path: 'trigger', args: { service: 'github' } }] },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+    await page.settle();
+    expect(page.root().textContent).toContain('GitHub FR');
+    TestBed.inject(TranslocoService).setActiveLang('en');
+    await page.settle();
+    expect(page.root().textContent).toContain('GitHub EN');
+    expect(page.root().textContent).not.toContain('GitHub FR');
   });
 
   it('names each service to link only once when several nodes use it', async () => {

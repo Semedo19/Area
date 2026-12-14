@@ -4,7 +4,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleChange, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Workflow, WorkflowsService } from '@api';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError, UiError } from '../../core/api-errors';
 import { Catalogue } from '../../core/catalogue';
@@ -61,10 +61,19 @@ type Load = 'loading' | 'ready' | 'failed';
                           }}
                           ·
                           {{
-                            'workflows.reactions' | transloco: { count: reactionCount(workflow) }
+                            reactionsKey(workflow.reactions.length)
+                              | transloco: { count: workflow.reactions.length }
                           }}
-                          @if (workflow.condition) {
-                            · {{ 'workflows.withCondition' | transloco }}
+                          @if (workflow.condition; as condition) {
+                            ·
+                            {{
+                              'workflows.withCondition'
+                                | transloco
+                                  : {
+                                      then: condition.then_reactions.length,
+                                      else: condition.else_reactions.length,
+                                    }
+                            }}
                           }
                         </p>
                         @if (workflow.active && workflow.paused) {
@@ -74,20 +83,24 @@ type Load = 'loading' | 'ready' | 'failed';
                           @if (errors()[workflow.id]; as err) {
                             <p class="form-error">
                               @for (m of err; track $index) {
-                                {{ m.key | transloco: m.params }}
+                                {{ m.key | transloco: withServiceName(m.params) }}
                               }
                             </p>
                           }
                         </div>
                       </div>
-                      <mat-slide-toggle
-                        [checked]="workflow.active"
-                        [disabled]="pending()[workflow.id]"
-                        [attr.aria-describedby]="'name-' + workflow.id"
-                        (change)="toggle(workflow, $event)"
-                      >
-                        {{ (workflow.active ? 'workflows.on' : 'workflows.off') | transloco }}
-                      </mat-slide-toggle>
+                      <div class="switch">
+                        <!-- The visible state repeats aria-checked: hidden from screen readers. -->
+                        <span aria-hidden="true">
+                          {{ (workflow.active ? 'workflows.on' : 'workflows.off') | transloco }}
+                        </span>
+                        <mat-slide-toggle
+                          [checked]="workflow.active"
+                          [disabled]="pending()[workflow.id]"
+                          [aria-labelledby]="'name-' + workflow.id"
+                          (change)="toggle(workflow, $event)"
+                        />
+                      </div>
                     </mat-card-content>
                   </mat-card>
                 </li>
@@ -137,6 +150,12 @@ type Load = 'loading' | 'ready' | 'failed';
     .form-error {
       margin-top: 0.5rem;
     }
+    .switch {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
     @media (max-width: 480px) {
       .item {
         flex-direction: column;
@@ -148,6 +167,7 @@ type Load = 'loading' | 'ready' | 'failed';
 export class Workflows implements OnInit {
   private readonly api = inject(WorkflowsService);
   protected readonly catalogue = inject(Catalogue);
+  private readonly transloco = inject(TranslocoService);
 
   protected readonly load = signal<Load>('loading');
   protected readonly loadError = signal<UiError | null>(null);
@@ -158,12 +178,13 @@ export class Workflows implements OnInit {
   >({});
 
   ngOnInit(): void {
-    void this.catalogue.load();
     void this.refresh();
   }
 
   protected async refresh(): Promise<void> {
     this.load.set('loading');
+    // A catalogue that failed earlier is asked again: the names come back with the list.
+    void this.catalogue.load();
     try {
       this.workflows.set(await firstValueFrom(this.api.listWorkflows()));
       this.load.set('ready');
@@ -173,15 +194,19 @@ export class Workflows implements OnInit {
     }
   }
 
-  protected reactionCount(workflow: Workflow): number {
-    return (
-      workflow.reactions.length +
-      (workflow.condition?.then_reactions.length ?? 0) +
-      (workflow.condition?.else_reactions.length ?? 0)
-    );
+  /** "1 réaction" or "3 réactions": the plural rule of the current language picks the key. */
+  protected reactionsKey(count: number): string {
+    return `workflows.reactions.${this.plural(count)}`;
   }
 
-  private withServiceName(
+  private plural(count: number): string {
+    return new Intl.PluralRules(this.transloco.getActiveLang()).select(count) === 'one'
+      ? 'one'
+      : 'other';
+  }
+
+  /** The service is named at display time, so its name follows a change of language. */
+  protected withServiceName(
     params: Readonly<Record<string, string>>,
   ): Readonly<Record<string, string>> {
     return params['service']
@@ -192,7 +217,7 @@ export class Workflows implements OnInit {
   protected async toggle(workflow: Workflow, event: MatSlideToggleChange): Promise<void> {
     const id = workflow.id;
     this.pending.update((p) => ({ ...p, [id]: true }));
-    this.errors.update((e) => ({ ...e, [id]: [] }));
+    this.errors.update((e) => Object.fromEntries(Object.entries(e).filter(([key]) => key !== id)));
     try {
       const request = event.checked
         ? this.api.activateWorkflow(id)
@@ -203,7 +228,7 @@ export class Workflows implements OnInit {
       event.source.checked = workflow.active;
       const uiError = toUiError(error);
       const messages = uiError.fields.length
-        ? uiError.fields.map((f) => ({ key: f.key, params: this.withServiceName(f.params) }))
+        ? uiError.fields.map((f) => ({ key: f.key, params: f.params }))
         : [{ key: uiError.key, params: {} }];
       this.errors.update((e) => ({ ...e, [id]: unique(messages) }));
     } finally {
