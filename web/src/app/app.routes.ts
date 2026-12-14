@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
+import { linkResultResolver } from './pages/subscription-callback/link-result';
 
 export const routes: Routes = [
   {
@@ -38,6 +39,8 @@ export const routes: Routes = [
     // No guard: without a session, the page says to sign in, and drops the result (ADR 0016).
     path: 'subscriptions/callback',
     title: 'title.callback',
+    // Read before the router rewrites the address (see linkResultResolver).
+    resolve: { result: linkResultResolver },
     loadComponent: () =>
       import('./pages/subscription-callback/subscription-callback').then(
         (m) => m.SubscriptionCallback,

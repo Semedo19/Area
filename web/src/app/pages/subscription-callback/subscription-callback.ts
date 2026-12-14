@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -9,6 +10,8 @@ import { firstValueFrom } from 'rxjs';
 import { toUiError } from '../../core/api-errors';
 import { Catalogue } from '../../core/catalogue';
 import { SessionService } from '../../core/session';
+import { SKIP_LOGIN_REDIRECT } from '../../core/skip-login-redirect';
+import { LinkResult } from './link-result';
 
 type State = 'linking' | 'linked' | 'denied' | 'signedOut' | 'failed';
 
@@ -84,12 +87,8 @@ export class SubscriptionCallback implements OnInit {
   protected readonly serviceName = signal('');
 
   async ngOnInit(): Promise<void> {
-    const result = new URLSearchParams(this.route.snapshot.fragment ?? '');
+    const { service, state, code, error } = this.route.snapshot.data['result'] as LinkResult;
     this.location.replaceState('/subscriptions/callback');
-    const service = result.get('service') ?? '';
-    const state = result.get('state');
-    const code = result.get('code');
-    const error = result.get('error');
 
     void this.catalogue.load();
     this.serviceName.set(service);
@@ -112,11 +111,21 @@ export class SubscriptionCallback implements OnInit {
       return;
     }
     try {
-      await firstValueFrom(this.api.completeSubscription(service, { state, code }));
+      // No redirect to /login on a 401: the router's address still holds the fragment, and the
+      // interceptor would put state and code in the query of /login (contract: never).
+      await firstValueFrom(
+        this.api.completeSubscription(service, { state, code }, 'body', false, {
+          context: new HttpContext().set(SKIP_LOGIN_REDIRECT, true),
+        }),
+      );
       await this.catalogue.load();
       this.serviceName.set(this.catalogue.name(service));
       this.state.set('linked');
     } catch (failure: unknown) {
+      if (failure instanceof HttpErrorResponse && failure.status === 401) {
+        this.state.set('signedOut');
+        return;
+      }
       this.fail(toUiError(failure).key);
     }
   }

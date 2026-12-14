@@ -8,6 +8,7 @@ import { About } from '@api';
 import { authInterceptor } from '../../core/auth.interceptor';
 import { translocoTesting } from '../../testing';
 import { unauthorized, user } from '../../testing-pages';
+import { linkResultResolver, readLinkResult } from './link-result';
 import { SubscriptionCallback } from './subscription-callback';
 
 const about = {
@@ -26,16 +27,38 @@ const about = {
   condition_operators: {},
 } as unknown as About;
 
+describe('readLinkResult', () => {
+  it('decodes the fragment once, so a code keeps its + & = and %', () => {
+    expect(readLinkResult('#service=github&state=s1&code=a%2Bb%26c%3Dd%2541')).toEqual({
+      service: 'github',
+      state: 's1',
+      code: 'a+b&c=d%41',
+      error: null,
+    });
+  });
+});
+
 describe('Subscription callback page', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
   async function open(fragment: string) {
     TestBed.configureTestingModule({
       imports: [translocoTesting],
       providers: [
-        provideRouter([{ path: 'subscriptions/callback', component: SubscriptionCallback }]),
+        provideRouter([
+          {
+            path: 'subscriptions/callback',
+            component: SubscriptionCallback,
+            resolve: { result: linkResultResolver },
+          },
+          { path: 'login', component: SubscriptionCallback },
+        ]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
     });
+    // As in the browser: the fragment arrives encoded, as the API's callback wrote it.
+    window.history.replaceState(null, '', `/subscriptions/callback#${fragment}`);
     const harness = await RouterTestingHarness.create(`/subscriptions/callback#${fragment}`);
     const backend = TestBed.inject(HttpTestingController);
     const root = () => harness.routeNativeElement as HTMLElement;
@@ -88,10 +111,36 @@ describe('Subscription callback page', () => {
       .flush({ code: 'unauthenticated', message: 'x' }, unauthorized);
     await page.settle();
     page.backend.expectNone('/api/subscriptions/github/complete');
-    expect(page.root().textContent).toContain('Connectez-vous, puis reliez le service à nouveau.');
+    expect(page.root().textContent).toContain(
+      "Vous n'êtes pas connecté. Connectez-vous, puis reliez le service à nouveau.",
+    );
     expect(page.root().querySelector('a')?.getAttribute('href')).toBe(
       '/login?returnUrl=%2Fservices',
     );
+  });
+
+  it('sends a code holding + & = and % exactly as the provider gave it', async () => {
+    const page = await open('service=github&state=s1&code=a%2Bb%26c%3Dd%2541');
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/me').flush(user);
+    await page.settle();
+    const req = page.backend.expectOne('/api/subscriptions/github/complete');
+    expect(req.request.body).toEqual({ state: 's1', code: 'a+b&c=d%41' });
+  });
+
+  it('gives up on a 401 from complete, without putting state or code in an address', async () => {
+    const page = await open('service=github&state=s1&code=c1');
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/me').flush(user);
+    await page.settle();
+    page.backend
+      .expectOne('/api/subscriptions/github/complete')
+      .flush({ code: 'unauthenticated', message: 'x' }, unauthorized);
+    await page.settle();
+    expect(page.root().textContent).toContain("Vous n'êtes pas connecté.");
+    const path = TestBed.inject(Location).path(true);
+    expect(path).toBe('/subscriptions/callback');
+    expect(path).not.toContain('c1');
   });
 
   it('explains an expired or foreign state', async () => {
