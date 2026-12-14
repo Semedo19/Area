@@ -2,13 +2,12 @@
 
 Usage : python3 schedule.py
 
-Règles (replanification du 03/12) :
-- rien n'est planifié avant le jour de la replanification (REPLAN), ni les jours de jalon (14/12, 18/01) ;
-- jusqu'à M2 : 6 h par jour de semaine (3 h le jour de la replanification), 2 h par jour de week-end ;
-- après M2 : 4 h par jour de semaine (20 h/semaine), 2 h du 21/12 au 01/01, rien le 25/12 ni le 01/01,
-  pas de week-end ;
-- Guillaume ne travaille ni le jeudi ni le vendredi ; après M2, il fait 6 h ses autres jours de semaine
-  (3 h pendant les fêtes) ;
+Règles (révision du 14/12, à M2) :
+- les tâches de M1 et de M2 sont faites (DONE) : rien n'est planifié avant le 15/12 (REPLAN), ni le 18/01 ;
+- 20 h par semaine pour chacun, sans week-end : les week-ends sont la réserve pour rattraper un retard ;
+- Orion, Lucas, Thiago : 4 h par jour du lundi au vendredi, rien le 25/12 ni le 01/01 (fériés) ; Lucas et Thiago
+  ne travaillent pas non plus les 24 et 31/12, Orion si (décidé le 14/12, sa marge est nulle) ;
+- Guillaume : rien du jeudi au dimanche, 7 h le lundi, 7 h le mardi, 6 h le mercredi ;
 - une personne enchaîne ses tâches une par une ; une dépendance entre deux personnes coûte un jour (revue et
   merge) ; à date égale, on prend d'abord une tâche marquée `first`, puis celle dont dépend la plus longue chaîne ;
 - phases : M2, puis M3 Must, M3 Should, M3 Could. Les tâches faites (DONE) gardent leur date.
@@ -22,11 +21,11 @@ from plan_data import DONE, FIXED, MEMBERS, T  # noqa: E402
 
 D0 = dt.date(2026, 11, 30)
 END = dt.date(2027, 1, 18)
-REPLAN = dt.date(2026, 12, 3)
+REPLAN = dt.date(2026, 12, 15)
 M2_DAY, M3_DAY = dt.date(2026, 12, 14), dt.date(2027, 1, 18)
-M2_START, M3_START = REPLAN, dt.date(2026, 12, 15)
-HOLIDAYS = (dt.date(2026, 12, 21), dt.date(2027, 1, 1))
+M2_START, M3_START = dt.date(2026, 12, 3), dt.date(2026, 12, 15)
 OFF = {dt.date(2026, 12, 25), dt.date(2027, 1, 1)}
+EVES = {dt.date(2026, 12, 24), dt.date(2026, 12, 31)}  # chômés pour Lucas et Thiago
 DEADLINE = {"M1": dt.date(2026, 11, 30), "M2": dt.date(2026, 12, 13), "M3": dt.date(2027, 1, 15)}
 PEOPLE = list(MEMBERS)
 
@@ -38,23 +37,18 @@ while d <= END:
 IDX = {d: i for i, d in enumerate(days)}
 
 
+GUILLAUME_DAYS = {0: 7, 1: 7, 2: 6}  # lundi, mardi, mercredi : 20 h
+
+
 def base_cap(p, d):
     """Heures de travail de p le jour d."""
-    if d < REPLAN or d in (M2_DAY, M3_DAY) or d in OFF:
+    if d < REPLAN or d in (M2_DAY, M3_DAY) or d.weekday() >= 5:
         return 0
-    weekend = d.weekday() >= 5
-    if p == "G" and d.weekday() in (3, 4):  # jeudi, vendredi
-        return 0
-    if d < M2_DAY:
-        if weekend:
-            return 2
-        return 3 if d == REPLAN else 6
-    if weekend:
-        return 0
-    holidays = HOLIDAYS[0] <= d <= HOLIDAYS[1]
     if p == "G":
-        return 3 if holidays else 6
-    return 2 if holidays else 4
+        return GUILLAUME_DAYS.get(d.weekday(), 0)
+    if d in OFF or (d in EVES and p in ("L", "T")):
+        return 0
+    return 4
 
 
 def owners(x):
@@ -154,8 +148,7 @@ late = [x for x in T if x["key"] not in DONE and days[x["e"]] > DEADLINE[x["ms"]
 fixed_conflicts = [(k, d) for k in FIXED for d in task[k]["deps"] if task[d]["e"] > task[k]["s"]]
 
 # Charge par membre et par période.
-periods = [("M2 (03/12→13/12)", M2_START, DEADLINE["M2"], "M2"),
-           ("M3 (15/12→15/01)", M3_START, DEADLINE["M3"], "M3")]
+periods = [("M3 (15/12→15/01)", M3_START, DEADLINE["M3"], "M3")]
 if __name__ == "__main__":
     for name, a, b, ms in periods:
         print(name)

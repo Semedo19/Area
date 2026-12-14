@@ -6,6 +6,9 @@ T Thiago, ALL les quatre, ou plusieurs initiales (« OLT »).
 
 Zones revues le 03/12 : Guillaume le web, Lucas le mobile, Thiago la base, Docker, la CI, les connecteurs
 et le worker, Orion le cœur du serveur. Les features additionnelles gardent leur porteur.
+
+Révision du 14/12 (M2) : les tâches fermées gardent leur date réelle de fermeture (DONE), ENG-RETRY sort de la
+sélection (R1 à R3 retirées), et les issues ouvertes depuis le 03/12 entrent dans le plan (fin du fichier).
 """
 
 MEMBERS = {
@@ -34,15 +37,29 @@ EPICS = {
 }
 
 # Tâches terminées : elles gardent leur date et ne sont plus planifiées.
-DONE = {"M1a": "2026-11-30", "M1b": "2026-11-30", "M1c": "2026-11-30", "M1d": "2026-11-30"}
+# Date = fermeture de l'issue (révision du 14/12).
+DONE = {
+    "M1a": "2026-11-30", "M1b": "2026-11-30", "M1c": "2026-11-30", "M1d": "2026-11-30",
+    "D1": "2026-12-07", "D2": "2026-12-04", "D3": "2026-12-04", "D4": "2026-12-07", "D5": "2026-12-05",
+    "D6": "2026-12-07", "D7": "2026-12-07", "D8": "2026-12-05", "D9": "2026-12-07", "D10": "2026-12-07",
+    "D11": "2026-12-09",
+    "F1": "2026-12-07", "F2": "2026-12-07", "F3": "2026-12-08", "F4": "2026-12-11", "F5": "2026-12-09",
+    "F6": "2026-12-12", "F7": "2026-12-08", "F8": "2026-12-11", "F9": "2026-12-09", "F10": "2026-12-07",
+    "C1": "2026-12-08", "C2": "2026-12-09", "C3": "2026-12-10", "C4": "2026-12-09",
+    "S1": "2026-12-07", "S2": "2026-12-11", "K1": "2026-12-12",
+    "N1": "2026-12-08", "N2": "2026-12-09", "N3": "2026-12-12", "N4": "2026-12-12", "N6": "2026-12-09",
+    "N7": "2026-12-11",
+    "X1": "2026-12-10", "X2": "2026-12-11", "X3": "2026-12-12", "X4": "2026-12-11", "X5": "2026-12-14",
+    "X7": "2026-12-11",
+    "V1": "2026-12-12", "V2": "2026-12-12", "V3": "2026-12-12",
+    "W1": "2026-12-08", "W2": "2026-12-13", "W3": "2026-12-14", "W4": "2026-12-14", "W5": "2026-12-14",
+    "MB1": "2026-12-07", "MB2": "2026-12-09",
+    "J1": "2026-12-09", "J3": "2026-12-13", "J4": "2026-12-14", "J5": "2026-12-14",
+}
 
-# Tâches à date fixe : réunions et jalons. Guillaume ne travaille ni le jeudi ni le vendredi :
-# l'intégration du 11/12 se fait sans lui, et les réunions de janvier tombent du lundi au mercredi.
+# Tâches à date fixe : réunions et jalons. Guillaume ne travaille que du lundi au mercredi après M2 :
+# les réunions de janvier tombent ces jours-là. Celles de M2 (D1, J4, X5, J5) sont faites (DONE).
 FIXED = {
-    "D1": "2026-12-07",
-    "J4": "2026-12-10",
-    "X5": "2026-12-11",
-    "J5": "2026-12-12",
     "J6": "2026-12-15",
     "J9": "2027-01-08",
     "D14": "2027-01-11", "J10": "2027-01-12", "J12": "2027-01-13",
@@ -221,7 +238,7 @@ t("W2", "E9", "G", 3, "M2", "Écrans d'inscription et de connexion",
 t("W4", "E9", "G", 2, "M2", "Écran des services : relier un compte par OAuth2",
   "W2 K1", "type:feat zone:web domain:services",
   done="Le compte GitHub se relie depuis le web", first=True)
-t("W5", "E9", "G", 4, "M3", "Builder v0 : trigger, condition, réactions, paramètres lus dans `about.json`",
+t("W5", "E9", "G", 4, "M2", "Builder v0 : trigger, condition, réactions, paramètres lus dans `about.json`",
   "W3 N3 N4", "type:feat zone:web domain:workflow",
   done="Le workflow MVP se crée depuis le web ; aucun catalogue codé en dur", first=True)
 
@@ -324,7 +341,13 @@ t("V11", "E8", "T", 1, "M3", "Contrôle des seuils : S ≥ 5 dont 3 en OAuth2, A
 # Exécution
 t("X8", "E7", "T", 3, "M3", "ENG-ASYNC : worker arrêté, travail mis en file, redémarrage sans perte",
   "X3", "type:test zone:server domain:hooks", feat="ENG-ASYNC",
-  done="Scénario rejouable en démo, test automatisé")
+  done="Scénario rejouable en démo, test automatisé\n"
+       "- Rattrapage `worker_lost` (`docs/architecture/failure-semantics.md`, §8) : une tâche périodique River passe "
+       "`failed` avec `worker_lost` chaque run `queued`, `running` ou `retrying` dont la tâche est terminée, "
+       "abandonnée, annulée ou absente, avec les nœuds suivants `skipped` (test sur PostgreSQL). C'est ce qui "
+       "débloque un run perdu au dernier essai, qui sinon reste `running` et bloque la modification de son workflow "
+       "(ADR 0007)\n"
+       "- Un run en cours d'exécution n'est jamais touché par ce rattrapage (test)")
 t("X9", "E7", "T", 2, "M3", "ENG-ASYNC : `docs/features/ENG-ASYNC.md`",
   "X8", "type:docs zone:docs", feat="ENG-ASYNC",
   done="Où observer chaque critère")
@@ -466,15 +489,48 @@ t("V10", "E8", "L", 6, "M3", "Actions et REActions au-delà de 10, puisées dans
   done="Chaque ajout a un workflow qui le justifie")
 
 # Could
-t("R1", "E7", "T", 6, "M3", "ENG-RETRY : retries bornés à délais croissants, politique en configuration",
-  "X3 D10", "type:feat zone:server", feat="ENG-RETRY", moscow="Could",
-  done="Politique annoncée avant la panne provoquée")
-t("R2", "E7", "T", 6, "M3", "ENG-RETRY : REActions à effet de bord protégées contre les doublons",
-  "R1", "type:feat zone:server", feat="ENG-RETRY", moscow="Could",
-  done="Mécanisme expliqué, test du double envoi")
-t("R3", "E7", "T", 6, "M3", "ENG-RETRY : dead letter, inspection et rejeu, `docs/features/ENG-RETRY.md`",
-  "R1", "type:feat zone:server", feat="ENG-RETRY", moscow="Could",
-  done="Run en dead letter rejoué avec succès après correction")
+# ENG-RETRY (R1 à R3) retirée de la sélection à M2 (`planning/moscow-features.md`, section 6).
 t("MB8", "E10", "G", 3, "M3", "3e langue sur les deux clients",
   "W10 MB6", "type:feat zone:web zone:mobile domain:i18n", moscow="Could",
   done="Parcours complet dans la 3e langue")
+
+# ================================================================ Révision du 14/12
+# Issues ouvertes après le 03/12, hors du découpage d'origine. Reliées à leur numéro dans le fichier d'état,
+# sans le marqueur du script : la synchronisation ne touche ni leur corps ni leurs assignés, seulement leurs
+# dates, leur estimation, leur taille et leur case. Estimations proposées le 14/12, à confirmer par le porteur.
+t("F14", "E2", "T", 1, "M3", "Dependabot pour les actions GitHub figées par SHA",
+  "", "type:ci zone:ci domain:security",
+  done="`.github/dependabot.yml` mergé, au moins `github-actions`")
+t("D15", "E1", "L", 1, "M3", "ADR 0019 : jeton GitHub sans expiration seulement pour une app créée avant le 5 janvier 2027",
+  "", "type:docs zone:docs domain:services external",
+  done="Statut de l'ADR 0019 relié à la limite ; app de l'équipe créée ou transférée avant le 05/01", first=True)
+t("S7", "E4", "O", 4, "M3", "Limite des tentatives de connexion et d'inscription (`429 too_many_requests`)",
+  "", "type:feat zone:server domain:auth domain:security needs-decision",
+  done="Au-delà du seuil, les opérations d'auth répondent 429 ; clé et seuils décidés")
+t("N10", "E6", "O", 1, "M3", "Catalogue : vérifier qu'un service offre au moins deux composants",
+  "V5", "type:test zone:server domain:catalogue",
+  done="Le test échoue si on retire un composant d'un service")
+t("N11", "E6", "O", 3, "M3", "Décider : borne du nombre de nœuds et de paramètres d'un workflow",
+  "", "type:feat zone:server domain:workflow needs-decision contract",
+  done="Décision écrite, contrat et validation alignés")
+t("X10", "E7", "T", 3, "M3", "Planificateur : une interrogation d'Action au-delà du délai bloque sa surveillance",
+  "", "type:fix zone:server domain:hooks",
+  done="Une interrogation trop longue ne bloque plus la surveillance")
+t("V12", "E8", "T", 3, "M3", "Discord : le bot quitte l'ancien serveur quand l'utilisateur en relie un autre",
+  "", "type:feat zone:server domain:services",
+  done="Relier un autre serveur fait partir le bot de l'ancien, si personne d'autre ne l'a relié")
+t("V13", "E8", "L", 1, "M3", "ADR 0019 : vérifier le commentaire d'une issue sur un dépôt d'organisation sans approbation",
+  "", "type:docs zone:docs domain:services external",
+  done="Résultat écrit dans la preuve de l'ADR 0019")
+t("W11", "E9", "G", 3, "M3", "Web : pause d'un workflow désactivé, repli de l'adresse de retour et 404 au basculement",
+  "", "type:fix zone:web domain:workflow",
+  done="Les trois écarts relevés en revue sont corrigés et testés")
+t("W12", "E9", "G", 2, "M3", "Web : session oubliée après un 401 sur complete, et repli du nom des services",
+  "", "type:fix zone:web domain:services",
+  done="Les finitions relevées en revue sont corrigées et testées")
+t("MB9", "E10", "L", 4, "M3", "Mobile : appliquer l'ADR 0024, http:// seulement vers une adresse locale",
+  "", "type:feat zone:mobile domain:security",
+  done="Chaque plage acceptée et refusée a son test ; vérifié sur l'APK du compose")
+t("P5", "E12", "O", 2, "M3", "Purge des sessions expirées",
+  "", "type:feat zone:server domain:security", feat="SEC-GDPR", moscow="Should",
+  done="Les sessions expirées disparaissent sans intervention ; rétention notée dans l'inventaire")

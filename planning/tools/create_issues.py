@@ -514,7 +514,10 @@ def sync():
         for p in problems:
             print(f"  - {p}")
         sys.exit(1)
-    keys = [k for k in EPIC_KEYS] + [x["key"] for x in TASKS if x["key"] not in s.DONE]
+    # Une épopée sans issue dont toutes les tâches sont faites (E0, le rendu M1) n'a rien à synchroniser.
+    open_epics = [k for k in EPIC_KEYS
+                  if state.get(k) or any(x["key"] not in s.DONE for x in TASKS if x["epic"] == k)]
+    keys = open_epics + [x["key"] for x in TASKS if x["key"] not in s.DONE]
     missing = [k for k in keys if not state.get(k)]
     if missing:
         sys.exit(f"issues absentes du fichier d'état : {missing}. Crée-les d'abord (sans --sync).")

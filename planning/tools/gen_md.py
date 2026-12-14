@@ -50,19 +50,16 @@ def issue(key):
 
 
 def capacity_table():
-    rows = ["| Membre | Capacité M2 | Planifié M2 | Capacité M3 | Must M3 | Should M3 | Could M3 | Total M3 |",
-            "|---|---|---|---|---|---|---|---|"]
-    a2, b2 = s.IDX[s.M2_START], s.IDX[s.DEADLINE["M2"]]
+    rows = ["| Membre | Capacité M3 | Must | Should | Could | Total | Marge |",
+            "|---|---|---|---|---|---|---|"]
     a3, b3 = s.IDX[s.M3_START], s.IDX[s.DEADLINE["M3"]]
     for p in s.PEOPLE:
-        c2 = sum(s.CAP0[p][a2:b2 + 1])
         c3 = sum(s.CAP0[p][a3:b3 + 1])
-        mine = [x for x in s.T if p in s.owners(x)]
-        m2 = sum(x["h"] for x in mine if x["ms"] == "M2")
-        m3 = {c: sum(x["h"] for x in mine if x["ms"] == "M3" and x["moscow"] == c) for c in ("Must", "Should", "Could")}
+        mine = [x for x in s.T if p in s.owners(x) and x["ms"] == "M3" and x["key"] not in s.DONE]
+        m3 = {c: sum(x["h"] for x in mine if x["moscow"] == c) for c in ("Must", "Should", "Could")}
         tot = sum(m3.values())
         flag = " ⚠" if tot > c3 else ""
-        rows.append(f"| {NAME[p]} | {c2} h | {m2} h | {c3} h | {m3['Must']} h | {m3['Should']} h | {m3['Could']} h | **{tot} h**{flag} |")
+        rows.append(f"| {NAME[p]} | {c3} h | {m3['Must']} h | {m3['Should']} h | {m3['Could']} h | **{tot} h**{flag} | {c3 - tot} h |")
     return "\n".join(rows)
 
 
@@ -85,14 +82,9 @@ def tasks_tables():
         out.append("|---|---|---|---|---|---|---|---|---|")
         for x in ts:
             key = x["key"] + (f" ({issue(x['key'])})" if x["key"] in NUM else "")
-            out.append(f"| {key} | {x['title']} | {who(x)} | {x['h']} | {x['ms']} | {x['moscow']} | {span(x)} | {deps(x)} | {x['done']} |")
+            out.append(f"| {key} | {x['title']} | {who(x)} | {x['h']} | {x['ms']} | {x['moscow']} | {span(x)} | {deps(x)} | {x['done'].replace(chr(10) + '- ', ' ; ')} |")
         out.append("")
     return "\n".join(out)
-
-
-def deferred_list():
-    keys = ["W5", "S3", "N5", "H1", "X6", "K2", "K3", "SS1", "F11", "DP1"]
-    return "\n".join(f"| {k} | {s.task[k]['title']} | {who(s.task[k])} | {span(s.task[k])} |" for k in keys)
 
 
 def overflow_table():
@@ -126,7 +118,6 @@ if __name__ == "__main__":
     md = (tpl.replace("{CAPACITY}", capacity_table())
              .replace("{EPICS}", epics_table())
              .replace("{TASKS}", tasks_tables())
-             .replace("{DEFERRED}", deferred_list())
              .replace("{OVERFLOW}", overflow_table())
              .replace("{MUST_END}", must_end())
              .replace("{N_TASKS}", str(len(s.T)))

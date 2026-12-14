@@ -7,8 +7,23 @@ Livrables M1 couverts (`area-project.pdf`) :
 Ce fichier est aussi le `board-project.md` de l'exercice kanban du bootstrap : notre board, avec nos propres
 limites.
 
-**Statut** : validé en équipe le 30/11 (tâche M1b), replanifié le 03/12. L'outil est GitHub Project
-(`planning/pm-tool-comparison.md`).
+**Statut** : validé en équipe le 30/11 (tâche M1b), replanifié le 03/12, puis à M2 le 14/12. L'outil est GitHub
+Project (`planning/pm-tool-comparison.md`).
+
+**Révision du 14/12 (M2).**
+- **Ce qui a changé** :
+  - les tâches de M2 sont faites et gardent leur date réelle ; le builder v0 (W5) est revenu dans M2 ;
+  - ENG-RETRY sort de la sélection (R1 à R3 retirées), et SEC-GDPR passe avant ENG-ADMIN ;
+  - douze issues ouvertes depuis le 03/12 entrent dans le plan (28 h), sous les clés F14, D15, S7, N10, N11, X10,
+    V12, V13, W11, W12, MB9 et P5 ;
+  - la capacité de M3 : 20 h par semaine pour chacun, fêtes comprises, week-ends en réserve ; Guillaume du lundi
+    au mercredi ; les 24 et 31/12 chômés, sauf pour Orion.
+- **Pourquoi** : le bilan de M2 et la révision de la sélection de features. L'analyse complète, avec la preuve et le
+  coût de chaque changement depuis M1, est dans `planning/m2-change-analysis.md`.
+- **Ce que ça coûte** : Orion est planifié à 100 % jusqu'au 15/01 et travaille les 24 et 31/12, et les fêtes ne
+  sont plus allégées.
+
+  Le détail est dans les sections 6 à 8.
 
 **Révision du 03/12.**
 - **Ce qui a changé** :
@@ -126,22 +141,23 @@ donc vide : on propose de la supprimer.
 
 ## 6. Comment les dates sont calculées
 
-Hypothèses, depuis la révision du 03/12 :
-- **Point de départ** : rien n'est planifié avant le 03/12. Les tâches de M1 sont faites et gardent leur date.
-- **Jusqu'à M2** : 6 h par jour de semaine, et 3 h le 03/12, déjà entamé. Les deux week-ends comptent 2 h par jour.
-- **Après M2** : 20 h par semaine, soit 4 h par jour de semaine, sans week-end. Du 21/12 au 01/01, le rythme est
-  divisé par deux, et on ne travaille ni le 25/12 ni le 01/01.
-- **Guillaume** ne travaille ni le jeudi ni le vendredi. Après M2, il fait 6 h ses autres jours de semaine (3 h
-  pendant les fêtes).
-- **Jours de jalon** : rien n'est planifié le 14/12 ni le 18/01.
-- **Taille des tâches** : au plus 4 h jusqu'à M2, au plus 8 h après. Les tâches de M3 sont redécoupées à M2,
-  quand on en saura plus.
+Hypothèses, depuis la révision du 14/12 :
+- **Point de départ** : rien n'est planifié avant le 15/12. Les tâches de M1 et de M2 sont faites et gardent leur
+  date de fermeture.
+- **Après M2** : 20 h par semaine pour chacun, fêtes comprises. Orion, Lucas et Thiago font 4 h par jour du lundi
+  au vendredi, sauf le 25/12 et le 01/01, fériés. Lucas et Thiago ne travaillent pas non plus les 24 et 31/12 ;
+  Orion si, parce que sa marge est nulle.
+- **Guillaume** ne travaille que du lundi au mercredi : 7 h le lundi, 7 h le mardi, 6 h le mercredi.
+- **Week-ends** : rien n'y est planifié. C'est la réserve de chacun pour rattraper un retard.
+- **Jours de jalon** : rien n'est planifié le 18/01.
+- **Taille des tâches** : au plus 8 h. Les estimations de M3 n'ont pas été revues à M2 (voir
+  `planning/m2-change-analysis.md`, section 4).
 - **Une dépendance entre deux personnes coûte au moins un jour** : le temps de la revue et du merge.
 - **Ordre des tâches** : chacun enchaîne ses tâches une par une. À date égale, passent d'abord les tâches qui en
   débloquent d'autres (ADR, images Docker, polling), puis celle dont dépend la plus longue chaîne de travail.
 - **Ordre des cases** : à M3, toutes les Must d'un membre passent avant ses Should, et ses Should avant ses Could.
-- **Réunions et jalons à date fixe** : 07/12, 10/12, 11/12, 12/12, 15/12, puis 08/01, 11/01, 12/01 et 13/01.
-  Toutes tombent un jour où Guillaume travaille, sauf l'intégration du 11/12, faite sans lui.
+- **Réunions et jalons à date fixe** : 15/12, puis 08/01, 11/01, 12/01 et 13/01. Celles à quatre tombent un jour
+  où Guillaume travaille.
 - **Non compté** : revues de PR, points d'équipe et imprévus. C'est la marge.
 
 Au total : {N_TASKS} tâches et {TOTAL_H} h de travail planifié, réunions comprises.
@@ -153,86 +169,36 @@ découpage, on modifie ce fichier, puis on régénère ce document (`planning/to
 
 {CAPACITY}
 
-Capacité de M2 : du 03/12 au 13/12, week-ends compris. Capacité de M3 : du 15/12 au 15/01. Les heures planifiées
-comptent les réunions à quatre.
+Capacité de M3 : du 15/12 au 15/01, week-ends exclus. Les heures planifiées comptent les réunions à quatre.
 
-### M2 : ce qu'on livre
+### M2 : bilan
 
-- **Serveur** :
-  - Docker Compose avec PostgreSQL, le serveur, le worker et la file de travail ;
-  - inscription et connexion locales ;
-  - abonnement OAuth2 à GitHub ;
-  - API des workflows, avec la structure vérifiée à l'enregistrement ;
-  - `about.json`, le nœud condition et la substitution des key paths ;
-  - polling dédupliqué, et exécution des runs par le worker ;
-  - description OpenAPI servie, avec son interface.
-- **Web** : inscription, connexion, relier son compte GitHub, liste et activation des workflows.
-- **Mobile** : adresse du serveur réglable, connexion, liste et activation des workflows, APK produit par le
-  Compose.
-- **Workflow de bout en bout** : une issue GitHub déclenche une condition sur son label, puis un message Discord et
-  un commentaire sur l'issue. Il tourne sans client ouvert. Pour la démo, on le crée depuis l'interface de l'API.
-- **CI** : lint, tests et build du serveur (avec `govulncheck`), du web et du mobile.
-- **Docs** : les ADR de M2, la doc d'architecture v0 et le plan mis à jour.
+M2 a livré ce qui était prévu, et le builder v0 en plus : 54 tâches planifiées, toutes fermées au 14/12. Elles ont
+fini en moyenne 1,5 jour après leur date cible. Onze issues de M2 hors du découpage ont aussi été fermées, et dix ADR non
+prévus écrits. L'analyse complète est dans `planning/m2-change-analysis.md`.
 
-Catalogue observable à M2 : 8 points sur 19, au-dessus du tiers exigé (6,3).
-- ENG-ADR (1) : les ADR D2 à D10.
-- ENG-ASYNC (3) : file, worker et exécution hors de la requête.
-- ENG-EXT (2) : interface et registre des nœuds, `about.json`.
-- SYS-SECRETS (1) : `.env.example`.
-- SEC-DEPS (1) : `govulncheck` dans la CI.
+## 8. M3 : tout tient, mais sans marge pour Orion
 
-Ne tient pas avant M2, et passe juste après :
-
-| Clé | Reporté après M2 | Qui | Dates |
-|---|---|---|---|
-{DEFERRED}
-
-Le builder v0 (W5) est le seul élément du parcours web qui manque. Guillaume n'a que 26 h avant M2 : il ne
-travaille ni le jeudi ni le vendredi, et ne peut commencer le web que le samedi 05/12.
-
-### M2 : aucune marge
-
-Week-ends compris, M2 demande 158 h pour 167 h de capacité, soit 95 %. Tout le monde finit sa dernière tâche M2 le
-12 ou le 13/12. Les week-ends ne sont donc pas une réserve : ils sont déjà planifiés.
-
-L'intégration de bout en bout (X5) a lieu le vendredi 11/12 avec Orion, Lucas et Thiago. L'exécuteur des runs (X3)
-et l'API des workflows (N4) finissent le matin même. La répétition de la démo (J5) se fait à quatre le samedi 12/12.
-
-Les chaînes les plus fragiles :
-- **Le contrat** : D3 → C1 → C2 (Lucas, 03/12 → 08/12), puis S2 (Orion, 09/12), puis N4 (Orion, 10/12 → 11/12),
-  puis X5. L'inscription et la connexion attendent le code généré depuis le contrat, et l'API des workflows
-  attend la connexion et le schéma de la base (N2, Thiago).
-- **La file de travail** : D7 → F2 → X1 → X2 → X3 (Thiago, 03/12 → 11/12). C'est la question d'architecture de
-  Thiago, et elle porte ENG-ASYNC.
-- **Le web** : D2, puis W1 → W2 → W3 (Guillaume, 05/12 → 08/12). L'écran des services (W4) attend le flux OAuth
-  d'Orion (K1, 10/12) et se fait le week-end du 12-13/12.
-
-Ce qui casse M2 en premier, et la parade :
-- **Un ADR qui tarde.** D3, D5, D7 et D8 bloquent le reste. Leurs porteurs les tranchent le 03 ou le 04/12, avec
-  le statut « proposé ». L'équipe les valide en relisant la PR, sans attendre la réunion du 07/12.
-- **Le contrat (C1) qui tarde.** Il bloque le serveur et les deux clients. Lucas le livre d'abord pour l'auth et les
-  workflows, puis l'étend dans des PR dédiées. Les clients avancent contre un mock dérivé du contrat.
-- **Une revue qui traîne.** Avec la limite de Need review à 3, une PR qui attend passe avant toute nouvelle tâche.
-
-## 8. M3 : les Should et les Could ne tiennent pas toutes
-
-Les Must tiennent : chacun a fini les siennes avant les répétitions du 11 au 13/01, sauf Thiago, qui finit le
-15/01 sans marge. Dernière tâche Must de chacun : {MUST_END}.
-
-Les Should et les Could démarrent après les Must de leur porteur, entre le 05/01 et le 15/01. Seules celles de
-Lucas tiennent avant le 15/01 :
+Avec la capacité de la révision du 14/12, chaque tâche de M3 trouve sa place avant le 15/01. Dernière tâche Must de
+chacun : {MUST_END}.
 
 {OVERFLOW}
 
-Or une feature incomplète compte 0. SEC-GDPR et ENG-ADMIN, à moitié faites, ne rapporteraient rien.
+Ce qui a rendu ça possible :
+- **ENG-RETRY retirée** : 18 h qu'on n'aurait de toute façon pas planifiées ;
+- **20 h par semaine pendant les fêtes**, au lieu de la moitié : 16 h de plus pour Orion, 8 h pour Lucas et
+  Thiago, qui ne travaillent pas les 24 et 31/12 ;
+- **Guillaume à 20 h sur trois jours**, au lieu de 18 h : 27 h de plus pour lui sur M3, fêtes comprises.
 
-**À trancher à M2**, dernière occasion de changer la sélection (J5). Trois pistes, à chiffrer avec le plan mis à
-jour :
-1. Retirer ENG-RETRY (Could) et une Should, et reporter leurs heures sur les Should restantes.
-2. Garder la sélection, mais démarrer chaque Should plus tôt, en sachant qu'une Must risque alors de glisser.
-3. Augmenter le temps passé sur le projet en janvier, si chacun le peut.
-
-Le seuil D ≥ 8 n'est pas en jeu : les Must valent 11 points.
+Ce qui reste fragile :
+- **Orion est planifié à 100 %**, 24 et 31/12 compris : sa dernière Should (SEC-GDPR) finit le 15/01. Sans ces
+  deux jours, trois tâches de SEC-GDPR (P2, P4, P5) passaient après le 15/01. Si une tâche glisse, il prend sur
+  ses week-ends. Si ça ne suffit pas, Guillaume, qui garde 21 h libres, reprend la partie web de l'export de
+  SEC-GDPR (P2), ce qui respecte l'ordre décidé à M2 : SEC-GDPR passe avant ENG-ADMIN.
+- **Les estimations de M3 datent de M1.** M2 a montré des retards d'un jour et demi en moyenne, et des tâches
+  qu'aucun plan ne prévoyait. Les week-ends sont la réserve pour ça.
+- **L'app GitHub de l'équipe doit exister avant le 05/01** (D15) : après, GitHub ne donne plus de jeton sans
+  expiration, et l'ADR 0019 en dépend.
 
 ## 9. Épopées
 
@@ -243,6 +209,6 @@ Chaque épopée est une issue parente. Ses tâches en sont les sous-issues.
 ## 10. Tâches par épopée
 
 Chaque tâche garde sa clé (D5, N1…), suivie du numéro de son issue une fois créée.
-« **ne tient pas** » : la tâche ne trouve pas de place avant le 15/01 (section 8).
+« **ne tient pas** » : la tâche ne trouve pas de place avant le 15/01 (section 8). « fait » : l'issue est fermée.
 
 {TASKS}
