@@ -34,6 +34,8 @@ tags:
     description: The catalogue of the node types, for the API (ADR 0012)
   - name: subscriptions
     description: Linking a service to a user (ADR 0016)
+  - name: actions
+    description: Actions polled for the scheduler
   - name: reactions
     description: REActions executed for the worker
   - name: workflows
@@ -233,6 +235,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReactionFailure"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /actions/poll:
+    post:
+      operationId: pollAction
+      tags: [actions]
+      summary: Poll an Action for the owner of a watch
+      description: |
+        Asks an Action for its items at or after `since` (ADR 0010), with the Subscription of
+        `user_id` to the service of the Action, as `executeReaction` does for a REAction. The
+        connectors check the parameters against the declaration of the node type, call the
+        service, and check each item against the declaration.
+
+        An item without an id, without a date, or whose keys do not match the declaration is left
+        out of `occurrences` and listed in `rejected`, so that it does not hold back the valid items
+        of the same poll. The scheduler logs it.
+
+        A failure of the Action is an answer, not an error of this API: `422` with the code that the
+        connector chose in the closed list of `ReactionErrorCode` (ADR 0013). The scheduler then
+        records nothing and keeps the cursor of the watch, so the next cycle reads the same items
+        again. When the service refuses the token (`token_rejected`), the connectors pause the
+        Subscription (`needs_reconnect`), as for a REAction, and the scheduler stops polling its
+        watches until the user links the service again.
+
+        The connectors keep no cursor: the scheduler owns it, and sends `since` on every call.
+        `watch_id` only ties the logs of the scheduler and of the connectors together.
+      x-callers: [scheduler]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollActionRequest"
+      responses:
+        "200":
+          description: The Action answered.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollResult"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CallerNotAllowed"
+        "422":
+          description: The Action failed, as its connector classified it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActionFailure"
         "500":
           $ref: "#/components/responses/InternalError"
   /workflows/validate:
@@ -654,6 +708,93 @@ components:
         message:
           type: string
           description: Readable detail, without any token nor secret, recorded in the step.
+        retryable:
+          type: boolean
+          description: Whether a new try is worth it (temporary failure).
+    PollActionRequest:
+      type: object
+      additionalProperties: false
+      required: [watch_id, user_id, node_type, params, since]
+      properties:
+        watch_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+          description: Owner of the Subscription of the watch, whose Subscription to the service is used.
+        node_type:
+          type: string
+          description: Identifier of the Action in the catalogue, such as `github.issue_opened`.
+        params:
+          type: object
+          x-open: true
+          additionalProperties: true
+          description: Parameters of the trigger, each with its declared JSON type. Never a key path.
+        since:
+          type: string
+          format: date-time
+          description: The oldest date of an item wanted, inclusive.
+    PollResult:
+      type: object
+      additionalProperties: false
+      required: [occurrences, rejected]
+      properties:
+        occurrences:
+          type: array
+          description: The valid items, in the order the Action returned them.
+          items:
+            $ref: "#/components/schemas/Occurrence"
+        rejected:
+          type: array
+          description: The items left out because they do not match the declaration of the Action.
+          items:
+            $ref: "#/components/schemas/RejectedItem"
+    Occurrence:
+      type: object
+      additionalProperties: false
+      required: [id, at, outputs]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          description: Stable id of the item in the service, by which the scheduler deduplicates it (ADR 0010).
+        at:
+          type: string
+          format: date-time
+          description: Date of the item, compared with the activation of each workflow.
+        outputs:
+          type: object
+          x-open: true
+          additionalProperties: true
+          description: Keys published by the trigger, as its declaration gives them.
+    RejectedItem:
+      type: object
+      additionalProperties: false
+      required: [index, id, reason]
+      properties:
+        index:
+          type: integer
+          description: Position of the item in the answer of the Action.
+        id:
+          type: string
+          description: Id of the item, empty when the id itself is missing.
+        reason:
+          type: string
+          description: What does not match the declaration, never a value of the item.
+    ActionFailure:
+      type: object
+      additionalProperties: false
+      description: |
+        A failed poll. Its codes are those of a REAction (`ReactionErrorCode`): the same table of
+        ADR 0013 applies to every call of a node to its service.
+      required: [code, message, retryable]
+      properties:
+        code:
+          $ref: "#/components/schemas/ReactionErrorCode"
+        message:
+          type: string
+          description: Readable detail, without any token nor secret, which the scheduler logs.
         retryable:
           type: boolean
           description: Whether a new try is worth it (temporary failure).
