@@ -1,6 +1,7 @@
-# MoSCoW des features — version finale de l'équipe
+# MoSCoW des features — version de l'équipe, révisée à M2
 
-Tri commun, fait après la mise en commun des tris individuels de chaque membre.
+Tri commun, fait après la mise en commun des tris individuels de chaque membre, puis révisé à M2 (14/12) :
+ENG-RETRY sort de la sélection, et SEC-GDPR passe avant ENG-ADMIN (section 6). La sélection est désormais gelée.
 Source : `docs/subject/project/area-additional_features.pdf` (critères) et `area-project.pdf` (catégories, seuils).
 
 ## 1. Ce que veut dire chaque case
@@ -35,7 +36,7 @@ au-delà du titre, les dépendances et ce qui recoupe le socle obligatoire.
 | ENG-ADR | 1 | Recoupe les ADR déjà prévus à M1. ≥ 3 ADR dont un sur le moteur ; n'importe quel membre doit décrire le produit sous une option rejetée. | **Must** | Guillaume | Les ADR sont déjà dus pour M1 ; le travail en plus est de savoir défendre les options rejetées. |
 | ENG-ASYNC | 3 | Broker ou file existante + worker séparé, arrêtable sans perte. Impose la forme de l'exécution des hooks : l'ADR correspondant reste à écrire. Un service de plus dans le compose. | **Must** | Thiago | Un partenaire lent ne bloque plus l'API, et un worker arrêté ne perd pas le travail en attente. Tranche du même coup la façon d'exécuter les hooks. |
 | ENG-EXT | 2 | Recoupe le socle (about.json, abstractions, HOWTOCONTRIBUTE). Discipline git : le commit du dernier nœud ne touche que ce nœud et son enregistrement. Ajout d'un nœud en direct en soutenance. | **Must** | Orion | Recoupe le socle, et rend bon marché l'ajout de services et d'Actions/REActions (voir le périmètre facultatif plus bas). |
-| ENG-RETRY | 2 | Sans broker. Retry borné à délais croissants, idempotence des REActions à effet de bord, dead letter + rejeu. | **Could** | Thiago | Complète ENG-ASYNC : une erreur passagère d'un tiers se rattrape sans doubler l'effet de bord. Dépend de la sémantique d'échec d'un nœud, à trancher par ADR. |
+| ENG-RETRY | 2 | Sans broker. Retry borné à délais croissants, idempotence des REActions à effet de bord, dead letter + rejeu. | Won't | — | Retirée à M2 → section 4 |
 | ENG-TEMPLATES | 3 | Export/import d'AREA sans jetons, rattachement aux subscriptions de l'importeur, rejet des fichiers altérés, format versionné. | Won't | — | → section 4 |
 | SEC-AUTH | 2 | Allow list de redirections, rejet des callbacks rejoués, protection contre l'interception du code **aussi sur mobile**, rate limit et journal. | Won't | — | → section 4 |
 | SEC-CRYPTO | 2 | Jetons tiers (stockés de toute façon par le socle) chiffrés avec un chiffrement authentifié, clé hors dépôt et hors BDD, rotation documentée, altération détectée. | **Must** | Orion | Les jetons tiers sont la donnée la plus sensible et le socle les stocke de toute façon. Rend presque gratuit le critère « jetons » de SYS-BACKUP. |
@@ -63,14 +64,15 @@ Périmètre facultatif du socle (le reste du socle n'est pas négociable) :
 Les pourcentages portent sur l'effort du **catalogue** seulement, le socle obligatoire est à part.
 L'effort est estimé d'après la difficulté du sujet (1, 2, 3), qui inclut tests et documentation.
 
-| Case | Part visée | Points (part réelle sur 19) | Justification |
+| Case | Part visée | Points (part réelle sur 17) | Justification |
 |---|---|---|---|
-| Must | 60 % | 11 (58 %) | Ce qu'on promet. Les 40 % restants sont ce qu'on peut sacrifier pour sauver les Must quand une estimation casse. |
-| Should | 25 % | 6 (32 %) | Coupée en second : absorbe une deuxième mauvaise semaine, ou une Must qui coûte le double de prévu. Plus que le repère de 20 % parce qu'une Should est une feature qu'on veut faire. |
-| Could | 15 % | 2 (11 %) | Coupée en premier, sans regret. 15 % ≈ une semaine sur les sept qui restent : absorbe à elle seule une mauvaise semaine sans toucher aux Should. |
+| Must | 60 % | 11 (65 %) | Ce qu'on promet. Les 40 % restants sont ce qu'on peut sacrifier pour sauver les Must quand une estimation casse. |
+| Should | 25 % | 6 (35 %) | Coupée en second : absorbe une deuxième mauvaise semaine, ou une Must qui coûte le double de prévu. Plus que le repère de 20 % parce qu'une Should est une feature qu'on veut faire. |
+| Could | 15 % | 0 (0 %) | Coupée en premier, sans regret. 15 % ≈ une semaine sur les sept qui restent : absorbe à elle seule une mauvaise semaine sans toucher aux Should. ENG-RETRY, seule Could, est sortie à M2. |
 
-**Écart à la cible.** La case Should est plus grosse que visé et la Could plus petite. À elles deux, elles
-gardent 42 % de l'effort hors Must, au-dessus des 40 % visés.
+**Écart à la cible.** À M1, la case Should était plus grosse que visé et la Could plus petite : à elles deux,
+elles gardaient 42 % de l'effort hors Must. Depuis M2, la case Could est vide et les Should ne gardent que 35 %,
+sous les 40 % visés. C'est le coût de la révision (section 6) : la première coupe touche désormais une Should.
 
 **Pourquoi 60 % et pas plus.** Nos estimations seront optimistes :
 - si la stack retenue vient des spikes, personne dans l'équipe n'a déjà livré avec (spike Rust : 15 min perdues sur la seule installation d'axum) ;
@@ -80,10 +82,11 @@ gardent 42 % de l'effort hors Must, au-dessus des 40 % visés.
 Le sujet le dit : un plan où tout est Must ne peut pas absorber une seule mauvaise semaine.
 
 **Deux protections distinctes.** La marge par scénario (section 1) protège le seuil D ≥ 8 si une Must échoue.
-Les 40 % hors Must protègent le calendrier, pour qu'on ait le temps de finir les Must.
+La part hors Must (40 % à M1, 35 % depuis M2) protège le calendrier, pour qu'on ait le temps de finir les Must.
 
 **Ordre de sacrifice.** Could d'abord, puis Should, jamais Must. M2 (14/12) étant la dernière révision possible
-de la sélection, une Could pas commencée à M2 sort de la sélection à ce moment-là.
+de la sélection, une Could pas commencée à M2 sort de la sélection à ce moment-là. Entre les Should, ENG-ADMIN
+est sacrifiée avant SEC-GDPR (décidé à M2, section 6).
 
 **Approximation assumée.** On raisonne en semaines alors que les pourcentages portent sur l'effort du
 catalogue, qui partage ce temps avec le socle. Ça donne un ordre de grandeur, pas un planning.
@@ -96,8 +99,8 @@ périmètre facultatif du socle ne compte pas dans D.
 | Guillaume | ENG-ADR (1), SYS-HEALTH (1) | ENG-ADMIN (2) | — | 4 | Une 3e langue |
 | Lucas | SYS-SECRETS (1) | SYS-BACKUP (2) | — | 3 | Plus de 5 services / plus de 10 Actions + REActions |
 | Orion | ENG-EXT (2), SEC-CRYPTO (2) | SEC-GDPR (2) | — | 6 | — |
-| Thiago | ENG-ASYNC (3), SEC-DEPS (1) | — | ENG-RETRY (2) | 6 | — |
-| **Total** | 11 | 6 | 2 | 19 | |
+| Thiago | ENG-ASYNC (3), SEC-DEPS (1) | — | — | 4 | — |
+| **Total** | 11 | 6 | 0 | 17 | |
 
 Dépendances entre porteurs, à caler dans le découpage des tâches :
 - SYS-HEALTH (Guillaume) surveille le broker et le worker d'ENG-ASYNC (Thiago).
@@ -155,6 +158,14 @@ Pour chaque élément : pourquoi pas cette fois. Les features qui partagent la m
     charger le mobile.
   - *Candidate à M2* : une fois ENG-ASYNC livrée, l'état d'exécution persistant existe déjà et AI-REVIEW
     devient beaucoup moins chère.
+- **ENG-RETRY** (retirée à M2, section 6) : jamais commencée, et son porteur n'avait aucune heure pour elle
+  avant le 15/01.
+  - *Ce que le socle garde* : la sémantique d'échec de l'ADR 0013. Une erreur temporaire est réessayée par la
+    file, dans un budget d'essais par run, et un run en échec définitif reste en dead letter.
+  - *Ce qu'on perd* : la politique d'essais et de délais en configuration, la protection des REActions à effet
+    de bord contre les doublons, l'inspection et le rejeu de la dead letter tels que la feature les demande. Comme
+    l'ADR 0013 l'a accepté pour ce cas, une REAction peut être exécutée deux fois après un délai dépassé ou un
+    worker arrêté en plein appel.
 - **ENG-TEMPLATES** : 3 points pour une feature isolée, dont aucune autre ne profite. ENG-ASYNC occupe déjà la
   place du gros chantier de la sélection.
 - **SEC-AUTH** : seule feature SEC qui ajoute du travail côté mobile (protection contre l'interception du code
@@ -176,8 +187,55 @@ Pour chaque élément : pourquoi pas cette fois. Les features qui partagent la m
 
 ## 5. Contrôles
 
-- [x] La case Won't n'est pas vide : 13 features, justifiées en section 4.
+- [x] La case Won't n'est pas vide : 14 features depuis M2, justifiées en section 4.
 - [x] Points Must : 11 ; plus grosse Must : ENG-ASYNC (3) ; Must sans elle : 8 (doit rester ≥ 8, atteint pile).
-- [x] Domaines couverts : Must ENG 6, SEC 3, SYS 2 ; sélection totale ENG 10, SEC 5, SYS 4 ; AI 0.
+- [x] Domaines couverts : Must ENG 6, SEC 3, SYS 2 ; sélection totale ENG 8, SEC 5, SYS 4 ; AI 0.
 - [x] Chaque feature retenue a un responsable (section 2), et chacun des 4 membres en porte au moins une (section 3).
 - [x] Chaque membre sait défendre chaque ligne « Pourquoi » à voix haute.
+- [x] Révision de M2 : la seule Could pas commencée est sortie, et l'ordre entre les Should est fixé (section 6).
+
+## 6. Révision de M2 (14/12)
+
+Dernière occasion de changer la sélection : elle est gelée après cette date.
+
+**Décision de l'équipe.**
+- ENG-RETRY (Could, 2 points, Thiago) sort de la sélection et passe en Won't.
+- On ajoute des heures en janvier, avant le 15/01, pour finir les deux Should qui ne tenaient pas : environ 8 h
+  pour Orion (SEC-GDPR) et 6 h pour Guillaume (ENG-ADMIN).
+- SEC-GDPR passe avant ENG-ADMIN : si ces heures ne suffisent pas, ENG-ADMIN est sacrifiée la première.
+- Le reste de la sélection est confirmé tel quel.
+
+**La preuve qui l'a fait changer.** Le découpage replanifié le 03/12 (`planning/board-project.md`, section 8)
+place toutes les Must avant les répétitions du 11 au 13/01, mais pas toutes les Should et Could :
+
+| Feature | Case | Porteur | Heures | Planifiées avant le 15/01 | Manque |
+|---|---|---|---|---|---|
+| SEC-GDPR | Should | Orion | 17 h | 9 h | 8 h |
+| ENG-ADMIN | Should | Guillaume | 20 h | 14 h | 6 h |
+| SYS-BACKUP | Should | Lucas | 10 h | 10 h | — |
+| ENG-RETRY | Could | Thiago | 18 h | 0 h | 18 h |
+
+Une feature incomplète compte 0 : sans changement, SEC-GDPR et ENG-ADMIN risquaient de ne rien rapporter, pour
+des heures quand même dépensées.
+
+**Pourquoi ces choix.**
+- *Retirer ENG-RETRY* : c'est notre règle (section 3), une Could pas commencée à M2 sort. Aucune de ses tâches n'a
+  démarré, et Thiago finit ses Must le 15/01 sans marge. La retirer ne libère aucune heure : elle acte un travail
+  qui n'aurait pas été fait.
+- *Ajouter des heures plutôt que retirer une Should* : il ne manque que 6 à 8 h à chacune, et retirer l'une ne
+  libérait que les heures de son porteur, pas celles qui manquent à l'autre.
+- *SEC-GDPR avant ENG-ADMIN* : SEC-GDPR prolonge SEC-CRYPTO, une Must du même porteur (suppression et révocation
+  des jetons), et touche les données personnelles de chaque utilisateur. ENG-ADMIN ajoute une partie du produit
+  dont aucune autre feature ne dépend.
+
+**Ce que ça coûte.**
+- 2 points de moins dans la sélection (19 → 17). Le seuil D ≥ 8 n'en dépend pas : les Must valent 11 points, et
+  encore 8 sans ENG-ASYNC.
+- La case Could est vide : plus rien ne se coupe « sans regret ». La première coupe touche une Should, ENG-ADMIN.
+- Environ 14 h de plus en janvier pour Orion et Guillaume, pendant les fêtes.
+- Les doublons de REActions et le rejeu outillé de la dead letter restent hors du produit (section 4).
+
+**Revu à cette occasion, sans changement.**
+- AI-REVIEW, notée candidate à M2 (section 4) : elle n'entre pas, les Should manquent déjà d'heures.
+- SEC-SSRF : aucune des Actions et REActions retenues (`planning/services-actions-reactions.md`) ne prend une URL
+  fournie par l'utilisateur. Elle reste en Won't.
