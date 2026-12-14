@@ -9,7 +9,7 @@ type Texts = Readonly<Record<string, string>>;
 @Injectable({ providedIn: 'root' })
 export class Catalogue {
   private readonly api = inject(CatalogueService);
-  private readonly lang = toSignal(inject(TranslocoService).langChanges$, { initialValue: 'fr' });
+  private readonly lang = toSignal(inject(TranslocoService).langChanges$, { requireSync: true });
   private readonly about = signal<About | null>(null);
   private readonly names = computed(() => indexNames(this.about()));
   private loading: Promise<boolean> | null = null;

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -58,7 +58,6 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
                         mat-flat-button
                         type="button"
                         [disabled]="pending() === service.id"
-                        [attr.aria-describedby]="'service-' + service.id"
                         (click)="connect(service)"
                       >
                         {{
@@ -67,6 +66,8 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
                             : 'services.connect'
                           ) | transloco
                         }}
+                        <!-- Read as « Relier GitHub »: each button names its service. -->
+                        <span class="visually-hidden">{{ catalogue.text(service.name) }}</span>
                       </button>
                     }
                   </mat-card-content>
@@ -119,6 +120,14 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
     .form-error {
       margin-top: 0.5rem;
     }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     @media (max-width: 480px) {
       .item {
         flex-direction: column;
@@ -143,6 +152,15 @@ export class Services implements OnInit {
 
   ngOnInit(): void {
     void this.refresh();
+  }
+
+  /**
+   * Back from the consent page, the browser may restore this page from its cache, with the
+   * button still disabled by connect(): enable it again.
+   */
+  @HostListener('window:pageshow')
+  protected onPageShow(): void {
+    this.pending.set(null);
   }
 
   protected async refresh(): Promise<void> {

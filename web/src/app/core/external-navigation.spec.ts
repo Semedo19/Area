@@ -19,8 +19,11 @@ describe('ExternalNavigation', () => {
     expect(assign).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=s');
   });
 
-  it.each(['javascript:alert(1)', 'data:text/html,x', 'not a url', ''])('refuses %j', (url) => {
-    expect(navigation.go(url)).toBe(false);
-    expect(assign).not.toHaveBeenCalled();
-  });
+  it.each(['http://github.com/login', 'javascript:alert(1)', 'data:text/html,x', 'not a url', ''])(
+    'refuses %j',
+    (url) => {
+      expect(navigation.go(url)).toBe(false);
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -6,7 +6,7 @@ import { inject, Injectable } from '@angular/core';
 export class ExternalNavigation {
   private readonly document = inject(DOCUMENT);
 
-  /** Opens url in this tab; refuses anything but an http or https address. */
+  /** Opens url in this tab; refuses anything but an https address. */
   go(url: string): boolean {
     let target: URL;
     try {
@@ -14,7 +14,8 @@ export class ExternalNavigation {
     } catch {
       return false;
     }
-    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+    // The consent pages of the services are all served over https.
+    if (target.protocol !== 'https:') {
       return false;
     }
     this.document.location.assign(target.href);

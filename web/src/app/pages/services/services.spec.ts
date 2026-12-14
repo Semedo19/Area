@@ -72,7 +72,7 @@ describe('Services page', () => {
   }
 
   const buttons = (root: HTMLElement) =>
-    [...root.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    [...root.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim());
 
   it('lists the services of the catalogue, with a link button only for OAuth2', async () => {
     const page = await ready();
@@ -82,7 +82,7 @@ describe('Services page', () => {
     expect(text).toContain('Non relié');
     expect(text).toContain('Minuteur');
     expect(text).toContain('Aucune liaison nécessaire');
-    expect(buttons(page.root())).toEqual(['Relier']);
+    expect(buttons(page.root())).toEqual(['Relier GitHub']);
   });
 
   it('shows a linked service without a button', async () => {
@@ -94,7 +94,7 @@ describe('Services page', () => {
   it('offers to reconnect a service whose access was refused', async () => {
     const page = await ready([{ service: 'github', state: 'needs_reconnect' }]);
     expect(page.root().textContent).toContain('À reconnecter');
-    expect(buttons(page.root())).toEqual(['Reconnecter']);
+    expect(buttons(page.root())).toEqual(['Reconnecter GitHub']);
   });
 
   it('asks the API for the consent page, then opens it', async () => {
@@ -106,6 +106,20 @@ describe('Services page', () => {
     req.flush({ authorization_url: 'https://github.com/login/oauth/authorize?state=s' });
     await page.settle();
     expect(go).toHaveBeenCalledWith('https://github.com/login/oauth/authorize?state=s');
+  });
+
+  it('enables the button again when the browser restores the page after the consent page', async () => {
+    const page = await ready();
+    const button = () => page.root().querySelector('button') as HTMLButtonElement;
+    button().click();
+    page.backend
+      .expectOne('/api/subscriptions/github/authorize')
+      .flush({ authorization_url: 'https://github.com/login/oauth/authorize?state=s' });
+    await page.settle();
+    expect(button().disabled).toBe(true);
+    window.dispatchEvent(new Event('pageshow'));
+    await page.settle();
+    expect(button().disabled).toBe(false);
   });
 
   it('explains why the consent page could not be prepared', async () => {
