@@ -96,19 +96,20 @@ const about = {
 } as unknown as About;
 
 describe('Builder page', () => {
-  async function open() {
+  async function open(url = '/workflows/new') {
     TestBed.configureTestingModule({
       imports: [translocoTesting],
       providers: [
         provideRouter([
           { path: 'workflows/new', component: Builder },
+          { path: 'workflows/:id/edit', component: Builder },
           { path: 'workflows', component: List },
         ]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
       ],
     });
-    const harness = await RouterTestingHarness.create('/workflows/new');
+    const harness = await RouterTestingHarness.create(url);
     const backend = TestBed.inject(HttpTestingController);
     const root = () => harness.routeNativeElement as HTMLElement;
     const settle = async () => {
@@ -387,5 +388,117 @@ describe('Builder page', () => {
     page.backend.expectOne('/api/about.json').flush(about);
     await page.settle();
     expect(page.root().querySelector('#trigger-type')).not.toBeNull();
+  });
+
+  describe('editing a workflow', () => {
+    const stored = {
+      id: 'w1',
+      version: 3,
+      name: 'Issues urgentes',
+      active: false,
+      paused: false,
+      pause_policy: 'process',
+      next_node_seq: 5,
+      created_at: '2026-12-14T10:00:00Z',
+      updated_at: '2026-12-14T10:00:00Z',
+      trigger: { type: 'github.issue_opened', params: { repo: 'octo/demo' } },
+      reactions: [
+        { id: 'node_1', type: 'discord.send_message', params: { channel: '123', text: 'Salut' } },
+      ],
+      condition: {
+        id: 'node_2',
+        params: { left: '{{ trigger.labels }}', operator: 'contains', right: 'urgent' },
+        then_reactions: [
+          {
+            id: 'node_4',
+            type: 'github.comment_issue',
+            params: { repo: 'octo/demo', number: '{{ trigger.number }}', text: 'Ok' },
+          },
+        ],
+        else_reactions: [],
+      },
+    };
+
+    async function edit(workflow: object = stored) {
+      const page = await open('/workflows/w1/edit');
+      page.backend.expectOne('/api/about.json').flush(about);
+      await page.settle();
+      page.backend.expectOne('/api/workflows/w1').flush(workflow);
+      await page.settle();
+      return page;
+    }
+
+    const value = (root: HTMLElement, id: string) =>
+      (root.querySelector(`#${id}`) as HTMLInputElement).value;
+
+    it('fills the builder with the stored workflow, keeping the ids of its nodes', async () => {
+      const page = await edit();
+      expect(page.root().querySelector('h1')?.textContent).toContain('Modifier le workflow');
+      expect(value(page.root(), 'workflow-name')).toBe('Issues urgentes');
+      expect(value(page.root(), 'trigger-repo')).toBe('octo/demo');
+      expect(value(page.root(), 'node_1-text')).toBe('Salut');
+      expect(value(page.root(), 'condition-left')).toBe('{{ trigger.labels }}');
+      expect(value(page.root(), 'condition-right')).toBe('urgent');
+      expect(value(page.root(), 'node_4-number')).toBe('{{ trigger.number }}');
+    });
+
+    it('saves with PUT and the version read, and numbers a new node from next_node_seq', async () => {
+      const page = await edit();
+      await page.type('node_1-text', 'Bonjour');
+      await page.click('Ajouter une réaction');
+      await page.choose('node_5-type', 'discord.send_message');
+      await page.type('node_5-channel', '456');
+      await page.type('node_5-text', 'Encore');
+      await page.submit();
+      const req = page.backend.expectOne('/api/workflows/w1');
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body.version).toBe(3);
+      expect(req.request.body.reactions.map((r: { id: string }) => r.id)).toEqual([
+        'node_1',
+        'node_5',
+      ]);
+      expect(req.request.body.reactions[0].params.text).toBe('Bonjour');
+      expect(req.request.body.condition.then_reactions[0].id).toBe('node_4');
+      req.flush(stored);
+      await page.settle();
+      expect(TestBed.inject(Router).url).toBe('/workflows');
+    });
+
+    it('does not let an active workflow be saved, and says why', async () => {
+      const page = await edit({ ...stored, active: true });
+      expect(page.root().textContent).toContain('Ce workflow est actif');
+      const save = [...page.root().querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Enregistrer'),
+      );
+      expect(save?.disabled).toBe(true);
+    });
+
+    it('offers to reload a workflow changed elsewhere since it was read', async () => {
+      const page = await edit();
+      await page.submit();
+      page.backend
+        .expectOne('/api/workflows/w1')
+        .flush(
+          { code: 'workflow_modified', message: 'x' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await page.settle();
+      expect(page.root().textContent).toContain('Le workflow a changé entre-temps.');
+      await page.click('Recharger le workflow');
+      page.backend.expectOne('/api/workflows/w1').flush({ ...stored, version: 4, name: 'Neuf' });
+      await page.settle();
+      expect(value(page.root(), 'workflow-name')).toBe('Neuf');
+    });
+
+    it('says when the workflow does not exist', async () => {
+      const page = await open('/workflows/w1/edit');
+      page.backend.expectOne('/api/about.json').flush(about);
+      await page.settle();
+      page.backend
+        .expectOne('/api/workflows/w1')
+        .flush({ code: 'not_found', message: 'x' }, { status: 404, statusText: 'Not Found' });
+      await page.settle();
+      expect(page.root().querySelector('[role="alert"]')?.textContent).toContain('introuvable');
+    });
   });
 });

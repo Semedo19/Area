@@ -36,6 +36,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/builder/builder').then((m) => m.Builder),
   },
   {
+    path: 'workflows/:id/edit',
+    title: 'title.editWorkflow',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/builder/builder').then((m) => m.Builder),
+  },
+  {
     path: 'services',
     title: 'title.services',
     canActivate: [authGuard],

@@ -1,5 +1,5 @@
 <section class="builder">
-  <h1>{{ 'builder.title' | transloco }}</h1>
+  <h1>{{ (editing ? 'builder.editTitle' : 'builder.title') | transloco }}</h1>
 
   @switch (load()) {
     @case ('loading') {
@@ -7,13 +7,16 @@
     }
     @case ('failed') {
       <div class="form-error" role="alert">
-        <p>{{ 'services.catalogueUnavailable' | transloco }}</p>
+        <p>{{ loadError()?.key ?? 'services.catalogueUnavailable' | transloco }}</p>
         <button mat-stroked-button type="button" (click)="refresh()">
           {{ 'workflows.retry' | transloco }}
         </button>
       </div>
     }
     @case ('ready') {
+      @if (active()) {
+        <p class="form-error" role="status">{{ 'builder.activeNotice' | transloco }}</p>
+      }
       @if (problems().length > 0) {
         <div #summary class="form-error summary" role="alert" tabindex="-1">
           <ul>
@@ -34,6 +37,11 @@
               </li>
             }
           </ul>
+          @if (stale()) {
+            <button mat-stroked-button type="button" (click)="refresh()">
+              {{ 'builder.reload' | transloco }}
+            </button>
+          }
         </div>
       }
 
@@ -57,7 +65,7 @@
 
         <section class="chain" aria-labelledby="reactions-title">
           <h2 id="reactions-title">{{ 'builder.reactions' | transloco }}</h2>
-          @for (node of reactions.controls; track node.controls.id.value; let i = $index) {
+          @for (node of reactions.controls; track node; let i = $index) {
             <app-node-editor
               [node]="node"
               kind="reaction"
@@ -142,11 +150,7 @@
             @for (branch of branches; track branch) {
               <section class="branch" [attr.aria-labelledby]="branch + '-title'">
                 <h3 [id]="branch + '-title'">{{ 'builder.' + branch + 'Branch' | transloco }}</h3>
-                @for (
-                  node of cond.controls[branch].controls;
-                  track node.controls.id.value;
-                  let i = $index
-                ) {
+                @for (node of cond.controls[branch].controls; track node; let i = $index) {
                   <app-node-editor
                     [node]="node"
                     kind="reaction"
@@ -178,7 +182,7 @@
 
         <div class="form-actions">
           <a mat-button routerLink="/workflows">{{ 'builder.cancel' | transloco }}</a>
-          <button mat-flat-button type="submit" [disabled]="pending()">
+          <button mat-flat-button type="submit" [disabled]="pending() || active()">
             {{ 'builder.save' | transloco }}
           </button>
         </div>

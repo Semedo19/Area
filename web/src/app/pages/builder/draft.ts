@@ -175,3 +175,38 @@ export function toWorkflowInput(
   }
   return input;
 }
+
+/** The field values for the stored values of a node: the inverse of toParams. */
+export function fromParams(
+  spec: AboutNodeType | undefined,
+  params: Readonly<Record<string, unknown>>,
+): Record<string, ParamValue> {
+  const raw: Record<string, ParamValue> = {};
+  for (const param of spec?.params ?? []) {
+    const value = params[param.id];
+    if (value === undefined || value === null) {
+      continue;
+    }
+    if (param.type === 'boolean' && typeof value === 'boolean') {
+      raw[param.id] = value;
+    } else if (Array.isArray(value)) {
+      raw[param.id] = value.map(String).join('\n');
+    } else {
+      raw[param.id] = String(value);
+    }
+  }
+  return raw;
+}
+
+/** A node form holding a stored node: its id, its type, then the fields of that type. */
+export function storedNode(
+  node: { readonly id: string; readonly type: string; readonly params: Record<string, unknown> },
+  lookup: Lookup,
+): NodeForm {
+  const form = nodeForm(node.id);
+  const spec = lookup(node.type);
+  form.controls.type.setValue(node.type);
+  setNodeType(form, spec);
+  form.controls.params.patchValue(fromParams(spec, node.params));
+  return form;
+}
