@@ -2,6 +2,7 @@ import { FormArray } from '@angular/forms';
 import { AboutNodeType } from '@api';
 import {
   conditionForm,
+  fromParams,
   nodeForm,
   setNodeType,
   toParams,
@@ -94,5 +95,17 @@ describe('builder draft', () => {
         else_reactions: [],
       },
     });
+  });
+
+  it('reads back the values it writes: number, list, boolean and key path', () => {
+    const stored = {
+      count: 3.5,
+      tags: ['bug', 'urgent'],
+      urgent: true,
+      note: 'Salut {{ trigger.title }}',
+    };
+    expect(toParams(kitchenSink, fromParams(kitchenSink, stored))).toEqual(stored);
+    const byKeyPath = { count: '{{ trigger.number }}', urgent: false };
+    expect(toParams(kitchenSink, fromParams(kitchenSink, byKeyPath))).toEqual(byKeyPath);
   });
 });

@@ -203,7 +203,8 @@ export class NodeEditor implements OnInit {
 
   protected choices(service: AboutService): readonly AboutNodeType[] {
     const nodes = this.kind() === 'action' ? service.actions : service.reactions;
-    return nodes.filter((node) => !node.deprecated);
+    // A stored workflow keeps a type that became deprecated (ADR 0012): it stays offered.
+    return nodes.filter((node) => !node.deprecated || node.id === this.typeValue());
   }
 
   protected typeChanged(): void {

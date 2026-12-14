@@ -45,3 +45,18 @@ legend {
   margin: 0;
   padding-left: 1.25rem;
 }
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+.notice p {
+  margin: 0;
+  flex: 1 1 20rem;
+}

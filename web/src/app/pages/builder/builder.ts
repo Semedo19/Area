@@ -23,20 +23,21 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { Router, RouterLink } from '@angular/router';
-import { WorkflowsService } from '@api';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Workflow, WorkflowsService } from '@api';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
-import { toUiError } from '../../core/api-errors';
+import { toUiError, UiError } from '../../core/api-errors';
 import { Catalogue } from '../../core/catalogue';
 import { Message, messages } from '../../core/form-errors';
 import {
   ConditionForm,
-  conditionForm,
   NodeForm,
-  nodeForm,
-  toWorkflowInput,
   VisibleKey,
+  conditionForm,
+  nodeForm,
+  storedNode,
+  toWorkflowInput,
   visibleKeys,
 } from './draft';
 import { NodeEditor } from './node-editor';
@@ -75,6 +76,15 @@ export class Builder implements OnInit {
   protected readonly catalogue = inject(Catalogue);
   protected readonly messages = messages;
 
+  /** The workflow being changed, or null when a new one is created. */
+  private readonly workflowId = inject(ActivatedRoute).snapshot.paramMap.get('id');
+  protected readonly editing = this.workflowId !== null;
+  /** Read with the workflow and sent back: the server refuses a stale one (workflow_modified). */
+  private version = 0;
+  protected readonly active = signal(false);
+  protected readonly loadError = signal<UiError | null>(null);
+  protected readonly stale = signal(false);
+
   protected readonly load = signal<Load>('loading');
   protected readonly pending = signal(false);
   protected readonly problems = signal<readonly Problem[]>([]);
@@ -94,7 +104,9 @@ export class Builder implements OnInit {
   private readonly revision = signal(0);
 
   constructor() {
-    this.reactions.push(nodeForm(this.newId()));
+    if (!this.editing) {
+      this.reactions.push(nodeForm(this.newId()));
+    }
   }
 
   ngOnInit(): void {
@@ -103,7 +115,66 @@ export class Builder implements OnInit {
 
   protected async refresh(): Promise<void> {
     this.load.set('loading');
-    this.load.set((await this.catalogue.load()) ? 'ready' : 'failed');
+    this.loadError.set(null);
+    if (!(await this.catalogue.load())) {
+      this.load.set('failed');
+      return;
+    }
+    if (this.workflowId) {
+      try {
+        this.fill(await firstValueFrom(this.api.getWorkflow(this.workflowId)));
+      } catch (error: unknown) {
+        this.loadError.set(toUiError(error));
+        this.load.set('failed');
+        return;
+      }
+    }
+    this.load.set('ready');
+  }
+
+  /** Turns the workflow off so that it can be edited, then reads it again. */
+  protected async deactivate(): Promise<void> {
+    if (!this.workflowId || this.pending()) {
+      return;
+    }
+    this.pending.set(true);
+    try {
+      await firstValueFrom(this.api.deactivateWorkflow(this.workflowId));
+      await this.refresh();
+    } catch (error: unknown) {
+      this.showServerErrors(error);
+      this.focusSummary();
+    } finally {
+      this.pending.set(false);
+    }
+  }
+
+  /** Puts a stored workflow in the forms, keeping the ids of its nodes. */
+  private fill(workflow: Workflow): void {
+    const lookup = (type: string) => this.catalogue.nodeType(type);
+    this.version = workflow.version;
+    this.active.set(workflow.active);
+    this.stale.set(false);
+    this.problems.set([]);
+    this.name.setValue(workflow.name);
+    const trigger = storedNode({ id: 'trigger', ...workflow.trigger }, lookup);
+    this.trigger.setControl('type', trigger.controls.type);
+    this.trigger.setControl('params', trigger.controls.params);
+    this.reactions.clear();
+    workflow.reactions.forEach((node) => this.reactions.push(storedNode(node, lookup)));
+    const stored = workflow.condition;
+    if (stored) {
+      const condition = conditionForm(stored.id);
+      condition.patchValue({ ...stored.params, right: stored.params.right ?? '' });
+      stored.then_reactions.forEach((n) => condition.controls.then.push(storedNode(n, lookup)));
+      stored.else_reactions.forEach((n) => condition.controls.else.push(storedNode(n, lookup)));
+      this.condition.set(condition);
+    } else {
+      this.condition.set(null);
+    }
+    // New nodes go on from the server's counter, never below it (contract).
+    this.nextId = workflow.next_node_seq;
+    this.revision.update((n) => n + 1);
   }
 
   protected changed(): void {
@@ -270,7 +341,13 @@ export class Builder implements OnInit {
         condition,
         (type) => this.catalogue.nodeType(type),
       );
-      await firstValueFrom(this.api.createWorkflow(input));
+      if (this.workflowId) {
+        await firstValueFrom(
+          this.api.updateWorkflow(this.workflowId, { ...input, version: this.version }),
+        );
+      } else {
+        await firstValueFrom(this.api.createWorkflow(input));
+      }
       await this.router.navigateByUrl('/workflows');
     } catch (error: unknown) {
       this.showServerErrors(error);
@@ -327,6 +404,8 @@ export class Builder implements OnInit {
   /** Puts each error of the server under its field, and lists all of them in the summary. */
   private showServerErrors(error: unknown): void {
     const uiError = toUiError(error);
+    // Changed elsewhere since it was read: saving again would fail the same way.
+    this.stale.set(uiError.code === 'workflow_modified');
     if (uiError.fields.length === 0) {
       this.problems.set([{ where: '', message: { key: uiError.key, params: {} } }]);
       return;
