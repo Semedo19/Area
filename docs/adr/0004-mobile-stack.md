@@ -1,6 +1,7 @@
 # 0004. Framework du client mobile Android
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; corrigé par l'ADR 0024 sur un point : le HTTP en clair n'est pas limité au build debug pour
+  notre client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
 - **Pourquoi un ADR :** le framework mobile fixe le langage, la chaîne de build de l'APK, le client OpenAPI, l'outil
@@ -26,7 +27,7 @@ Trois spikes de 30 minutes (`spikes/react-native/SPIKE.md`, `spikes/flutter/SPIK
 | ------ | ------- | ---- | ------ |
 | Flutter (Dart) | 100 | deux dépendances, seule la permission INTERNET ; vérifications d'accessibilité automatiques dans les tests ; outil de traduction officiel | Dart nouveau pour l'équipe ; SDK et NDK lourds ; framework en transition (`material_ui`) |
 | Kotlin + Jetpack Compose | 88 | natif Android, très peu de dépendances ; Lint bloque les traductions manquantes ; build le plus léger | critère 1 du spike non atteint ; aucun test écrit pendant le spike |
-| React Native (TypeScript, Expo) | 81 | critère 1 atteint en ~15 minutes ; générateur OpenAPI TypeScript mûr | ~440 paquets npm ; permissions inutilisées par défaut ; HTTP en clair jusque dans le build release |
+| React Native (TypeScript, Expo) | 81 | critère 1 atteint en ~15 minutes ; générateur OpenAPI TypeScript mûr | ~440 paquets npm ; permissions inutilisées par défaut ; HTTP en clair jusque dans le build release (vrai aussi pour Flutter, voir l'ADR 0024) |
 
 ## Décision
 
@@ -34,7 +35,8 @@ Trois spikes de 30 minutes (`spikes/react-native/SPIKE.md`, `spikes/flutter/SPIK
 
 Raisons qui ont tranché (détail dans `decision/recommendation-mobile.md`) :
 - **Sécurité côté client** (poids 5) : deux dépendances seulement, la seule permission INTERNET, et le HTTP en clair
-  limité au build debug.
+  limité au build debug. Ce dernier point est faux pour notre client : les manifestes Android ne contrôlent pas
+  `dart:io`, et c'est l'app qui limite le HTTP en clair (ADR 0024).
 - **Tests** : seul framework à avoir produit des tests pendant le spike, dont l'appel réseau sans serveur
   (`MockClient`) et des vérifications d'accessibilité automatiques (`meetsGuideline`), précieuses pour le WCAG AA.
 
