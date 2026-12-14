@@ -162,7 +162,7 @@
     "title": "Liaison d'un service",
     "linking": "Liaison en cours…",
     "linked": "{{service}} est relié.",
-    "signedOut": "Votre session a expiré. Connectez-vous, puis reliez le service à nouveau.",
+    "signedOut": "Vous n'êtes pas connecté. Connectez-vous, puis reliez le service à nouveau.",
     "toLogin": "Se connecter",
     "toServices": "Retour à mes services",
     "oauth": {

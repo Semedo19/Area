@@ -34,7 +34,7 @@ export class Catalogue {
   /** The name of a service or node type, or its id when the catalogue does not know it. */
   name(id: string): string {
     const texts = this.names().get(id);
-    return texts ? this.text(texts) : id;
+    return (texts && this.text(texts)) || id;
   }
 
   /** A text of the catalogue in the current language, else in English. */

@@ -162,7 +162,7 @@
     "title": "Linking a service",
     "linking": "Linking…",
     "linked": "{{service}} is linked.",
-    "signedOut": "Your session has expired. Sign in, then link the service again.",
+    "signedOut": "You are not signed in. Sign in, then link the service again.",
     "toLogin": "Sign in",
     "toServices": "Back to my services",
     "oauth": {
