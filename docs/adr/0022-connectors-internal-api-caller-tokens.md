@@ -56,7 +56,7 @@
   opérations publiques de l'API (#37).
 - **chemins** : l'API interne est servie sous `/internal`, sur le port du service, jamais publié sur l'hôte.
 - **première opération** : `GET /internal/health`, permise à l'API, pour SYS-HEALTH. Les opérations métier arrivent
-  avec leurs tickets (#39, #48, #49), chacune avec ses appelants.
+  avec leurs tickets (#39, #48, #230), chacune avec ses appelants.
 
 Raisons qui ont tranché :
 - **Moindre privilège** : un jeton volé dans le planificateur ne relie aucun compte, et celui de l'API n'exécute
@@ -105,7 +105,8 @@ Options écartées, pour ce projet :
     les touche tous les deux.
 - **Neutres :**
   - le planificateur et le worker liront leur jeton quand leur première opération existera (#48, #49). Les
-    connecteurs exigent déjà les trois, pour que la configuration ne change plus ensuite ;
+    connecteurs exigent déjà les trois, pour que la configuration ne change plus ensuite. Réalisé : le worker lit le
+    sien depuis `executeReaction` (#48), le planificateur depuis `pollAction` (#230) ;
   - une variante en TLS ou en mTLS reste possible sans toucher au contrat : seule la couche de transport change.
 
 ## Sources
