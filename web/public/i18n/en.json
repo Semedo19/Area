@@ -43,7 +43,8 @@
     "workflows": "My workflows",
     "services": "My services",
     "callback": "Linking a service",
-    "builder": "New workflow"
+    "builder": "New workflow",
+    "editWorkflow": "Edit the workflow"
   },
   "auth": {
     "email": "Email address",
@@ -142,7 +143,10 @@
     "paused": "Paused: a service it uses needs to be reconnected.",
     "on": "On",
     "off": "Off",
-    "create": "New workflow"
+    "create": "New workflow",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete “{{name}}” and all its history? This cannot be undone."
   },
   "services": {
     "title": "My services",
@@ -219,6 +223,9 @@
     "rightFormat": {
       "number": "A number with a decimal point, for example 3.5.",
       "datetime": "An RFC 3339 date, for example 2026-12-14T09:00:00Z."
-    }
+    },
+    "editTitle": "Edit the workflow",
+    "activeNotice": "This workflow is on: turn it off in the list to edit it.",
+    "reload": "Reload the workflow"
   }
 }

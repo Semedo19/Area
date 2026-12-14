@@ -43,7 +43,8 @@
     "workflows": "Mes workflows",
     "services": "Mes services",
     "callback": "Liaison d'un service",
-    "builder": "Nouveau workflow"
+    "builder": "Nouveau workflow",
+    "editWorkflow": "Modifier le workflow"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -142,7 +143,10 @@
     "paused": "En pause : un service utilisé est à reconnecter.",
     "on": "Activé",
     "off": "Désactivé",
-    "create": "Nouveau workflow"
+    "create": "Nouveau workflow",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "confirmDelete": "Supprimer « {{name}} » et tout son historique ? Cette action est définitive."
   },
   "services": {
     "title": "Mes services",
@@ -219,6 +223,9 @@
     "rightFormat": {
       "number": "Nombre avec un point décimal, par exemple 3.5.",
       "datetime": "Date au format RFC 3339, par exemple 2026-12-14T09:00:00Z."
-    }
+    },
+    "editTitle": "Modifier le workflow",
+    "activeNotice": "Ce workflow est actif : désactivez-le dans la liste pour pouvoir le modifier.",
+    "reload": "Recharger le workflow"
   }
 }

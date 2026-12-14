@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -107,6 +108,22 @@ type Load = 'loading' | 'ready' | 'failed';
                         />
                       </div>
                     </mat-card-content>
+                    <mat-card-actions class="card-actions">
+                      <!-- Each action names its workflow for screen readers. -->
+                      <a mat-button [routerLink]="['/workflows', workflow.id, 'edit']">
+                        {{ 'workflows.edit' | transloco }}
+                        <span class="visually-hidden">{{ workflow.name }}</span>
+                      </a>
+                      <button
+                        mat-button
+                        type="button"
+                        [disabled]="pending()[workflow.id]"
+                        (click)="remove(workflow)"
+                      >
+                        {{ 'workflows.delete' | transloco }}
+                        <span class="visually-hidden">{{ workflow.name }}</span>
+                      </button>
+                    </mat-card-actions>
                   </mat-card>
                 </li>
               }
@@ -117,6 +134,18 @@ type Load = 'loading' | 'ready' | 'failed';
     </section>
   `,
   styles: `
+    .card-actions {
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
     .heading {
       display: flex;
       flex-wrap: wrap;
@@ -180,6 +209,7 @@ export class Workflows implements OnInit {
   private readonly api = inject(WorkflowsService);
   protected readonly catalogue = inject(Catalogue);
   private readonly transloco = inject(TranslocoService);
+  private readonly document = inject(DOCUMENT);
 
   protected readonly load = signal<Load>('loading');
   protected readonly loadError = signal<UiError | null>(null);
@@ -224,6 +254,26 @@ export class Workflows implements OnInit {
     return params['service']
       ? { ...params, service: this.catalogue.name(params['service']) }
       : params;
+  }
+
+  /** Deletes a workflow and its runs, after the user confirms (contract: no undo). */
+  protected async remove(workflow: Workflow): Promise<void> {
+    const question = this.transloco.translate('workflows.confirmDelete', { name: workflow.name });
+    if (!this.document.defaultView?.confirm(question)) {
+      return;
+    }
+    const id = workflow.id;
+    this.pending.update((p) => ({ ...p, [id]: true }));
+    this.errors.update((e) => Object.fromEntries(Object.entries(e).filter(([key]) => key !== id)));
+    try {
+      await firstValueFrom(this.api.deleteWorkflow(id));
+      this.workflows.update((list) => list.filter((w) => w.id !== id));
+    } catch (error: unknown) {
+      const uiError = toUiError(error);
+      this.errors.update((e) => ({ ...e, [id]: [{ key: uiError.key, params: {} }] }));
+    } finally {
+      this.pending.update((p) => ({ ...p, [id]: false }));
+    }
   }
 
   protected async toggle(workflow: Workflow, event: MatSlideToggleChange): Promise<void> {
