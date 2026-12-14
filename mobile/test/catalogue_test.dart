@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// A catalogue of the contract, built from the generated models: one service
 /// with an Action and a REAction, and the operators of two types.
 About _about() => About(
-  schemaVersion: '1',
+  schemaVersion: '1.0',
   languages: ['en', 'fr'],
   services: [
     AboutService(
@@ -108,6 +108,14 @@ void main() {
       expect(fr.operatorName(null, 'is_empty'), 'est vide');
     },
   );
+
+  test('reads the major version of the format it knows, any minor', () {
+    expect(Catalogue.readable(About(schemaVersion: '1.0')), isTrue);
+    expect(Catalogue.readable(About(schemaVersion: '1.7')), isTrue);
+    expect(Catalogue.readable(About(schemaVersion: '2.0')), isFalse);
+    expect(Catalogue.readable(About(schemaVersion: '1')), isFalse);
+    expect(Catalogue.readable(About(schemaVersion: 'x.0')), isFalse);
+  });
 
   test('gives the type of a key published by an Action', () {
     expect(fr.outputType('github.issue_opened', 'labels'), 'string_list');

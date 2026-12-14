@@ -238,5 +238,9 @@
   "valueFalse": "No",
   "@valueFalse": {
     "description": "A parameter set to false."
+  },
+  "errorCatalogueTooNew": "This server is newer than the app. Update the app.",
+  "@errorCatalogueTooNew": {
+    "description": "The catalogue of the server has a major version of its format that this build cannot read (ADR 0012)."
   }
 }

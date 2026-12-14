@@ -9,6 +9,18 @@ class Catalogue {
       _languages = about.languages,
       _operators = about.conditionOperators;
 
+  /// The major version of the format this build reads (ADR 0012). A minor
+  /// version only adds fields or values, which the catalogue ignores.
+  static const supportedMajor = 1;
+
+  /// Whether this build can read [about]: its `schema_version`,
+  /// `major.minor`, has [supportedMajor]. Otherwise the app asks for its
+  /// update (ADR 0012).
+  static bool readable(About about) {
+    final match = RegExp(r'^(\d+)\.\d+$').firstMatch(about.schemaVersion);
+    return match != null && int.parse(match.group(1)!) == supportedMajor;
+  }
+
   /// Language of the app, such as `fr`.
   final String language;
 

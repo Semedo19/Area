@@ -126,6 +126,14 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
     if (about == null) {
       return const Center(child: CircularProgressIndicator());
     }
+    if (!Catalogue.readable(about)) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(l10n.errorCatalogueTooNew, textAlign: TextAlign.center),
+        ),
+      );
+    }
     final catalogue = Catalogue(
       about,
       Localizations.localeOf(context).languageCode,

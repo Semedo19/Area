@@ -47,5 +47,6 @@
   "detailComparison": "{left} {operator} {right}",
   "detailComparisonNoValue": "{left} {operator}",
   "valueTrue": "Oui",
-  "valueFalse": "Non"
+  "valueFalse": "Non",
+  "errorCatalogueTooNew": "Ce serveur est plus récent que l'application. Mettez l'application à jour."
 }

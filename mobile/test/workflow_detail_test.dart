@@ -12,7 +12,7 @@ const _id = '11111111-1111-1111-1111-111111111111';
 
 /// The catalogue of the server, built from the generated models.
 final _about = About(
-  schemaVersion: '1',
+  schemaVersion: '1.0',
   languages: ['en', 'fr'],
   services: [
     AboutService(
@@ -262,6 +262,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('GitHub · New issue'), findsOneWidget);
+  });
+
+  testWidgets('a catalogue of an unknown major version asks for an update', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    await tester.pumpWidget(
+      await _app(
+        _server(
+          [stored],
+          detail: stored,
+          about: () async => json(200, About(schemaVersion: '2.0')),
+        ),
+      ),
+    );
+    await _open(tester);
+
+    expect(
+      find.text('This server is newer than the app. Update the app.'),
+      findsOneWidget,
+    );
+    expect(find.text('Trigger'), findsNothing);
   });
 
   testWidgets('turning a workflow on from the detail updates the list', (
