@@ -11,7 +11,8 @@
     "signedInAs": "Connecté : {{email}}",
     "logout": "Se déconnecter",
     "menu": "Menu",
-    "workflows": "Mes workflows"
+    "workflows": "Mes workflows",
+    "services": "Mes services"
   },
   "language": {
     "label": "Langue",
@@ -39,7 +40,9 @@
     "notFound": "Page introuvable",
     "register": "Créer un compte",
     "confirm": "Confirmer le compte",
-    "workflows": "Mes workflows"
+    "workflows": "Mes workflows",
+    "services": "Mes services",
+    "callback": "Liaison d'un service"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -138,5 +141,38 @@
     "paused": "En pause : un service utilisé est à reconnecter.",
     "on": "Activé",
     "off": "Désactivé"
+  },
+  "services": {
+    "title": "Mes services",
+    "intro": "Reliez vos comptes pour que vos workflows puissent agir en votre nom.",
+    "loading": "Chargement des services",
+    "retry": "Réessayer",
+    "connect": "Relier",
+    "reconnect": "Reconnecter",
+    "catalogueUnavailable": "La liste des services est indisponible pour le moment.",
+    "state": {
+      "linked": "Relié",
+      "reconnect": "À reconnecter : le service a refusé l'accès. Vos workflows qui l'utilisent sont en pause.",
+      "unlinked": "Non relié",
+      "none": "Aucune liaison nécessaire"
+    },
+    "notLinkable": "Ce serveur ne sait pas encore relier ce service. Prévenez l'administrateur."
+  },
+  "callback": {
+    "title": "Liaison d'un service",
+    "linking": "Liaison en cours…",
+    "linked": "{{service}} est relié.",
+    "signedOut": "Votre session a expiré. Connectez-vous, puis reliez le service à nouveau.",
+    "toLogin": "Se connecter",
+    "toServices": "Retour à mes services",
+    "oauth": {
+      "access_denied": "Vous avez refusé l'accès : le service n'est pas relié.",
+      "invalid_request": "Le service a refusé la demande de liaison. Recommencez.",
+      "unauthorized_client": "Le service n'autorise pas cette application. Prévenez l'administrateur.",
+      "unsupported_response_type": "Le service a refusé la demande de liaison. Prévenez l'administrateur.",
+      "invalid_scope": "Le service a refusé les droits demandés. Prévenez l'administrateur.",
+      "server_error": "Le service a rencontré une erreur. Réessayez plus tard.",
+      "temporarily_unavailable": "Le service est momentanément indisponible. Réessayez plus tard."
+    }
   }
 }

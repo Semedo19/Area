@@ -29,6 +29,21 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/workflows/workflows').then((m) => m.Workflows),
   },
   {
+    path: 'services',
+    title: 'title.services',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/services/services').then((m) => m.Services),
+  },
+  {
+    // No guard: without a session, the page says to sign in, and drops the result (ADR 0016).
+    path: 'subscriptions/callback',
+    title: 'title.callback',
+    loadComponent: () =>
+      import('./pages/subscription-callback/subscription-callback').then(
+        (m) => m.SubscriptionCallback,
+      ),
+  },
+  {
     path: '**',
     title: 'title.notFound',
     loadComponent: () => import('./pages/not-found/not-found').then((m) => m.NotFound),

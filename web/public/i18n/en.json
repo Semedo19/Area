@@ -11,7 +11,8 @@
     "signedInAs": "Signed in as {{email}}",
     "logout": "Log out",
     "menu": "Menu",
-    "workflows": "My workflows"
+    "workflows": "My workflows",
+    "services": "My services"
   },
   "language": {
     "label": "Language",
@@ -39,7 +40,9 @@
     "notFound": "Page not found",
     "register": "Sign up",
     "confirm": "Confirm account",
-    "workflows": "My workflows"
+    "workflows": "My workflows",
+    "services": "My services",
+    "callback": "Linking a service"
   },
   "auth": {
     "email": "Email address",
@@ -138,5 +141,38 @@
     "paused": "Paused: a service it uses needs to be reconnected.",
     "on": "On",
     "off": "Off"
+  },
+  "services": {
+    "title": "My services",
+    "intro": "Link your accounts so that your workflows can act on your behalf.",
+    "loading": "Loading the services",
+    "retry": "Try again",
+    "connect": "Link",
+    "reconnect": "Reconnect",
+    "catalogueUnavailable": "The list of services is unavailable right now.",
+    "state": {
+      "linked": "Linked",
+      "reconnect": "To reconnect: the service refused access. Your workflows that use it are paused.",
+      "unlinked": "Not linked",
+      "none": "No link needed"
+    },
+    "notLinkable": "This server cannot link this service yet. Tell the administrator."
+  },
+  "callback": {
+    "title": "Linking a service",
+    "linking": "Linking…",
+    "linked": "{{service}} is linked.",
+    "signedOut": "Your session has expired. Sign in, then link the service again.",
+    "toLogin": "Sign in",
+    "toServices": "Back to my services",
+    "oauth": {
+      "access_denied": "You refused access: the service is not linked.",
+      "invalid_request": "The service refused the link request. Try again.",
+      "unauthorized_client": "The service does not allow this application. Tell the administrator.",
+      "unsupported_response_type": "The service refused the link request. Tell the administrator.",
+      "invalid_scope": "The service refused the requested rights. Tell the administrator.",
+      "server_error": "The service ran into an error. Try again later.",
+      "temporarily_unavailable": "The service is temporarily unavailable. Try again later."
+    }
   }
 }
