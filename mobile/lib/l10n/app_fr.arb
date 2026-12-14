@@ -35,5 +35,18 @@
   "errorServiceNotLinked": "Reliez {service} sur le web avant d'activer ce workflow.",
   "errorWorkflowInvalid": "Corrigez ce workflow sur le web avant de l'activer.",
   "errorUnexpected": "Réponse inattendue du serveur. Vérifiez l'adresse, ou mettez l'application à jour.",
-  "errorGeneric": "Une erreur est survenue. Réessayez."
+  "errorGeneric": "Une erreur est survenue. Réessayez.",
+  "workflowToggle": "Activer ou désactiver {name}",
+  "detailTrigger": "Déclencheur",
+  "detailReaction": "Réaction {number}",
+  "detailCondition": "Condition",
+  "detailThen": "Si vrai",
+  "detailElse": "Sinon",
+  "detailNoReaction": "Aucune réaction",
+  "detailNode": "{service} · {node}",
+  "detailComparison": "{left} {operator} {right}",
+  "detailComparisonNoValue": "{left} {operator}",
+  "valueTrue": "Oui",
+  "valueFalse": "Non",
+  "errorCatalogueTooNew": "Ce serveur est plus récent que l'application. Mettez l'application à jour."
 }

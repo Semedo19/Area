@@ -153,5 +153,94 @@
   "errorGeneric": "Something went wrong. Try again.",
   "@errorGeneric": {
     "description": "Any other failure."
+  },
+  "workflowToggle": "Turn {name} on or off",
+  "@workflowToggle": {
+    "description": "Label read by a screen reader on the switch of a workflow in the list.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "detailTrigger": "Trigger",
+  "@detailTrigger": {
+    "description": "Heading of the trigger on the detail of a workflow."
+  },
+  "detailReaction": "Reaction {number}",
+  "@detailReaction": {
+    "description": "Heading of a reaction on the detail of a workflow, numbered along the path of a run: each branch goes on after the chain.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "detailCondition": "Condition",
+  "@detailCondition": {
+    "description": "Heading of the condition on the detail of a workflow."
+  },
+  "detailThen": "If true",
+  "@detailThen": {
+    "description": "Heading of the branch followed when the condition is true."
+  },
+  "detailElse": "Otherwise",
+  "@detailElse": {
+    "description": "Heading of the branch followed when the condition is false."
+  },
+  "detailNoReaction": "No reaction",
+  "@detailNoReaction": {
+    "description": "Shown for an empty branch of the condition."
+  },
+  "detailNode": "{service} · {node}",
+  "@detailNode": {
+    "description": "Title of a node: its service, then its Action or REAction, both named by the catalogue.",
+    "placeholders": {
+      "service": {
+        "type": "String"
+      },
+      "node": {
+        "type": "String"
+      }
+    }
+  },
+  "detailComparison": "{left} {operator} {right}",
+  "@detailComparison": {
+    "description": "Comparison of the condition: the compared key path as stored, the name of the operator, and the value.",
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "operator": {
+        "type": "String"
+      },
+      "right": {
+        "type": "String"
+      }
+    }
+  },
+  "detailComparisonNoValue": "{left} {operator}",
+  "@detailComparisonNoValue": {
+    "description": "Comparison of the condition with an operator that takes no value.",
+    "placeholders": {
+      "left": {
+        "type": "String"
+      },
+      "operator": {
+        "type": "String"
+      }
+    }
+  },
+  "valueTrue": "Yes",
+  "@valueTrue": {
+    "description": "A parameter set to true."
+  },
+  "valueFalse": "No",
+  "@valueFalse": {
+    "description": "A parameter set to false."
+  },
+  "errorCatalogueTooNew": "This server is newer than the app. Update the app.",
+  "@errorCatalogueTooNew": {
+    "description": "The catalogue of the server has a major version of its format that this build cannot read (ADR 0012)."
   }
 }
