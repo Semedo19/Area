@@ -74,6 +74,12 @@ final _about = About(
               required_: true,
               name: {'en': 'Channel id', 'fr': 'Identifiant du salon'},
             ),
+            AboutParam(
+              id: 'text',
+              type: 'string',
+              required_: true,
+              name: {'en': 'Message', 'fr': 'Message'},
+            ),
           ],
         ),
       ],
@@ -91,47 +97,64 @@ final _about = About(
 );
 
 /// A workflow of the contract: a trigger, one reaction and, when asked, a
-/// condition whose "otherwise" branch is empty.
-Workflow _workflow({bool active = false, bool withCondition = false}) =>
-    Workflow(
-      id: _id,
-      version: 1,
-      name: 'Issues to Discord',
-      active: active,
-      paused: false,
-      pausePolicy: PausePolicy.process,
-      nextNodeSeq: 4,
-      trigger: TriggerNode(
-        type: 'github.issue_opened',
-        params: {'repo': 'team/area'},
-      ),
-      reactions: [
-        ReactionNode(
-          id: 'node_1',
-          type: 'discord.send_message',
-          params: {'channel': '123456789012345678'},
-        ),
-      ],
-      condition: withCondition
-          ? ConditionNode(
-              id: 'node_2',
-              params: ConditionParams(
-                left: '{{ trigger.labels }}',
-                operator_: 'contains',
-                right: 'bug',
-              ),
-              thenReactions: [
-                ReactionNode(
-                  id: 'node_3',
-                  type: 'github.comment_issue',
-                  params: {'text': 'Thanks {{ trigger.author }}'},
-                ),
-              ],
-            )
-          : null,
-      createdAt: DateTime.utc(2026, 12, 14),
-      updatedAt: DateTime.utc(2026, 12, 14),
-    );
+/// condition whose "otherwise" branch is empty unless [withElse].
+Workflow _workflow({
+  bool active = false,
+  bool withCondition = false,
+  bool withElse = false,
+}) => Workflow(
+  id: _id,
+  version: 1,
+  name: 'Issues to Discord',
+  active: active,
+  paused: false,
+  pausePolicy: PausePolicy.process,
+  nextNodeSeq: 4,
+  trigger: TriggerNode(
+    type: 'github.issue_opened',
+    params: {'repo': 'team/area'},
+  ),
+  reactions: [
+    ReactionNode(
+      id: 'node_1',
+      type: 'discord.send_message',
+      // Not in the order of the catalogue, as the server encodes them.
+      params: {
+        'zone': 'eu',
+        'text': 'New issue',
+        'channel': '123456789012345678',
+      },
+    ),
+  ],
+  condition: withCondition
+      ? ConditionNode(
+          id: 'node_2',
+          params: ConditionParams(
+            left: '{{ trigger.labels }}',
+            operator_: 'contains',
+            right: 'bug',
+          ),
+          thenReactions: [
+            ReactionNode(
+              id: 'node_3',
+              type: 'github.comment_issue',
+              params: {'text': 'Thanks {{ trigger.author }}'},
+            ),
+          ],
+          elseReactions: withElse
+              ? [
+                  ReactionNode(
+                    id: 'node_4',
+                    type: 'github.comment_issue',
+                    params: {'text': 'Not a bug'},
+                  ),
+                ]
+              : [],
+        )
+      : null,
+  createdAt: DateTime.utc(2026, 12, 14),
+  updatedAt: DateTime.utc(2026, 12, 14),
+);
 
 /// A fake server holding [workflows], with [about] as its catalogue answer.
 Future<http.Response> Function(http.Request) _server(
@@ -185,6 +208,31 @@ void main() {
     expect(find.text('Discord · Send a message'), findsOneWidget);
     expect(find.text('Channel id'), findsOneWidget);
     expect(find.text('Condition'), findsNothing);
+  });
+
+  testWidgets('parameters follow the catalogue, then the unknown ones', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    await tester.pumpWidget(await _app(_server([stored], detail: stored)));
+    await _open(tester);
+
+    final channel = tester.getTopLeft(find.text('Channel id')).dy;
+    final message = tester.getTopLeft(find.text('Message')).dy;
+    final unknown = tester.getTopLeft(find.text('zone')).dy;
+    expect(channel, lessThan(message));
+    expect(message, lessThan(unknown));
+  });
+
+  testWidgets('reactions are numbered along the path of a run', (tester) async {
+    final stored = _workflow(withCondition: true, withElse: true);
+    await tester.pumpWidget(await _app(_server([stored], detail: stored)));
+    await _open(tester);
+    await tester.scrollUntilVisible(find.text('Not a bug'), 200);
+
+    // The chain has one reaction: each branch goes on with the second one.
+    expect(find.text('Reaction 1', skipOffstage: false), findsOneWidget);
+    expect(find.text('Reaction 2', skipOffstage: false), findsNWidgets(2));
   });
 
   testWidgets('a condition shows its comparison and its two branches', (
@@ -257,11 +305,102 @@ void main() {
     await _open(tester);
 
     expect(find.text('Something went wrong. Try again.'), findsOneWidget);
+    // The workflow is known: its state and its switch stay shown.
+    expect(find.text('Inactive'), findsOneWidget);
+    expect(find.byType(Switch), findsOneWidget);
 
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
 
     expect(find.text('GitHub · New issue'), findsOneWidget);
+  });
+
+  testWidgets('a catalogue route missing is not a deleted workflow', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    await tester.pumpWidget(
+      await _app(
+        _server(
+          [stored],
+          detail: stored,
+          about: () async => apiError(404, 'not_found'),
+        ),
+      ),
+    );
+    await _open(tester);
+
+    expect(find.text('Trigger'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.byType(Switch), findsOneWidget);
+    expect(find.text('Workflows'), findsNothing);
+  });
+
+  testWidgets('an unreachable server on the detail can be retried', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    var calls = 0;
+    await tester.pumpWidget(
+      await _app((request) async {
+        if (request.url.path == '/api/workflows/$_id' && ++calls == 1) {
+          throw http.ClientException('offline');
+        }
+        return _server([stored], detail: stored)(request);
+      }),
+    );
+    await _open(tester);
+
+    expect(
+      find.text(
+        'The server cannot be reached. Check the address and your connection.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GitHub · New issue'), findsOneWidget);
+  });
+
+  testWidgets('an expired session on the detail goes back to sign-in', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    await tester.pumpWidget(
+      await _app((request) async {
+        if (request.url.path == '/api/workflows/$_id') {
+          return apiError(401, 'unauthenticated');
+        }
+        return _server([stored], detail: stored)(request);
+      }),
+    );
+    await _open(tester);
+
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(find.text('Trigger'), findsNothing);
+  });
+
+  testWidgets('a session expired while switching goes back to sign-in', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    await tester.pumpWidget(
+      await _app((request) async {
+        if (request.url.path.endsWith('/activate')) {
+          return apiError(401, 'unauthenticated');
+        }
+        return _server([stored], detail: stored)(request);
+      }),
+    );
+    await _open(tester);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(find.text('Trigger'), findsNothing);
   });
 
   testWidgets('a catalogue of an unknown major version asks for an update', (
@@ -284,6 +423,62 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Trigger'), findsNothing);
+    expect(find.byType(Switch), findsOneWidget);
+  });
+
+  testWidgets('turning a workflow off from the detail', (tester) async {
+    var stored = _workflow(active: true);
+    await tester.pumpWidget(
+      await _app((request) async {
+        if (request.url.path.endsWith('/deactivate')) {
+          stored = _workflow();
+          return json(200, stored);
+        }
+        return _server([stored], detail: stored)(request);
+      }),
+    );
+    await _open(tester);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.text('Inactive'), findsOneWidget);
+  });
+
+  testWidgets('an activation refused on the detail says which service', (
+    tester,
+  ) async {
+    final stored = _workflow();
+    await tester.pumpWidget(
+      await _app((request) async {
+        if (request.url.path.endsWith('/activate')) {
+          return json(
+            422,
+            ValidationErrors(
+              errors: [
+                ValidationError(
+                  code: ValidationErrorCode.serviceNotLinked,
+                  path: 'trigger',
+                  args: {'service': 'github'},
+                ),
+              ],
+            ),
+          );
+        }
+        return _server([stored], detail: stored)(request);
+      }),
+    );
+    await _open(tester);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Link github on the web before turning this workflow on.'),
+      findsOneWidget,
+    );
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
   });
 
   testWidgets('turning a workflow on from the detail updates the list', (
@@ -340,10 +535,12 @@ void main() {
     final stored = _workflow(withCondition: true);
     await tester.pumpWidget(await _app(_server([stored], detail: stored)));
     await _open(tester);
-    await tester.scrollUntilVisible(find.text('Sinon'), 200);
 
     expect(find.text('GitHub · Nouvelle issue'), findsOneWidget);
     expect(find.text('Dépôt'), findsOneWidget);
+
+    await tester.scrollUntilVisible(find.text('Sinon'), 200);
+
     expect(find.text('{{ trigger.labels }} contient bug'), findsOneWidget);
     expect(find.text('Aucune réaction'), findsOneWidget);
   });
@@ -363,6 +560,38 @@ void main() {
         tester.getSemantics(find.text('team/area')),
         matchesSemantics(label: 'Repository\nteam/area'),
       );
+      // Headings expose their level.
+      expect(
+        tester
+            .getSemantics(find.text('Trigger'))
+            .getSemanticsData()
+            .headingLevel,
+        1,
+      );
+      expect(
+        tester
+            .getSemantics(find.text('Reaction 1'))
+            .getSemanticsData()
+            .headingLevel,
+        2,
+      );
+    } finally {
+      handle.dispose();
+    }
+  });
+
+  testWidgets('the detail keeps its contrast in the dark theme', (
+    tester,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final handle = tester.ensureSemantics();
+    try {
+      final stored = _workflow(withCondition: true);
+      await tester.pumpWidget(await _app(_server([stored], detail: stored)));
+      await _open(tester);
+
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
     } finally {
       handle.dispose();
     }

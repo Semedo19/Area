@@ -169,10 +169,10 @@
   },
   "detailReaction": "Reaction {number}",
   "@detailReaction": {
-    "description": "Heading of a reaction on the detail of a workflow, numbered from 1 in each chain.",
+    "description": "Heading of a reaction on the detail of a workflow, numbered along the path of a run: each branch goes on after the chain.",
     "placeholders": {
       "number": {
-        "type": "String"
+        "type": "int"
       }
     }
   },

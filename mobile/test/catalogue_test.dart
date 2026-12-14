@@ -109,6 +109,11 @@ void main() {
     },
   );
 
+  test('lists the parameters of a node type in the order of the catalogue', () {
+    expect(fr.paramOrder('github.issue_opened'), ['repo']);
+    expect(fr.paramOrder('gmail.new_mail'), isEmpty);
+  });
+
   test('reads the major version of the format it knows, any minor', () {
     expect(Catalogue.readable(About(schemaVersion: '1.0')), isTrue);
     expect(Catalogue.readable(About(schemaVersion: '1.7')), isTrue);

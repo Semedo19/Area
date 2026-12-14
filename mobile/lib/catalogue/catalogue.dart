@@ -62,6 +62,13 @@ class Catalogue {
     return paramId;
   }
 
+  /// Identifiers of the parameters of the node type [typeId], in the order of
+  /// the catalogue, which is the order of the builder; empty when unknown.
+  List<String> paramOrder(String typeId) => [
+    for (final param in _nodeType(typeId)?.params ?? const <AboutParam>[])
+      param.id,
+  ];
+
   /// Type of the key [key] published by the node type [typeId], or null when
   /// the catalogue does not declare it.
   String? outputType(String typeId, String key) {
