@@ -391,6 +391,8 @@ describe('Builder page', () => {
   });
 
   describe('editing a workflow', () => {
+    afterEach(() => vi.restoreAllMocks());
+
     const stored = {
       id: 'w1',
       version: 3,
@@ -464,13 +466,57 @@ describe('Builder page', () => {
       expect(TestBed.inject(Router).url).toBe('/workflows');
     });
 
-    it('does not let an active workflow be saved, and says why', async () => {
+    it('does not let an active workflow be saved, and offers to turn it off', async () => {
       const page = await edit({ ...stored, active: true });
       expect(page.root().textContent).toContain('Ce workflow est actif');
-      const save = [...page.root().querySelectorAll('button')].find((b) =>
-        b.textContent?.includes('Enregistrer'),
+      const save = () =>
+        [...page.root().querySelectorAll('button')].find((b) =>
+          b.textContent?.includes('Enregistrer'),
+        );
+      expect(save()?.disabled).toBe(true);
+      await page.click('Désactiver le workflow');
+      const off = page.backend.expectOne('/api/workflows/w1/deactivate');
+      expect(off.request.method).toBe('POST');
+      off.flush({ ...stored, active: false });
+      await page.settle();
+      page.backend.expectOne('/api/workflows/w1').flush({ ...stored, active: false });
+      await page.settle();
+      expect(page.root().textContent).toContain('le workflow reste désactivé');
+      expect(save()?.disabled).toBe(false);
+    });
+
+    it('puts an error of the server under the field of a node found by its id', async () => {
+      const page = await edit();
+      await page.submit();
+      page.backend.expectOne('/api/workflows/w1').flush(
+        {
+          errors: [
+            { code: 'invalid_param_value', path: 'node_4.params.repo', args: { reason: 'bad' } },
+          ],
+        },
+        unprocessable,
       );
-      expect(save?.disabled).toBe(true);
+      await page.settle();
+      const field = page.root().querySelector('#node_4-repo')?.closest('mat-form-field');
+      expect(field?.textContent).toContain('Valeur refusée : bad');
+      expect(page.root().querySelector('[role="alert"]')?.textContent).toContain(
+        'Si vrai · réaction 1 · node_4 : Valeur refusée : bad',
+      );
+    });
+
+    it('says when a run of the workflow is not finished', async () => {
+      const page = await edit();
+      await page.submit();
+      page.backend
+        .expectOne('/api/workflows/w1')
+        .flush(
+          { code: 'workflow_has_running_runs', message: 'x' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await page.settle();
+      expect(page.root().querySelector('[role="alert"]')?.textContent).toContain(
+        "Une exécution de ce workflow n'est pas terminée.",
+      );
     });
 
     it('offers to reload a workflow changed elsewhere since it was read', async () => {
@@ -484,7 +530,7 @@ describe('Builder page', () => {
         );
       await page.settle();
       expect(page.root().textContent).toContain('Le workflow a changé entre-temps.');
-      await page.click('Recharger le workflow');
+      await page.click('Recharger le workflow (vos changements non enregistrés seront perdus)');
       page.backend.expectOne('/api/workflows/w1').flush({ ...stored, version: 4, name: 'Neuf' });
       await page.settle();
       expect(value(page.root(), 'workflow-name')).toBe('Neuf');

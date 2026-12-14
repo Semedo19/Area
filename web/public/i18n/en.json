@@ -146,7 +146,9 @@
     "create": "New workflow",
     "edit": "Edit",
     "delete": "Delete",
-    "confirmDelete": "Delete “{{name}}” and all its history? This cannot be undone."
+    "confirmDelete": "Delete “{{name}}” and all its history? This cannot be undone.",
+    "deleteActive": "Turn the workflow off first to delete it.",
+    "deleted": "“{{name}}” was deleted."
   },
   "services": {
     "title": "My services",
@@ -225,7 +227,9 @@
       "datetime": "An RFC 3339 date, for example 2026-12-14T09:00:00Z."
     },
     "editTitle": "Edit the workflow",
-    "activeNotice": "This workflow is on: turn it off in the list to edit it.",
-    "reload": "Reload the workflow"
+    "activeNotice": "This workflow is on: turn it off to edit it.",
+    "reload": "Reload the workflow (your unsaved changes will be lost)",
+    "deactivate": "Turn the workflow off",
+    "editNotice": "Once saved, the workflow stays off. Turning it on checks it again, linked services included."
   }
 }

@@ -14,8 +14,17 @@
       </div>
     }
     @case ('ready') {
-      @if (active()) {
-        <p class="form-error" role="status">{{ 'builder.activeNotice' | transloco }}</p>
+      @if (editing) {
+        <div class="notice" role="status">
+          @if (active()) {
+            <p>{{ 'builder.activeNotice' | transloco }}</p>
+            <button mat-stroked-button type="button" [disabled]="pending()" (click)="deactivate()">
+              {{ 'builder.deactivate' | transloco }}
+            </button>
+          } @else {
+            <p>{{ 'builder.editNotice' | transloco }}</p>
+          }
+        </div>
       }
       @if (problems().length > 0) {
         <div #summary class="form-error summary" role="alert" tabindex="-1">

@@ -132,6 +132,23 @@ export class Builder implements OnInit {
     this.load.set('ready');
   }
 
+  /** Turns the workflow off so that it can be edited, then reads it again. */
+  protected async deactivate(): Promise<void> {
+    if (!this.workflowId || this.pending()) {
+      return;
+    }
+    this.pending.set(true);
+    try {
+      await firstValueFrom(this.api.deactivateWorkflow(this.workflowId));
+      await this.refresh();
+    } catch (error: unknown) {
+      this.showServerErrors(error);
+      this.focusSummary();
+    } finally {
+      this.pending.set(false);
+    }
+  }
+
   /** Puts a stored workflow in the forms, keeping the ids of its nodes. */
   private fill(workflow: Workflow): void {
     const lookup = (type: string) => this.catalogue.nodeType(type);

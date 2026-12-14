@@ -146,7 +146,9 @@
     "create": "Nouveau workflow",
     "edit": "Modifier",
     "delete": "Supprimer",
-    "confirmDelete": "Supprimer « {{name}} » et tout son historique ? Cette action est définitive."
+    "confirmDelete": "Supprimer « {{name}} » et tout son historique ? Cette action est définitive.",
+    "deleteActive": "Désactivez d'abord le workflow pour le supprimer.",
+    "deleted": "« {{name}} » a été supprimé."
   },
   "services": {
     "title": "Mes services",
@@ -225,7 +227,9 @@
       "datetime": "Date au format RFC 3339, par exemple 2026-12-14T09:00:00Z."
     },
     "editTitle": "Modifier le workflow",
-    "activeNotice": "Ce workflow est actif : désactivez-le dans la liste pour pouvoir le modifier.",
-    "reload": "Recharger le workflow"
+    "activeNotice": "Ce workflow est actif : désactivez-le pour pouvoir le modifier.",
+    "reload": "Recharger le workflow (vos changements non enregistrés seront perdus)",
+    "deactivate": "Désactiver le workflow",
+    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris."
   }
 }
