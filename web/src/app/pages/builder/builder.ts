@@ -23,6 +23,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Workflow, WorkflowsService } from '@api';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -60,6 +61,7 @@ interface Problem {
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    MatSelectModule,
     NodeEditor,
     TranslocoPipe,
   ],
@@ -229,10 +231,35 @@ export class Builder implements OnInit {
     return visibleKeys(list, (type) => this.catalogue.nodeType(type));
   }
 
-  protected keyLabel(key: VisibleKey): string {
+  /** The keys the condition may compare, grouped by the node that publishes them. */
+  protected readonly conditionGroups = computed(() => {
+    const groups: { node: string; label: string; keys: VisibleKey[] }[] = [];
+    for (const key of this.conditionKeys()) {
+      let group = groups.find((g) => g.node === key.node);
+      if (!group) {
+        const label =
+          key.node === 'trigger'
+            ? this.transloco.translate('builder.trigger')
+            : `${key.node} · ${this.catalogue.name(key.nodeType)}`;
+        group = { node: key.node, label, keys: [] };
+        groups.push(group);
+      }
+      group.keys.push(key);
+    }
+    return groups;
+  });
+
+  /** The name of the compared key, shown in the closed field. */
+  protected leftName(): string {
+    const left = this.condition()?.controls.left.value;
+    const key = this.conditionKeys().find((k) => k.path === left);
+    return key ? this.keyName(key) : '';
+  }
+
+  /** The name of a published key, from the catalogue. */
+  protected keyName(key: VisibleKey): string {
     const output = this.catalogue.nodeType(key.nodeType)?.outputs.find((o) => o.id === key.key);
-    const node = key.node === 'trigger' ? this.transloco.translate('builder.trigger') : key.node;
-    return `${node} · ${output ? this.catalogue.text(output.name) : key.key}`;
+    return output ? this.catalogue.text(output.name) : key.key;
   }
 
   // --- Editing.

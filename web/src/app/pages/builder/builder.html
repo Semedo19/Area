@@ -55,141 +55,178 @@
       }
 
       <form class="workflow" (submit)="$event.preventDefault(); save()" novalidate>
-        <mat-form-field appearance="outline" subscriptSizing="dynamic">
-          <mat-label>{{ 'builder.name' | transloco }}</mat-label>
-          <input matInput id="workflow-name" [formControl]="name" required />
-          <mat-error>
-            @for (m of messages(name); track m.key) {
-              {{ m.key | transloco: m.params }}
+        <div class="title-field">
+          <label for="workflow-name">{{ 'builder.name' | transloco }}</label>
+          <input
+            id="workflow-name"
+            class="title-input"
+            [formControl]="name"
+            required
+            autocomplete="off"
+            [placeholder]="'builder.namePlaceholder' | transloco"
+            [attr.aria-invalid]="name.invalid && name.touched"
+            aria-describedby="workflow-name-error"
+          />
+          <p id="workflow-name-error" class="field-error">
+            @if (name.touched) {
+              @for (m of messages(name); track m.key) {
+                {{ m.key | transloco: m.params }}
+              }
             }
-          </mat-error>
-        </mat-form-field>
+          </p>
+        </div>
 
-        <app-node-editor
-          [node]="trigger"
-          kind="action"
-          [label]="'builder.trigger' | transloco"
-          (typeChange)="changed()"
-        />
-
-        <section class="chain" aria-labelledby="reactions-title">
-          <h2 id="reactions-title">{{ 'builder.reactions' | transloco }}</h2>
-          @for (node of reactions.controls; track node; let i = $index) {
+        <!-- The rail draws the workflow as the logo does: nodes joined by a line. -->
+        <ol class="flow">
+          <li class="flow-step" data-node="trigger">
+            <span class="flow-label">{{ 'builder.when' | transloco }}</span>
             <app-node-editor
-              [node]="node"
-              kind="reaction"
-              [label]="'builder.reactionN' | transloco: { n: i + 1, id: node.controls.id.value }"
-              [keys]="keysBefore(i)"
-              [removable]="reactions.length > 1 || condition() !== null"
-              (remove)="removeReaction(i)"
+              [node]="trigger"
+              kind="action"
+              [label]="'builder.trigger' | transloco"
               (typeChange)="changed()"
             />
+          </li>
+
+          <li class="flow-step heading" data-node="none">
+            <h2 id="reactions-title" class="flow-label">{{ 'builder.then' | transloco }}</h2>
+          </li>
+          @for (node of reactions.controls; track node; let i = $index) {
+            <li class="flow-step" data-node="reaction">
+              <app-node-editor
+                [node]="node"
+                kind="reaction"
+                [label]="'builder.reactionN' | transloco: { n: i + 1, id: node.controls.id.value }"
+                [keys]="keysBefore(i)"
+                [removable]="reactions.length > 1 || condition() !== null"
+                (remove)="removeReaction(i)"
+                (typeChange)="changed()"
+              />
+            </li>
           }
-          <div class="add">
-            <button mat-stroked-button type="button" (click)="addReaction()">
+          <li class="flow-step" data-node="add">
+            <button class="add-step" type="button" (click)="addReaction()">
               {{ 'builder.addReaction' | transloco }}
             </button>
-          </div>
-        </section>
+          </li>
 
-        @if (condition(); as cond) {
-          <section class="chain" aria-labelledby="condition-title">
-            <h2 id="condition-title">{{ 'builder.condition' | transloco }}</h2>
-            <fieldset class="node" [formGroup]="cond">
-              <legend>{{ 'builder.comparison' | transloco }}</legend>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'builder.left' | transloco }}</mat-label>
-                <select
-                  matNativeControl
-                  id="condition-left"
-                  formControlName="left"
-                  (change)="leftChanged()"
-                >
-                  <option value="" disabled>{{ 'builder.chooseData' | transloco }}</option>
-                  @for (key of conditionKeys(); track key.path) {
-                    <option [value]="key.path">{{ keyLabel(key) }}</option>
+          @if (condition(); as cond) {
+            <li class="flow-step" data-node="condition">
+              <h2 id="condition-title" class="flow-label">{{ 'builder.condition' | transloco }}</h2>
+              <fieldset class="node" [formGroup]="cond">
+                <legend>{{ 'builder.comparison' | transloco }}</legend>
+                <div class="comparison">
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'builder.left' | transloco }}</mat-label>
+                    <mat-select
+                      id="condition-left"
+                      formControlName="left"
+                      panelClass="area-select-panel"
+                      [placeholder]="'builder.chooseData' | transloco"
+                      (selectionChange)="leftChanged()"
+                    >
+                      <mat-select-trigger>{{ leftName() }}</mat-select-trigger>
+                      @for (group of conditionGroups(); track group.node) {
+                        <mat-optgroup [label]="group.label">
+                          @for (key of group.keys; track key.path) {
+                            <mat-option [value]="key.path" [attr.data-value]="key.path">
+                              <span class="option-row">
+                                <span class="option-name">{{ keyName(key) }}</span>
+                                <span class="option-type">{{
+                                  'builder.valueType.' + key.type | transloco
+                                }}</span>
+                              </span>
+                            </mat-option>
+                          }
+                        </mat-optgroup>
+                      }
+                    </mat-select>
+                    <mat-error>
+                      @for (m of messages(cond.controls.left); track m.key) {
+                        {{ m.key | transloco: m.params }}
+                      }
+                    </mat-error>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'builder.operator' | transloco }}</mat-label>
+                    <mat-select
+                      id="condition-operator"
+                      formControlName="operator"
+                      panelClass="area-select-panel"
+                      [placeholder]="'builder.chooseOperator' | transloco"
+                      (selectionChange)="changed()"
+                    >
+                      @for (operator of operators(); track operator.id) {
+                        <mat-option [value]="operator.id" [attr.data-value]="operator.id">
+                          {{ catalogue.text(operator.name) }}
+                        </mat-option>
+                      }
+                    </mat-select>
+                    <mat-error>
+                      @for (m of messages(cond.controls.operator); track m.key) {
+                        {{ m.key | transloco: m.params }}
+                      }
+                    </mat-error>
+                  </mat-form-field>
+                  @if (needsRight()) {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'builder.right' | transloco }}</mat-label>
+                      <input matInput id="condition-right" formControlName="right" />
+                      @if (leftType() === 'number' || leftType() === 'datetime') {
+                        <mat-hint>{{ 'builder.rightFormat.' + leftType() | transloco }}</mat-hint>
+                      }
+                      <mat-error>
+                        @for (m of messages(cond.controls.right); track m.key) {
+                          {{ m.key | transloco: m.params }}
+                        }
+                      </mat-error>
+                    </mat-form-field>
                   }
-                </select>
-                <mat-error>
-                  @for (m of messages(cond.controls.left); track m.key) {
-                    {{ m.key | transloco: m.params }}
-                  }
-                </mat-error>
-              </mat-form-field>
-              <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                <mat-label>{{ 'builder.operator' | transloco }}</mat-label>
-                <select
-                  matNativeControl
-                  id="condition-operator"
-                  formControlName="operator"
-                  (change)="changed()"
-                >
-                  <option value="" disabled>{{ 'builder.chooseOperator' | transloco }}</option>
-                  @for (operator of operators(); track operator.id) {
-                    <option [value]="operator.id">{{ catalogue.text(operator.name) }}</option>
-                  }
-                </select>
-                <mat-error>
-                  @for (m of messages(cond.controls.operator); track m.key) {
-                    {{ m.key | transloco: m.params }}
-                  }
-                </mat-error>
-              </mat-form-field>
-              @if (needsRight()) {
-                <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                  <mat-label>{{ 'builder.right' | transloco }}</mat-label>
-                  <input matInput id="condition-right" formControlName="right" />
-                  @if (leftType() === 'number' || leftType() === 'datetime') {
-                    <mat-hint>{{ 'builder.rightFormat.' + leftType() | transloco }}</mat-hint>
-                  }
-                  <mat-error>
-                    @for (m of messages(cond.controls.right); track m.key) {
-                      {{ m.key | transloco: m.params }}
-                    }
-                  </mat-error>
-                </mat-form-field>
-              }
-              <div class="actions">
-                <button mat-stroked-button type="button" (click)="removeCondition()">
-                  {{ 'builder.removeCondition' | transloco }}
-                </button>
-              </div>
-            </fieldset>
-
-            @for (branch of branches; track branch) {
-              <section class="branch" [attr.aria-labelledby]="branch + '-title'">
-                <h3 [id]="branch + '-title'">{{ 'builder.' + branch + 'Branch' | transloco }}</h3>
-                @for (node of cond.controls[branch].controls; track node; let i = $index) {
-                  <app-node-editor
-                    [node]="node"
-                    kind="reaction"
-                    [label]="
-                      'builder.' + branch + 'N'
-                        | transloco: { n: i + 1, id: node.controls.id.value }
-                    "
-                    [keys]="keysInBranch(branch, i)"
-                    [removable]="true"
-                    (remove)="removeFromBranch(branch, i)"
-                    (typeChange)="changed()"
-                  />
-                }
-                <div class="add">
-                  <button mat-stroked-button type="button" (click)="addToBranch(branch)">
-                    {{ 'builder.addTo' + (branch === 'then' ? 'Then' : 'Else') | transloco }}
+                </div>
+                <div class="actions">
+                  <button mat-button type="button" (click)="removeCondition()">
+                    {{ 'builder.removeCondition' | transloco }}
                   </button>
                 </div>
-              </section>
-            }
-          </section>
-        } @else {
-          <div class="add">
-            <button mat-stroked-button type="button" (click)="addCondition()">
-              {{ 'builder.addCondition' | transloco }}
-            </button>
-          </div>
-        }
+              </fieldset>
 
-        <div class="form-actions">
+              <div class="branches">
+                @for (branch of branches; track branch) {
+                  <section class="branch" [attr.aria-labelledby]="branch + '-title'">
+                    <h3 [id]="branch + '-title'" class="branch-title" [attr.data-branch]="branch">
+                      {{ 'builder.' + branch + 'Branch' | transloco }}
+                    </h3>
+                    @for (node of cond.controls[branch].controls; track node; let i = $index) {
+                      <app-node-editor
+                        [node]="node"
+                        kind="reaction"
+                        [label]="
+                          'builder.' + branch + 'N'
+                            | transloco: { n: i + 1, id: node.controls.id.value }
+                        "
+                        [keys]="keysInBranch(branch, i)"
+                        [removable]="true"
+                        (remove)="removeFromBranch(branch, i)"
+                        (typeChange)="changed()"
+                      />
+                    }
+                    <button class="add-step" type="button" (click)="addToBranch(branch)">
+                      {{ 'builder.addTo' + (branch === 'then' ? 'Then' : 'Else') | transloco }}
+                    </button>
+                  </section>
+                }
+              </div>
+            </li>
+          } @else {
+            <li class="flow-step" data-node="add">
+              <button class="add-step" type="button" (click)="addCondition()">
+                {{ 'builder.addCondition' | transloco }}
+              </button>
+            </li>
+          }
+        </ol>
+
+        <div class="save-bar">
           <a mat-button routerLink="/workflows">{{ 'builder.cancel' | transloco }}</a>
           <button mat-flat-button type="submit" [disabled]="pending() || active()">
             {{ 'builder.save' | transloco }}

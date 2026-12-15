@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
 import { AboutNodeType, AboutService } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Catalogue } from '../../core/catalogue';
@@ -19,6 +20,7 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
     MatCheckboxModule,
     MatFormFieldModule,
     MatInputModule,
+    MatSelectModule,
     TranslocoPipe,
   ],
   template: `
@@ -27,21 +29,26 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
 
       <mat-form-field appearance="outline" subscriptSizing="dynamic">
         <mat-label>{{ 'builder.type' | transloco }}</mat-label>
-        <select
-          matNativeControl
+        <mat-select
           [id]="node().controls.id.value + '-type'"
           formControlName="type"
-          (change)="typeChanged()"
+          panelClass="area-select-panel"
+          [placeholder]="'builder.chooseType' | transloco"
+          (selectionChange)="typeChanged()"
         >
-          <option value="" disabled>{{ 'builder.chooseType' | transloco }}</option>
+          <!-- Closed, the field shows the name only; the open list adds the explanation. -->
+          <mat-select-trigger>{{ spec() ? catalogue.text(spec()!.name) : '' }}</mat-select-trigger>
           @for (service of services(); track service.id) {
-            <optgroup [label]="catalogue.text(service.name)">
+            <mat-optgroup [label]="catalogue.text(service.name)">
               @for (type of choices(service); track type.id) {
-                <option [value]="type.id">{{ catalogue.text(type.name) }}</option>
+                <mat-option [value]="type.id" [attr.data-value]="type.id">
+                  <span class="option-name">{{ catalogue.text(type.name) }}</span>
+                  <span class="option-desc">{{ catalogue.text(type.description) }}</span>
+                </mat-option>
               }
-            </optgroup>
+            </mat-optgroup>
           }
-        </select>
+        </mat-select>
         @if (spec(); as type) {
           <mat-hint>{{ catalogue.text(type.description) }}</mat-hint>
         }
@@ -124,7 +131,7 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
 
       @if (removable()) {
         <div class="actions">
-          <button mat-stroked-button type="button" (click)="remove.emit()">
+          <button mat-button type="button" (click)="remove.emit()">
             {{ 'builder.remove' | transloco: { node: label() } }}
           </button>
         </div>
@@ -132,17 +139,32 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
     </fieldset>
   `,
   styles: `
+    :host {
+      display: block;
+      animation: area-rise 450ms var(--area-ease) both;
+    }
     .node {
       display: grid;
       gap: 0.5rem;
       margin: 0;
-      padding: 1rem;
-      border: 1px solid var(--mat-sys-outline-variant);
-      border-radius: 12px;
+      padding: 1.5rem;
+      border: none;
+      border-radius: 24px;
+      background: var(--area-card);
     }
     legend {
-      padding: 0 0.25rem;
-      font: var(--mat-sys-title-small);
+      /* Floated, the legend sits inside the card instead of across its top edge. */
+      float: left;
+      width: 100%;
+      margin: 0 0 0.75rem;
+      padding: 0;
+      font-size: 1.0625rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--area-ink);
+    }
+    legend + * {
+      clear: both;
     }
     .params {
       display: grid;
