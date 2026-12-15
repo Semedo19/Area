@@ -13,6 +13,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Logo } from '../../shared/logo/logo';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { toUiError, UiError } from '../../core/api-errors';
 import { messages } from '../../core/form-errors';
@@ -23,6 +24,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
 @Component({
   selector: 'app-login',
   imports: [
+    Logo,
     ReactiveFormsModule,
     RouterLink,
     TranslocoPipe,
@@ -36,6 +38,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
     <div class="page">
       <mat-card class="card" appearance="outlined">
         <mat-card-content>
+          <app-logo class="card-mark" [size]="44" />
           <h1>{{ 'login.title' | transloco }}</h1>
           @if (error(); as err) {
             <div #summary class="form-error" role="alert" tabindex="-1">

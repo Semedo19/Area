@@ -81,8 +81,52 @@ describe('Services page', () => {
     expect(text).toContain('Dépôts et issues');
     expect(text).toContain('Non relié');
     expect(text).toContain('Minuteur');
-    expect(text).toContain('Aucune liaison nécessaire');
+    expect(text).toContain('Sans liaison');
     expect(buttons(page.root())).toEqual(['Relier GitHub']);
+  });
+
+  it('counts the linked services among those a user links', async () => {
+    const page = await ready([{ service: 'github', state: 'active' }]);
+    // The timer needs no link: it is not counted.
+    expect(page.root().querySelector('.summary')?.textContent).toContain('1 service relié sur 1');
+  });
+
+  it('lists what each service can do, read from the catalogue', async () => {
+    const page = await open();
+    const rich = structuredClone(about) as About;
+    rich.services[0].actions = [
+      {
+        id: 'github.issue_opened',
+        name: { fr: 'Nouvelle issue', en: 'New issue' },
+        description: {},
+        deprecated: false,
+        params: [],
+        outputs: [],
+      },
+      {
+        id: 'github.old',
+        name: { fr: 'Ancienne', en: 'Old' },
+        description: {},
+        deprecated: true,
+        params: [],
+        outputs: [],
+      },
+    ] as unknown as About['services'][0]['actions'];
+    rich.services[0].reactions = [
+      {
+        id: 'github.comment_issue',
+        name: { fr: 'Commenter une issue', en: 'Comment' },
+        description: {},
+        deprecated: false,
+        params: [],
+        outputs: [],
+      },
+    ] as unknown as About['services'][0]['reactions'];
+    page.backend.expectOne('/api/about.json').flush(rich);
+    page.backend.expectOne('/api/subscriptions').flush([]);
+    await page.settle();
+    const tags = [...page.root().querySelectorAll('.tags li')].map((li) => li.textContent?.trim());
+    expect(tags).toEqual(['Nouvelle issue', 'Commenter une issue']);
   });
 
   it('shows a linked service without a button', async () => {
