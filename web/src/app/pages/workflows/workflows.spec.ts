@@ -260,6 +260,30 @@ describe('Workflows page', () => {
     expect(page.root().textContent).toContain('En pause : un service utilisé est à reconnecter.');
   });
 
+  it('warns before activation that a workflow will stay paused', async () => {
+    const page = await open();
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/workflows').flush([workflow({ active: false, paused: true })]);
+    await page.settle();
+    expect(page.root().textContent).toContain('ce workflow restera en pause une fois activé');
+  });
+
+  it('drops a workflow deleted elsewhere when it is turned on, and says so', async () => {
+    const page = await open();
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/workflows').flush([workflow()]);
+    await page.settle();
+    (page.root().querySelector('[role="switch"]') as HTMLButtonElement).click();
+    page.backend
+      .expectOne('/api/workflows/w1/activate')
+      .flush({ code: 'not_found', message: 'x' }, { status: 404, statusText: 'Not Found' });
+    await page.settle();
+    expect(page.root().querySelector('mat-card h2')).toBeNull();
+    expect(page.root().querySelector('[role="status"].visually-hidden')?.textContent).toContain(
+      "« Issue vers Discord » n'existe plus : il a été supprimé ailleurs.",
+    );
+  });
+
   describe('deleting', () => {
     afterEach(() => vi.restoreAllMocks());
 

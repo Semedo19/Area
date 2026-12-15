@@ -127,7 +127,8 @@ export class Login {
         return;
       }
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-      await this.router.navigateByUrl(returnUrl ? safeReturnUrl(returnUrl) : '/workflows');
+      // No address, or one that is refused: the same page either way.
+      await this.router.navigateByUrl(safeReturnUrl(returnUrl));
     } catch (error: unknown) {
       this.fail(toUiError(error));
     } finally {
