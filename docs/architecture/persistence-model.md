@@ -178,8 +178,8 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
 Le lien d'un utilisateur à un service (ADR 0008) : une Subscription par utilisateur et par service, donc deux pour
 Gmail et Calendar. 00010 crée les colonnes que l'API et le planificateur lisent ; 00014 ajoute celles des jetons, que
 #75 chiffrera par sa propre migration. Les jetons restent en clair entre les deux, pour que #74 garde le dump « avant »
-de SEC-CRYPTO. 00016 ajoute le compte relié, fermé lui aussi à l'API et au planificateur. Seuls les connecteurs
-écrivent la table, à la fin d'une liaison (ADR 0016).
+de SEC-CRYPTO ([note de preuve](../security/SEC-CRYPTO.md), §4). 00016 ajoute le compte relié, fermé lui aussi à l'API
+et au planificateur. Seuls les connecteurs écrivent la table, à la fin d'une liaison (ADR 0016).
 
 | Colonne | Type | Défaut | Règle | Source |
 | ------- | ---- | ------ | ----- | ------ |
