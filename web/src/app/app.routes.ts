@@ -42,6 +42,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/builder/builder').then((m) => m.Builder),
   },
   {
+    path: 'profile',
+    title: 'title.profile',
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/profile/profile').then((m) => m.Profile),
+  },
+  {
     path: 'services',
     title: 'title.services',
     canActivate: [authGuard],

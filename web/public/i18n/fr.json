@@ -12,7 +12,9 @@
     "logout": "Se déconnecter",
     "menu": "Menu",
     "workflows": "Mes workflows",
-    "services": "Mes services"
+    "services": "Mes services",
+    "account": "Mon compte ({{email}})",
+    "profile": "Mon profil"
   },
   "language": {
     "label": "Langue",
@@ -20,9 +22,26 @@
     "en": "English"
   },
   "home": {
-    "title": "Automatisez vos services",
-    "intro": "Reliez une Action d'un service à une ou plusieurs REActions.",
-    "toWorkflows": "Voir mes workflows"
+    "title": "Vos services, en pilote automatique.",
+    "intro": "Quand quelque chose arrive sur un service, AREA réagit sur les autres. Vous décrivez le chemin une fois, il s'exécute tout seul.",
+    "toWorkflows": "Voir mes workflows",
+    "start": "Commencer",
+    "howTitle": "Un workflow, trois étapes.",
+    "servicesTitle": "Fonctionne avec",
+    "steps": {
+      "trigger": {
+        "title": "Un déclencheur",
+        "text": "Une issue ouverte, un message reçu : un événement sur un service lance le workflow."
+      },
+      "condition": {
+        "title": "Une condition",
+        "text": "Facultative : continuer seulement si le titre contient « urgent », si le nombre dépasse un seuil…"
+      },
+      "reactions": {
+        "title": "Des réactions",
+        "text": "Publier un message, commenter, créer une tâche : autant d'actions que nécessaire, dans l'ordre."
+      }
+    }
   },
   "login": {
     "title": "Connexion",
@@ -44,7 +63,8 @@
     "services": "Mes services",
     "callback": "Liaison d'un service",
     "builder": "Nouveau workflow",
-    "editWorkflow": "Modifier le workflow"
+    "editWorkflow": "Modifier le workflow",
+    "profile": "Mon profil"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -160,11 +180,19 @@
     "catalogueUnavailable": "La liste des services est indisponible pour le moment.",
     "state": {
       "linked": "Relié",
-      "reconnect": "À reconnecter : le service a refusé l'accès. Vos workflows qui l'utilisent sont en pause.",
+      "reconnect": "À reconnecter",
       "unlinked": "Non relié",
-      "none": "Aucune liaison nécessaire"
+      "none": "Sans liaison"
     },
-    "notLinkable": "Ce serveur ne sait pas encore relier ce service. Prévenez l'administrateur."
+    "notLinkable": "Ce serveur ne sait pas encore relier ce service. Prévenez l'administrateur.",
+    "summary": {
+      "one": "{{linked}} service relié sur {{total}}",
+      "other": "{{linked}} services reliés sur {{total}}"
+    },
+    "triggers": "Déclencheurs",
+    "reactions": "Réactions",
+    "ready": "Prêt pour vos workflows.",
+    "reconnectHelp": "Le service a refusé l'accès. Vos workflows qui l'utilisent sont en pause jusqu'à la reconnexion."
   },
   "callback": {
     "title": "Liaison d'un service",
@@ -230,6 +258,23 @@
     "activeNotice": "Ce workflow est actif : désactivez-le pour pouvoir le modifier.",
     "reload": "Recharger le workflow (vos changements non enregistrés seront perdus)",
     "deactivate": "Désactiver le workflow",
-    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris."
+    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris.",
+    "when": "Quand",
+    "then": "Alors",
+    "namePlaceholder": "Nom du workflow",
+    "valueType": {
+      "string": "texte",
+      "number": "nombre",
+      "boolean": "oui / non",
+      "datetime": "date",
+      "string_list": "liste"
+    }
+  },
+  "profile": {
+    "title": "Mon profil",
+    "since": "Membre depuis le {{date}}",
+    "language": "Langue",
+    "shortcuts": "Raccourcis",
+    "session": "Session"
   }
 }

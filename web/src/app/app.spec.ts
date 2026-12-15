@@ -49,10 +49,17 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     const root = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
-    const button = [...root.querySelectorAll('button')].find((b) =>
+    // The profile bubble shows the first letter of the e-mail and opens the account menu.
+    const bubble = root.querySelector('button.avatar') as HTMLButtonElement;
+    expect(bubble.textContent?.trim()).toBe('A');
+    expect(bubble.getAttribute('aria-label')).toBe('Mon compte (ada@example.com)');
+    bubble.click();
+    await fixture.whenStable();
+    // The menu opens in an overlay, outside the component.
+    const logout = [...document.querySelectorAll('.account-menu button')].find((b) =>
       b.textContent?.includes('Se déconnecter'),
-    );
-    button?.click();
+    ) as HTMLButtonElement;
+    logout.click();
     await fixture.whenStable();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('La déconnexion a échoué.');
     await TestBed.inject(Router).navigateByUrl('/other');
