@@ -1,19 +1,91 @@
 @use '@angular/material' as mat;
 @use './theme-colors' as theme;
 
-// Material 3 palettes generated from the colors the mobile app actually uses
-// (Flutter, colorSchemeSeed: Colors.indigo, tonalSpot variant: primary #515b92,
-// tertiary #77536d), light or dark from the system setting, like the mobile.
+// Visual identity (ADR 0025): near-black ink, Apple light grey canvas, one indigo
+// accent #5E5CE6. Material 3 palettes are generated from that accent and the ink
+// (_theme-colors.scss); light or dark follows the system setting, like the mobile.
+// The font is the system's own (San Francisco on Apple devices): nothing is
+// downloaded from a third party.
+$font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, system-ui, sans-serif;
+
 html {
   color-scheme: light dark;
+  --area-accent: #5e5ce6;
+  --area-ink: #1d1d1f;
+  --area-canvas: #f5f5f7;
+  --area-card: #ffffff;
+  --area-muted: #6e6e73;
+  --area-hairline: #d2d2d7;
+
+  @media (prefers-color-scheme: dark) {
+    --area-accent: #7d7aff;
+    --area-ink: #f5f5f7;
+    --area-canvas: #000000;
+    --area-card: #1c1c1e;
+    --area-muted: #a1a1a6;
+    --area-hairline: #38383a;
+  }
+
   @include mat.theme(
     (
       color: (
         primary: theme.$primary-palette,
         tertiary: theme.$tertiary-palette,
       ),
-      typography: system-ui,
+      typography: (
+        plain-family: $font,
+        brand-family: $font,
+      ),
       density: 0,
+    )
+  );
+  // Shapes of the identity (ADR 0025): pill buttons, large rounded cards and fields.
+  @include mat.button-overrides(
+    (
+      filled-container-shape: 999px,
+      outlined-container-shape: 999px,
+      text-container-shape: 999px,
+      protected-container-shape: 999px,
+    )
+  );
+  @include mat.card-overrides(
+    (
+      outlined-container-shape: 24px,
+      outlined-container-color: var(--area-card),
+      outlined-outline-color: transparent,
+    )
+  );
+  @include mat.menu-overrides(
+    (
+      container-color: var(--area-card),
+      container-shape: 16px,
+    )
+  );
+  // Lists open as a white rounded card, the chosen line in indigo.
+  @include mat.select-overrides(
+    (
+      panel-background-color: var(--area-card),
+    )
+  );
+  @include mat.option-overrides(
+    (
+      selected-state-label-text-color: var(--area-accent),
+      selected-state-layer-color: color-mix(in srgb, var(--area-accent) 12%, transparent),
+      hover-state-layer-color: color-mix(in srgb, var(--area-ink) 6%, transparent),
+      focus-state-layer-color: color-mix(in srgb, var(--area-accent) 8%, transparent),
+    )
+  );
+  @include mat.optgroup-overrides(
+    (
+      label-text-color: var(--area-muted),
+      label-text-size: 0.75rem,
+      label-text-weight: 600,
+      label-text-tracking: 0.06em,
+    )
+  );
+  @include mat.form-field-overrides(
+    (
+      outlined-container-shape: 14px,
     )
   );
   // Material components remove the browser outline: give them a visible
@@ -29,9 +101,10 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--mat-sys-surface-container-lowest);
-  color: var(--mat-sys-on-surface);
+  background: var(--area-canvas);
+  color: var(--area-ink);
   font: var(--mat-sys-body-large);
+  -webkit-font-smoothing: antialiased;
 }
 
 a {
@@ -44,25 +117,45 @@ a {
 }
 
 h1 {
-  font: var(--mat-sys-headline-medium);
   margin: 0 0 1rem;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
 }
 
 h2 {
-  font: var(--mat-sys-title-large);
   margin: 1.5rem 0 0.5rem;
+  font-size: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .page {
   display: flex;
   justify-content: center;
-  padding: 2rem 1rem;
+  padding: 4rem 1rem;
 }
 
 .card {
   width: 100%;
   max-width: 28rem;
-  padding: 1rem 0.5rem;
+  padding: 1.5rem 1rem;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 4%),
+    0 12px 40px rgb(0 0 0 / 6%);
+}
+
+.card-mark {
+  /* The logo's host is inline-flex: a full width centers the mark. */
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 1.25rem;
+  color: var(--area-ink);
+}
+
+.card h1 {
+  text-align: center;
 }
 
 .auth-form {
@@ -84,7 +177,7 @@ h2 {
 .form-success {
   margin: 0 0 1rem;
   padding: 0.75rem 1rem;
-  border-radius: var(--mat-sys-corner-medium);
+  border-radius: 14px;
   font: var(--mat-sys-body-medium);
 }
 
@@ -104,6 +197,85 @@ h2 {
   color: var(--mat-sys-on-surface-variant);
 }
 
+/* List panels open in an overlay, outside the components' styles. */
+.mat-mdc-select-panel.area-select-panel {
+  padding: 6px;
+  border-radius: 16px !important;
+  box-shadow:
+    0 2px 6px rgb(0 0 0 / 6%),
+    0 16px 40px rgb(0 0 0 / 12%);
+}
+.area-select-panel .mat-mdc-option {
+  min-height: 44px;
+  border-radius: 10px;
+}
+/* Rich options: a name, then a line that explains it. */
+.area-select-panel .mat-mdc-option {
+  padding-block: 0.5rem;
+}
+.area-select-panel .mdc-list-item__primary-text {
+  display: grid;
+  gap: 0.125rem;
+  width: 100%;
+}
+/* The option reached with the keyboard: a thin indigo ring that follows the rounded line. */
+.area-select-panel .mat-mdc-option .mat-focus-indicator::before {
+  border-width: 2px;
+  border-radius: 10px;
+}
+.area-select-panel .option-name {
+  font-weight: 600;
+  color: var(--area-ink);
+}
+.area-select-panel .option-desc {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--area-muted);
+  white-space: normal;
+}
+.area-select-panel .option-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.area-select-panel .option-type {
+  font-size: 0.75rem;
+  color: var(--area-muted);
+}
+.area-select-panel .mat-mdc-option.mdc-list-item--selected .option-name {
+  color: var(--area-accent);
+}
+.area-select-panel .mat-mdc-optgroup-label {
+  min-height: 32px;
+  text-transform: uppercase;
+}
+
+/* The account menu opens in an overlay, outside the header's styles. */
+.account-menu .account-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--area-hairline);
+  margin-bottom: 0.25rem;
+}
+.account-menu .avatar.small {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  background: var(--area-accent);
+  color: #ffffff;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.account-menu .account-email {
+  font-size: 0.875rem;
+  color: var(--area-ink);
+  overflow-wrap: anywhere;
+}
+
 /* Read by screen readers, not shown: names a button's target, or announces a change. */
 .visually-hidden {
   position: absolute;
@@ -112,4 +284,70 @@ h2 {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+// --- Motion (ADR 0025): short, eased, never needed to understand a screen. ---
+
+:root {
+  --area-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes area-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+// Each page slides in when the router shows it.
+main > :not(router-outlet) {
+  display: block;
+  animation: area-rise 600ms var(--area-ease) both;
+}
+
+// Lists arrive one item after the other.
+.list > li,
+.steps > li {
+  animation: area-rise 500ms var(--area-ease) both;
+}
+@for $i from 1 through 8 {
+  .list > li:nth-child(#{$i}),
+  .steps > li:nth-child(#{$i}) {
+    animation-delay: #{80 + $i * 60}ms;
+  }
+}
+
+// Cards lift under the pointer, buttons give way when pressed.
+mat-card,
+.step {
+  transition:
+    transform 250ms var(--area-ease),
+    box-shadow 250ms var(--area-ease);
+}
+.list mat-card:hover,
+.step:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 8%);
+}
+.mdc-button,
+.mat-mdc-button-base {
+  transition: transform 150ms var(--area-ease);
+}
+.mdc-button:active,
+.mat-mdc-button-base:active {
+  transform: scale(0.97);
+}
+
+// The system asks for less motion: nothing moves.
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
