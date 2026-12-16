@@ -402,6 +402,24 @@ func TestValidateWorkflowChecksNodesWhateverTheirIds(t *testing.T) {
 		problem{connectorsapi.WorkflowProblemCodeUnknownNodeType, "node_1.type", nil})
 }
 
+// A repeated id keeps its first node: the nodes after it read that one, never
+// a later node of the same id. duplicate_node_id, which the API checks,
+// already refuses such a workflow.
+func TestValidateWorkflowReadsTheFirstNodeOfARepeatedId(t *testing.T) {
+	answer := validate(t, `{
+		"trigger": {"type": "chat.mentioned", "params": {"channel": "c"}},
+		"reactions": [{"id": "node_1", "type": "chat.pin", "params": {"rank": 1}},
+			{"id": "node_1", "type": "chat.post", "params": {"outcome": "{{ node_1.position }}"}},
+			{"id": "node_2", "type": "chat.post", "params": {"outcome": "{{ node_1.url }}"}}],
+		"accepted_deprecated_types": []
+	}`)
+
+	// The second node_1 reads the first one, a pin. node_2 does not see the
+	// url of the second node_1.
+	wantProblems(t, answer,
+		problem{connectorsapi.WorkflowProblemCodeUnknownKey, "node_2.params.outcome", map[string]string{"ref": "node_1.url"}})
+}
+
 // A field missing from the body counts as empty: no 400, the rules say what
 // is wrong.
 func TestValidateWorkflowReadsAMissingFieldAsEmpty(t *testing.T) {
