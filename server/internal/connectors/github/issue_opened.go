@@ -16,10 +16,11 @@ import (
 const listQuery = "direction=desc&per_page=30&sort=created&state=all"
 
 // maxPages bounds one poll to 1020 issues, and a Link that loops to a few
-// requests. The issues past it are lost without a trace: Poll cannot say that it stopped early, and the scheduler moves the
-// cursor on (#49). It matters when the cursor stood still: while the
-// Subscription of the trigger waits for a reconnection, which can take days,
-// or after the scheduler was stopped (ADR 0010).
+// requests. The issues past it are lost without a trace: Poll cannot say that
+// it stopped early, and the scheduler moves the cursor on (#49). It matters
+// when the cursor stood still: while the Subscription of the trigger waits for
+// a reconnection, which can take days, or after the scheduler was stopped
+// (ADR 0010).
 const maxPages = 34
 
 // issueOpened detects the issues opened in a public repository, by polling
