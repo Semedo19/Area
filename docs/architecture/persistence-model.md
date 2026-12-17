@@ -350,9 +350,18 @@ service ne sont que dans `run`. Les étapes des autres nœuds sont dans `run_ste
 | `created_at` | `timestamptz` | `now()` | non nul | contrat |
 | `finished_at` | `timestamptz` | | rempli si et seulement si le run est terminé (`succeeded`, `failed`, `ignored`) | contrat |
 
-- `UNIQUE (workflow_id, occurrence_id)` : un élément relu ne crée pas de second run. Son index commence par
-  `workflow_id` et sert aussi l'historique d'un workflow. PostgreSQL tient les `NULL` pour distincts : les runs dont
-  l'occurrence a été purgée ne se gênent pas.
+- `UNIQUE (workflow_id, occurrence_id)` : un élément relu ne crée pas de second run. PostgreSQL tient les `NULL` pour
+  distincts : les runs dont l'occurrence a été purgée ne se gênent pas.
+- `run_history_idx`, sur `(workflow_id, created_at DESC, id DESC)`, sert l'historique d'un workflow
+  (`GET /runs?workflow_id=…`, #73) : ses runs du plus récent au plus ancien, chaque page reprenant après le
+  `(created_at, id)` du dernier run de la précédente. L'index de l'unicité trouve les runs d'un workflow, mais pas dans
+  cet ordre : sans celui-ci, chaque page relirait et trierait tout l'historique du workflow. `id` départage les runs
+  créés dans une même transaction du planificateur, qui ont le même `created_at`.
+- **Limite acceptée** : `GET /runs` sans `workflow_id` trie les runs de tous les workflows de l'utilisateur, ordre
+  qu'aucun index ne donne. Chaque page lit donc tous ses runs pour garder les plus récents, et rien ne purge `run` : le
+  coût grandit avec l'historique. Sans gravité au volume de la démo (M3). Le lever demanderait `user_id` dans `run`,
+  avec un index `(user_id, created_at DESC, id DESC)` : une colonne en double écrite par le planificateur, donc une
+  décision de schéma à part.
 - `occurred_at` sert à la rétention d'un run `held` : plus ancien que la fenêtre, il est ignoré, même réglé sur
   « traiter ». La date reste là quand l'occurrence est purgée.
 - Un run `held` n'a pas de tâche River. Le planificateur la crée quand il le relâche.
@@ -647,6 +656,7 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestConnectorsStoreRecordsAndReconnectsASubscription` | en `area_connectors` : Subscription créée avec ses jetons ; reliée à nouveau : jetons remplacés ; reliée après une pause : `active`, `reconnected_at` noté | conforme (12/12/2026) |
 | `TestLinkFlowFromConsentToSubscription` | liaison complète, `state` en `area_api`, Subscription en `area_connectors`, faux fournisseur qui vérifie PKCE ; `state` rejoué refusé | conforme (12/12/2026) |
 | `TestRunSchemaIndexesTheHeldRuns` | `run_held_idx` existe, sur `occurred_at`, partiel sur `status = 'held'` | conforme (11/12/2026) |
+| `TestRunSchemaIndexesTheHistory` | `run_history_idx` existe, sur `(workflow_id, created_at DESC, id DESC)` | conforme (17/12/2026) |
 | `TestRunStepSchemaRejectsInvalidRows` | 23 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
 | `TestRunStepSchemaGoesWithItsRun` | workflow supprimé : les étapes de ses runs avec lui | conforme (11/12/2026) |
 | `TestRunStepSchemaGrants` | 4 rôles × 5 droits de table, comme au §5 | conforme (11/12/2026) |

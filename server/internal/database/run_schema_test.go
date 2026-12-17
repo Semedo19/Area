@@ -148,3 +148,17 @@ func TestRunSchemaIndexesTheHeldRuns(t *testing.T) {
 		t.Fatalf("run_held_idx is %q, want a partial index of the held runs on occurred_at", definition)
 	}
 }
+
+// TestRunSchemaIndexesTheHistory: the history of the runs (#73) reads them
+// the latest first, from the (created_at, id) of the last run of a page.
+func TestRunSchemaIndexesTheHistory(t *testing.T) {
+	ctx, _, conn := migratedSchema(t)
+	var definition string
+	err := conn.QueryRow(ctx, "SELECT indexdef FROM pg_indexes WHERE indexname = 'run_history_idx'").Scan(&definition)
+	if err != nil {
+		t.Fatalf("read run_history_idx: %v", err)
+	}
+	if !strings.Contains(definition, "(workflow_id, created_at DESC, id DESC)") {
+		t.Fatalf("run_history_idx is %q, want an index of the runs of a workflow, the latest first", definition)
+	}
+}
