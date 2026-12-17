@@ -318,5 +318,6 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 | Nouveaux essais en configuration | #135 |
 | Protection des REActions contre les doublons | #136 |
 | Inspection de la dead letter et rejeu dans les clients | #137 |
-| Historique des runs : API, web, mobile | #73, #94, #98 |
+| Historique des runs : API | `GET /runs` et `GET /runs/{run_id}` (#73), lus en `area_api` ; `server/internal/runs` testé sur PostgreSQL, réponses vérifiées contre le contrat dans `server/internal/api/runs_test.go` |
+| Historique des runs : web, mobile | #94, #98 |
 | Tâche de rattrapage (`worker_lost`) et reprise des runs `held` à la reconnexion | aucun ticket au 08/12 |
