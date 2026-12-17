@@ -2,10 +2,12 @@
 
 - **Statut :** Proposé
 - **Date :** 2026-12-17
-- **Décideurs :** Guillaume (SYS-HEALTH), à valider par Orion et Thiago (serveur), Lucas (base)
+- **Décideurs :** Guillaume (SYS-HEALTH), à valider par Thiago (serveur, base, hooks) et Orion (serveur)
 - **Relations :** ajoute une opération au contrat public (ADR 0006) ; complète le tableau des droits de l'ADR 0010
-  (corrigé par l'ADR 0017) d'un droit du rôle de l'API, dans le cadre des rôles par service de l'ADR 0005 ; s'appuie
-  sur River (ADR 0010) pour savoir si les hooks tournent.
+  (corrigé par l'ADR 0017) d'un droit du rôle de l'API, dans le cadre des rôles par service de l'ADR 0005 ; la
+  migration accorde ce droit elle-même, comme le prévoit l'ADR 0014 ; s'appuie sur River (ADR 0010) pour savoir si les
+  hooks tournent ; vérifie les connecteurs par leur opération interne `getHealth`, avec le jeton de l'appelant `api`
+  (ADR 0022) ; journalise les échecs selon l'ADR 0015.
 - **Pourquoi un ADR :** l'endpoint fixe ce que l'équipe appelle « en bonne santé », ce qui fait échouer la réponse,
   et la façon de savoir si les hooks tournent. Le compose et la démonstration de SYS-HEALTH en dépendent.
 
@@ -77,6 +79,14 @@ Précisions :
   `503`. `/api/health` reste le rapport détaillé, pour l'évaluateur et la supervision. Sinon, une panne d'un service
   tiers ou une machine sans internet ferait échouer `docker compose up --wait`.
 
+- **Fournisseurs d'authentification** : seul le fournisseur OIDC est vérifié. GitHub et Discord donnent un accès
+  délégué en OAuth2, pas une authentification (ADR 0008) : ils ne sont pas des fournisseurs d'authentification au sens
+  du critère, et leur panne n'empêche personne de se connecter.
+- **Où trouver la cause d'un échec** : la réponse ne porte qu'un code fixe. Le texte de l'erreur est journalisé par
+  l'API avec `slog`, sous le filtre des clés sensibles de l'ADR 0015, **seulement quand l'état d'une dépendance
+  change** (de `ok` à `failing`, ou l'inverse) : une base arrêtée écrit une ligne à la panne et une au retour, pas une
+  toutes les 2 secondes.
+
 Le rôle de l'API reçoit le droit de lire `river_leader` (une migration). Cette table ne contient ni donnée
 d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéance de son bail.
 
@@ -88,9 +98,10 @@ d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéan
   - le compose s'appuie sur la même adresse pour le healthcheck de l'API (#102), sans dépendre des services tiers ;
   - aucune table ni code nouveau dans le worker.
 - **Négatives :**
-  - **le planificateur n'est pas vérifié directement.** Arrêté, il n'apparaît pas dans `/api/health` : seuls son
-    healthcheck du compose et ses journaux le montrent. Nous l'acceptons, puisque le critère vise les hooks et que
-    le worker, qui exécute les runs, est vérifié ;
+  - **le planificateur n'est pas vérifié directement.** Arrêté, il n'apparaît pas dans `/api/health` : seuls ses
+    journaux et `docker compose ps` le montrent. Il n'a pas de healthcheck dans le compose, et son image distroless
+    n'a pas de shell pour en lancer un. Nous l'acceptons, puisque le critère vise les hooks et que le worker, qui
+    exécute les runs, est vérifié ;
   - **un worker tué n'est vu qu'à l'expiration de son bail** : avec les valeurs par défaut de River v0.51
     (`ElectInterval` de 5 s, plus une marge de 10 s), jusqu'à **15 secondes** après un arrêt brutal. Un arrêt propre
     (`docker compose stop worker`, SIGTERM) libère le bail en supprimant la ligne : il se voit au prochain appel ;
@@ -100,6 +111,11 @@ d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéan
     `/api/health` pour l'état des dépendances ;
   - **l'endpoint est public** : n'importe qui voit quelle dépendance est en panne. Il ne donne ni adresse ni
     version, et l'information n'aide pas à attaquer ;
-  - **le rôle de l'API gagne un droit** sur une table de River, qu'il faudra garder dans le test des droits.
+  - **le rôle de l'API gagne un droit** sur une table de River, qu'il faudra garder dans le test des droits. Si une
+    mise à jour de River recrée `river_leader`, le droit est perdu : `TestRiverSchemaGrants` le détecte, et la
+    vérification `hooks` échouerait en `unreachable` ;
+  - **SYS-HEALTH n'est complète qu'avec #80.** Tant que `oidc` vaut `not_configured`, le critère « fournisseurs
+    d'authentification tiers » n'est pas observable. C'est un risque pour M3 : si la connexion OIDC n'est pas livrée,
+    ce critère tombe avec elle.
 - **Neutres :**
-  - l'entrée `oidc` reste `not_configured` jusqu'à #80, et ne fait pas échouer la réponse d'ici là.
+  - d'ici #80, l'entrée `oidc` vaut `not_configured` et ne fait pas échouer la réponse.
