@@ -36,8 +36,10 @@ func NewPostgresStore(db Querier) *PostgresStore {
 }
 
 // selectSummaries reads the runs of the workflows of a user ($1), the latest
-// first. List adds its filters after the WHERE, then the order and the limit;
-// run_history_idx serves both.
+// first. List adds its filters after the WHERE, then the order and the limit.
+// run_history_idx gives that order for one workflow only: without a
+// workflow_id, no index gives it across the workflows of the user, and each
+// page reads all their runs to keep the latest ones (accepted for M3).
 const selectSummaries = `
 	SELECT r.id, r.workflow_id, w.name, r.status, r.created_at, r.finished_at
 	FROM run r JOIN workflow w ON w.id = r.workflow_id
@@ -45,8 +47,9 @@ const selectSummaries = `
 
 func (s *PostgresStore) List(ctx context.Context, userID uuid.UUID, filter Filter, after *Position, n int) ([]Summary, error) {
 	// Only placeholders go into the query, never a value: the values go in
-	// args. One query per filter, rather than "$2 IS NULL OR …", keeps each
-	// plan able to use run_history_idx.
+	// args. Each filter is written only when set, rather than as
+	// "$2 IS NULL OR …", so that the plan of a list by workflow can use
+	// run_history_idx.
 	query := strings.Builder{}
 	query.WriteString(selectSummaries)
 	args := []any{userID}
