@@ -69,3 +69,7 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
+
+func (*Server) GetHealth(context.Context, publicapi.GetHealthRequestObject) (publicapi.GetHealthResponseObject, error) {
+	return publicapi.GetHealth500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}

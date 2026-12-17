@@ -68,6 +68,8 @@ tags:
     description: Services reliés par l'utilisateur
   - name: runs
     description: Exécutions des workflows
+  - name: health
+    description: État du serveur et de ses dépendances
 security:
   - cookie: []
   - bearer: []
@@ -531,6 +533,37 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /health:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Lire l'état des dépendances
+      description: |
+        Une entrée par dépendance (ADR 0026, SYS-HEALTH) : la base, les connecteurs, les hooks
+        et le fournisseur OIDC. `200` quand toutes les dépendances requises vont bien, `503`
+        sinon, avec le même corps. Chaque vérification est bornée à 300 ms et toutes tournent
+        en parallèle : la réponse arrive en moins d'une seconde, même si une dépendance ne
+        répond pas.
+
+        Document public, lu par les outils de supervision et par le healthcheck du compose.
+        Il ne contient jamais le texte d'une erreur, une adresse ou une version : en cas
+        d'échec, seulement un code fixe (`HealthFailure`).
+      security: []
+      responses:
+        "200":
+          description: Toutes les dépendances requises vont bien.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: Au moins une dépendance requise est en échec.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /about.json:
     get:
       operationId: getAbout
@@ -973,6 +1006,63 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [dependencies]
+      properties:
+        dependencies:
+          type: array
+          description: Une entrée par dépendance, toujours les mêmes, dans cet ordre.
+          items:
+            $ref: "#/components/schemas/HealthDependency"
+    HealthDependency:
+      type: object
+      additionalProperties: false
+      required: [name, state, required, duration_ms]
+      properties:
+        name:
+          $ref: "#/components/schemas/HealthDependencyName"
+        state:
+          $ref: "#/components/schemas/HealthState"
+        required:
+          type: boolean
+          description: |
+            Un échec fait répondre `503`. `oidc` n'est requis qu'une fois configuré (#80).
+        duration_ms:
+          type: integer
+          minimum: 0
+          description: Durée de la vérification, en millisecondes. `0` pour `not_configured`.
+        failure:
+          $ref: "#/components/schemas/HealthFailure"
+    HealthDependencyName:
+      type: string
+      description: |
+        | Nom | Vérification |
+        | --- | ------------ |
+        | `database` | une requête triviale sur la base |
+        | `connectors` | l'opération de santé interne des connecteurs |
+        | `hooks` | un bail de leader River encore valide : au moins un worker tourne |
+        | `oidc` | le document de découverte du fournisseur, une fois configuré |
+      enum: [database, connectors, hooks, oidc]
+    HealthState:
+      type: string
+      description: |
+        `ok` : la vérification a réussi ; `failing` : elle a échoué, `failure` dit pourquoi ;
+        `not_configured` : la dépendance n'est pas encore configurée, rien n'est vérifié.
+      enum: [ok, failing, not_configured]
+    HealthFailure:
+      type: string
+      description: |
+        Présent seulement quand `state` vaut `failing`. Liste fermée : jamais le texte d'une
+        erreur.
+
+        | Code | Sens |
+        | ---- | ---- |
+        | `unreachable` | la dépendance a répondu par une erreur, ou n'a pas pu être jointe |
+        | `timeout` | pas de réponse dans les 300 ms |
+        | `no_worker` | aucun bail de leader River valide : aucun worker ne tourne |
+      enum: [unreachable, timeout, no_worker]
     ApiError:
       type: object
       additionalProperties: false
