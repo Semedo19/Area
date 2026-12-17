@@ -76,7 +76,7 @@
 
 | Option | Pour | Contre |
 | ------ | ---- | ------ |
-| **altéré : `token_rejected` ; clé inconnue : erreur des connecteurs (`500`)** | l'utilisateur est prévenu qu'il doit relier, comme pour un jeton sans valeur ; une erreur de configuration ne touche à aucune Subscription | suppose l'identifiant de clé |
+| **altéré : `token_rejected` ; clé inconnue : erreur des connecteurs (`500`)** | l'utilisateur est prévenu qu'il doit relier, comme pour un jeton sans valeur ; une erreur de configuration ne touche à aucune Subscription | suppose l'identifiant de clé ; une mauvaise clé laissée plus de quelques minutes envoie les runs en dead letter, à rejouer |
 | tout en `token_rejected` | le plus simple | une mauvaise clé dans le `.env` met en pause toutes les Subscriptions, à relier même après correction |
 | tout en erreur des connecteurs | aucune donnée de l'utilisateur modifiée | une ligne altérée est réessayée puis part en dead letter avec un code trompeur ; l'utilisateur n'apprend jamais qu'il doit relier |
 | nouveau code `token_unreadable` | précis | change les deux contrats, puis les traductions du web et du mobile |
@@ -102,14 +102,19 @@
   33 octets. Un bug qui écrirait un jeton en clair échoue au lieu de passer inaperçu (un jeton GitHub commence par
   `67`, le `g` de `gho_`), comme pour les mots de passe (ADR 0020).
 - **lecture refusée** (complète l'ADR 0013) :
-  - *altération* : tag invalide sous une clé connue, version inconnue ou chiffré trop court. Le nœud échoue en
-    `token_rejected` : la Subscription passe `needs_reconnect`, le run `held`, et le planificateur ne l'interroge plus.
-    Seule une nouvelle liaison y remédie, qui écrit un nouveau chiffré. Les connecteurs le journalisent en `WARN`, avec
-    le service, jamais les octets ;
-  - *clé inconnue* : l'identifiant ne correspond à aucune clé configurée. C'est une erreur des connecteurs (`500`) :
+  - *altération* : tag invalide sous une clé connue, version inconnue, chiffré trop court, ou identifiant de clé
+    modifié. Le nœud échoue en `token_rejected` : la Subscription passe `needs_reconnect`, le run `held`, et le
+    planificateur ne l'interroge plus. Seule une nouvelle liaison y remédie, qui écrit un nouveau chiffré. Les
+    connecteurs le journalisent en `WARN`, avec le service, jamais les octets ;
+  - *identifiant modifié* : quand l'identifiant ne correspond à aucune clé configurée, les connecteurs essaient chaque
+    clé configurée, avec l'en-tête reconstruit à partir de l'identifiant de cette clé. Si le chiffré s'ouvre, seuls les
+    octets de l'identifiant ont changé : c'est une altération. Il en coûte un déchiffrement de plus par clé configurée,
+    dans ce seul cas ;
+  - *clé inconnue* : aucune clé configurée n'ouvre le chiffré. C'est une erreur des connecteurs (`500`) :
     `connectors_unavailable`, temporaire, pour le worker ; le planificateur réessaie au cycle suivant. Elle est
     journalisée en `ERROR` avec l'identifiant de la clé attendue. Aucune Subscription n'est touchée : la bonne clé
-    remise, tout repart.
+    remise, le planificateur reprend seul. Un run, lui, est réessayé dans le budget de l'ADR 0013 (5 essais, environ
+    6 minutes), puis part en dead letter : il se rejoue à la main une fois la clé remise.
 - **jetons en clair existants** : la migration 00018 les met à `NULL`, avec `access_token_expires_at`, et passe
   `needs_reconnect` les Subscriptions qui en avaient un. Leurs workflows sont en pause jusqu'à la nouvelle liaison
   (ADR 0008, ADR 0010). La clé n'est jamais donnée à `migrate`.
@@ -126,8 +131,9 @@ Raisons qui ont tranché :
   comprise.
 - **Aucun chemin qui lit du clair** : tout jeton non chiffré est refusé, par la base à l'écriture et par les
   connecteurs à la lecture. « Altération refusée » ne connaît pas d'exception.
-- **Une erreur d'exploitation ne coûte rien aux utilisateurs** : une mauvaise clé arrête les runs sans toucher aux
-  Subscriptions ; seule une ligne réellement altérée demande une nouvelle liaison.
+- **Une erreur d'exploitation ne fait relier personne** : une mauvaise clé arrête les runs sans toucher aux
+  Subscriptions ; seule une ligne réellement altérée demande une nouvelle liaison. Les runs passés en dead letter
+  entre-temps se rejouent.
 
 Options écartées, pour ce projet :
 - **base64, trousseau, phrase de passe** : le format hexadécimal est celui des autres secrets du `.env`, et un
@@ -144,7 +150,7 @@ Options écartées, pour ce projet :
 
 - **Positives :**
   - un dump ne contient plus de jeton utilisable : la recherche de `67686f5f` ne trouve plus rien ;
-  - un octet modifié en base est refusé, et la Subscription concernée attend une nouvelle liaison ;
+  - un octet modifié en base, quel qu'il soit, est refusé, et la Subscription concernée attend une nouvelle liaison ;
   - un chiffré déplacé vers une autre ligne ou l'autre colonne est refusé de la même façon ;
   - la rotation (#107) dispose de l'identifiant de clé de chaque chiffré.
 - **Négatives :**
@@ -155,14 +161,21 @@ Options écartées, pour ce projet :
   - **les jetons effacés restent valides chez le service** : la migration les retire de la base, pas de GitHub. Un dump
     pris avant #75 donne toujours un jeton accepté, jusqu'à ce que l'utilisateur retire l'application ou que GitHub
     le révoque. Seule une révocation auprès du service y remédierait ; elle n'est pas faite ici.
-  - **un octet modifié dans l'identifiant de clé passe pour une clé inconnue** : le jeton est refusé, mais en erreur
-    temporaire, sans mise en pause. Le planificateur réessaie à chaque cycle, en `ERROR` à chaque fois, jusqu'à une
-    nouvelle liaison.
+  - **une mauvaise clé coûte les runs en cours** : chaque REAction répond `500`, et le worker réessaie dans le budget
+    du run (5 essais, environ 6 minutes) avant de l'envoyer en dead letter, en `connectors_unavailable`. La bonne clé
+    remise, le planificateur reprend seul, mais ces runs se rejouent un par un (ADR 0013). Une erreur de clé se
+    corrige donc en quelques minutes, ou se paie en rejeux.
+  - **l'identifiant de clé modifié avec un autre octet passe pour une clé inconnue** : modifié seul, il est reconnu
+    comme une altération ; avec un autre octet, aucune clé n'ouvre le chiffré. Le jeton est refusé, mais en erreur
+    temporaire, sans mise en pause : le planificateur réessaie à chaque cycle, en `ERROR`, et un run part en dead
+    letter en `connectors_unavailable`, sans que l'utilisateur apprenne qu'il doit relier.
   - **la clé est en clair dans l'environnement des connecteurs** : qui lit leur environnement (`docker inspect`,
     `/proc`) ou le `.env` obtient la clé. SEC-CRYPTO protège une copie de la base, pas un hôte compromis.
   - **la contrainte de la base connaît la version 1 du format** : une version 2 demandera une migration.
-  - **un nonce aléatoire borne l'usage d'une clé** à 2^32 chiffrements, soit 2^31 liaisons (deux jetons au plus par
-    liaison). Bien au-delà de ce projet, mais une raison de plus pour la rotation.
+  - **un nonce aléatoire borne l'usage d'une clé** à 2^32 chiffrements. Chaque liaison chiffre un ou deux jetons, et
+    chaque renouvellement d'un jeton d'accès, à venir avec Google et Spotify, le chiffre de nouveau, à peu près toutes
+    les heures. Mille utilisateurs avec trois services qui se renouvellent font environ 72 000 chiffrements par jour,
+    soit plus de 150 ans avant la limite : bien au-delà de ce projet, mais une raison de plus pour la rotation.
 - **Neutres :**
   - rotation de la clé et contrôle des logs d'un run complet : #107 ; note de preuve terminée par #108 ;
   - `refresh_token` est chiffré à l'écriture ; il sera déchiffré quand le renouvellement arrivera avec les services
