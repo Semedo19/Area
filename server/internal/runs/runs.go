@@ -110,10 +110,7 @@ func ParseCursor(cursor string) (Position, error) {
 	if err != nil || len(raw) != cursorLength {
 		return Position{}, ErrInvalidCursor
 	}
-	id, err := uuid.FromBytes(raw[8:])
-	if err != nil {
-		return Position{}, ErrInvalidCursor
-	}
+	id := uuid.UUID(raw[8:])
 	micro := int64(binary.BigEndian.Uint64(raw)) //nolint:gosec // the reverse of Cursor
 	return Position{CreatedAt: time.UnixMicro(micro).UTC(), ID: id}, nil
 }
