@@ -47,6 +47,16 @@ func Lone(s string) (Ref, bool) {
 	return Ref{Node: m[1], Key: m[2]}, true
 }
 
+// All returns the references s holds, from left to right, a repeated one as
+// many times as it appears.
+func All(s string) []Ref {
+	var refs []Ref
+	for _, m := range anyReference.FindAllStringSubmatch(s, -1) {
+		refs = append(refs, Ref{Node: m[1], Key: m[2]})
+	}
+	return refs
+}
+
 // Replace returns s with each reference replaced by what replace returns for
 // it. It reads s once, from left to right, and copies the text between
 // references as is. The text replace returns is never read again: a value

@@ -193,9 +193,13 @@ paramètre de ce nœud. Une erreur sur l'ensemble du workflow porte le nom du ch
 
 Deux services se partagent ces vérifications (ADR 0023) :
 - l'API vérifie elle-même les familles champs et structure ;
-- les connecteurs, qui détiennent le catalogue, vérifient les familles catalogue et condition, et vérifieront les
-  références avec #68. L'API le leur demande par l'opération interne `validateWorkflow`, et renvoie toutes les erreurs
-  dans un seul `422`.
+- les connecteurs, qui détiennent le catalogue, vérifient les familles catalogue, références et condition. L'API le
+  leur demande par l'opération interne `validateWorkflow`, et renvoie toutes les erreurs dans un seul `422`.
+
+Certaines erreurs en cachent d'autres, qui apparaissent à l'enregistrement suivant. Un nœud d'un type absent du
+catalogue n'a ni paramètres ni clés connus : les key paths de ses paramètres, et ceux qui le lisent, ne sont pas
+vérifiés. L'opérateur et `right` d'une condition dont `left` ne désigne aucune clé visible ne le sont pas non plus,
+puisqu'ils dépendent du type de cette clé.
 
 Si les connecteurs sont injoignables, ou ne répondent pas en 5 s, l'enregistrement est refusé en `503`
 (`connectors_unavailable`), comme l'activation (§6). Un workflow trop gros pour leur être envoyé (plus de 8 Mio une
@@ -291,6 +295,6 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
 | Schéma en base et règles qu'elle garantit | migration et tests (#30), voir [le modèle de persistance](persistence-model.md) |
 | Endpoint `about.json` généré depuis le registre | #41 |
 | API des workflows et validation de la structure | écrites (`server/internal/workflows`, `server/internal/api/workflows.go`) ; validation contre le catalogue par l'opération interne `validateWorkflow` (`server/internal/connectors/workflows.go`, ADR 0023, #42) |
-| Validation des key paths à l'enregistrement | #68 |
+| Validation des key paths à l'enregistrement | écrite dans `validateWorkflow` (`server/internal/connectors/workflows.go`, #68), qui trouve les key paths d'un paramètre comme `ValidateParams` (`node.References`) |
 | Substitution et valeur manquante | mergées (`Registry.Substitute`, `server/internal/node`, #171, #177) ; règles complétées dans l'ADR 0009 (#176) |
 | Nœud condition : opérateurs, validation et évaluation | `ValidateCondition`, `EvaluateCondition` et `ConditionOperators` (`server/internal/node`, #44) ; `ValidateCondition` appelée par `validateWorkflow` (#42), `EvaluateCondition` par le worker (#48), `ConditionOperators` à appeler depuis #41 |

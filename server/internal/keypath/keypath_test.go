@@ -76,6 +76,29 @@ func TestLone(t *testing.T) {
 	}
 }
 
+func TestAll(t *testing.T) {
+	title := keypath.Ref{Node: "trigger", Key: "title"}
+	url := keypath.Ref{Node: "node_1", Key: "url"}
+	tests := []struct {
+		name string
+		in   string
+		want []keypath.Ref
+	}{
+		{"plain text", "Hello", nil},
+		{"references inside text, from left to right", "{{ node_1.url }}: {{trigger.title}}", []keypath.Ref{url, title}},
+		{"same reference twice", "{{ trigger.title }}/{{ trigger.title }}", []keypath.Ref{title, title}},
+		{"not references", "{{ trigger }} {{ Trigger.title }} {{ trigger.author.login }} {{ trigger.number + 1 }}", nil},
+		{"reference inside extra braces", "{{{{ trigger.title }}}}", []keypath.Ref{title}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := keypath.All(tt.in); !slices.Equal(got, tt.want) {
+				t.Errorf("All(%q) = %+v, want %+v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRefString(t *testing.T) {
 	if got := (keypath.Ref{Node: "node_2", Key: "file_id"}).String(); got != "node_2.file_id" {
 		t.Errorf("String() = %q, want %q", got, "node_2.file_id")
