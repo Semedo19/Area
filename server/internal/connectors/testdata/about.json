@@ -662,8 +662,8 @@
             },
             {
               "description": {
-                "en": "One line, shown at the top of the issue.",
-                "fr": "Une ligne, affichée en tête de l'issue."
+                "en": "One line, shown at the top of the issue. Cut to 256 characters, ending with …, when longer.",
+                "fr": "Une ligne, affichée en tête de l'issue. Coupée à 256 caractères, terminée par …, si elle est plus longue."
               },
               "id": "title",
               "name": {

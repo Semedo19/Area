@@ -15,6 +15,10 @@ import (
 // comment.
 const maxBodyRunes = 65536
 
+// maxTitleRunes is the longest issue title GitHub accepts: past it, GitHub
+// answers 422. A longer title is cut to fit, ending with an ellipsis.
+const maxTitleRunes = 256
+
 // createIssue opens an issue in a public repository. Its title and
 // description usually hold key paths of the trigger, such as
 // {{ trigger.workflow }} and {{ trigger.url }} after a failed run (ADR 0009).
@@ -23,6 +27,10 @@ const maxBodyRunes = 65536
 // and drops them silently otherwise: the issue is still opened. The node then
 // succeeds, and publishes the labels GitHub did set, so that the run shows
 // which ones were left out.
+//
+// A title often holds {{ trigger.title }}, the title of a pull request or the
+// first line of a commit, which can be long: past maxTitleRunes, it is cut
+// rather than failing the node.
 //
 // A retry may open the issue twice, when GitHub created it but the run saw a
 // temporary failure, as for commentIssue: a limit accepted by ADR 0013, since
@@ -43,8 +51,8 @@ func (createIssue) Spec() node.Spec {
 				ID: "title", Type: node.TypeString, Required: true,
 				Name: node.Text{"en": "Title", "fr": "Titre"},
 				Description: node.Text{
-					"en": "One line, shown at the top of the issue.",
-					"fr": "Une ligne, affichée en tête de l'issue.",
+					"en": "One line, shown at the top of the issue. Cut to 256 characters, ending with …, when longer.",
+					"fr": "Une ligne, affichée en tête de l'issue. Coupée à 256 caractères, terminée par …, si elle est plus longue.",
 				},
 			},
 			{
@@ -96,7 +104,8 @@ func (createIssue) Validate(params node.Values) []node.ParamError {
 
 func (c createIssue) Execute(ctx context.Context, in node.ExecInput) (node.Values, error) {
 	repo, _ := in.Params["repo"].(string)
-	payload := map[string]any{"title": in.Params["title"]}
+	title, _ := in.Params["title"].(string)
+	payload := map[string]any{"title": cutTitle(title)}
 	if body, ok := in.Params["body"].(string); ok && body != "" {
 		payload["body"] = body
 	}
@@ -131,4 +140,13 @@ func (c createIssue) Execute(ctx context.Context, in node.ExecInput) (node.Value
 		out["url"] = created.HTMLURL
 	}
 	return out, nil
+}
+
+// cutTitle returns title, or its first maxTitleRunes-1 characters and an
+// ellipsis when it is longer than GitHub accepts.
+func cutTitle(title string) string {
+	if utf8.RuneCountInString(title) <= maxTitleRunes {
+		return title
+	}
+	return string([]rune(title)[:maxTitleRunes-1]) + "…"
 }

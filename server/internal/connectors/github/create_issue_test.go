@@ -102,6 +102,30 @@ func TestExecuteSendsTheTitleAlone(t *testing.T) {
 	}
 }
 
+// GitHub refuses a title past 256 characters: a longer one is cut to 255
+// and an ellipsis, counted in characters, not bytes.
+func TestExecuteCutsALongTitle(t *testing.T) {
+	tests := []struct {
+		name, title, want string
+	}{
+		{"at the limit", strings.Repeat("é", 256), strings.Repeat("é", 256)},
+		{"past the limit", strings.Repeat("é", 300), strings.Repeat("é", 255) + "…"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var fake fakeIssues
+			server := fake.server(t, http.StatusCreated, openedIssue)
+
+			if _, err := open(t, server.URL, map[string]any{"repo": "team/area", "title": tt.title}); err != nil {
+				t.Fatalf("Execute() error = %v", err)
+			}
+			if fake.body["title"] != tt.want {
+				t.Fatalf("title sent = %d characters, want %d", len([]rune(fake.body["title"].(string))), len([]rune(tt.want)))
+			}
+		})
+	}
+}
+
 // The workflow « CI cassée »: the issue names the failed run, through key
 // paths substituted just before Execute (ADR 0009).
 func TestExecuteOpensAnIssueForTheFailedRun(t *testing.T) {
