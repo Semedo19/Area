@@ -12,15 +12,15 @@ describe('safeReturnUrl', () => {
       '/\\evil.example',
       'workflows',
     ]) {
-      expect(safeReturnUrl(value), value).toBe('/');
+      expect(safeReturnUrl(value), value).toBe('/workflows');
     }
   });
 
   it('does not send the user back to the login page', () => {
-    expect(safeReturnUrl('/login?returnUrl=%2Fworkflows')).toBe('/');
+    expect(safeReturnUrl('/login?returnUrl=%2Fworkflows')).toBe('/workflows');
   });
 
-  it('defaults to home without a value', () => {
-    expect(safeReturnUrl(null)).toBe('/');
+  it('defaults to the workflows without a value', () => {
+    expect(safeReturnUrl(null)).toBe('/workflows');
   });
 });

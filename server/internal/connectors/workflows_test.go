@@ -66,6 +66,25 @@ func (react) Validate(params node.Values) []node.ParamError {
 
 func (react) Execute(context.Context, node.ExecInput) (node.Values, error) { return nil, nil }
 
+// pin is a REAction whose parameters are not text: only a lone key path of
+// their own type fits them.
+type pin struct{}
+
+func (pin) Spec() node.Spec {
+	return node.Spec{
+		ID: "chat.pin", Name: text("Pin"), Description: text("Pin"),
+		Params: []node.Param{
+			{ID: "rank", Type: node.TypeNumber, Required: true, Name: text("r"), Description: text("r")},
+			{ID: "tags", Type: node.TypeStringList, Name: text("t"), Description: text("t")},
+		},
+		Outputs: []node.Output{{ID: "position", Type: node.TypeNumber, Name: text("position")}},
+	}
+}
+
+func (pin) Validate(node.Values) []node.ParamError { return nil }
+
+func (pin) Execute(context.Context, node.ExecInput) (node.Values, error) { return nil, nil }
+
 // legacy is a deprecated REAction (ADR 0012).
 type legacy struct{}
 
@@ -93,7 +112,7 @@ func workflowRegistry() *node.Registry {
 		node.Service{
 			Spec:      node.ServiceSpec{ID: "chat", Name: text("Chat"), Description: text("Chat"), Subscription: node.SubscriptionOAuth2},
 			Actions:   []node.Action{mentioned{}},
-			Reactions: []node.Reaction{postNode{}, react{}, legacy{}},
+			Reactions: []node.Reaction{postNode{}, react{}, pin{}, legacy{}},
 		},
 		node.Service{
 			Spec:      node.ServiceSpec{ID: "notes", Name: text("Notes"), Description: text("Notes"), Subscription: node.SubscriptionNone},
@@ -248,10 +267,14 @@ func TestValidateWorkflowChecksTheCondition(t *testing.T) {
 		{"operand of another type", "{{ trigger.count }}", "equals", right("three"),
 			[]problem{{connectorsapi.WorkflowProblemCodeInvalidOperand, "node_2.params.right", map[string]string{"type": "number"}}}},
 		{"left reads a reaction of the main chain", "{{ node_1.id }}", "is_not_empty", "", nil},
-		// Until #68, a key that no visible node declares is not reported, and
-		// the rest of the comparison is not checked.
-		{"left reads a node of a branch", "{{ node_3.id }}", "greater_than", right("x"), nil},
-		{"left reads an undeclared key", "{{ trigger.nope }}", "greater_than", right("x"), nil},
+		// A key that no visible node declares is reported, and the rest of the
+		// comparison, which depends on its type, is not checked.
+		{"left reads a node of a branch", "{{ node_3.id }}", "greater_than", right("x"),
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_2.params.left", map[string]string{"ref": "node_3.id"}}}},
+		{"left reads the condition", "{{ node_2.id }}", "is_not_empty", "",
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_2.params.left", map[string]string{"ref": "node_2.id"}}}},
+		{"left reads an undeclared key", "{{ trigger.nope }}", "greater_than", right("x"),
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownKey, "node_2.params.left", map[string]string{"ref": "trigger.nope"}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -268,6 +291,101 @@ func TestValidateWorkflowChecksTheCondition(t *testing.T) {
 	}
 }
 
+// readers is a workflow whose nodes read each other (ADR 0007): the trigger,
+// node_1 and node_2 on the main chain, the condition node_3, node_4 and node_5
+// in its then branch, node_6 in its else branch. A node takes the params that
+// params gives for its id, or valid ones.
+func readers(params map[string]string) string {
+	p := func(id, valid string) string {
+		if given, ok := params[id]; ok {
+			return given
+		}
+		return valid
+	}
+	return `{
+		"trigger": {"type": "chat.mentioned", "params": ` + p("trigger", `{"channel": "c"}`) + `},
+		"reactions": [
+			{"id": "node_1", "type": "chat.post", "params": ` + p("node_1", `{"outcome": "ok"}`) + `},
+			{"id": "node_2", "type": "chat.pin", "params": ` + p("node_2", `{"rank": 1}`) + `}],
+		"condition": {"id": "node_3", "params": {"left": "{{ trigger.text }}", "operator": "is_not_empty"},
+			"then_reactions": [
+				{"id": "node_4", "type": "chat.pin", "params": ` + p("node_4", `{"rank": 1}`) + `},
+				{"id": "node_5", "type": "chat.post", "params": ` + p("node_5", `{"outcome": "ok"}`) + `}],
+			"else_reactions": [{"id": "node_6", "type": "chat.post", "params": ` + p("node_6", `{"outcome": "ok"}`) + `}]},
+		"accepted_deprecated_types": []
+	}`
+}
+
+func TestValidateWorkflowChecksTheKeyPaths(t *testing.T) {
+	ref := func(r string) map[string]string { return map[string]string{"ref": r} }
+	tests := []struct {
+		name, node, params string
+		want               []problem
+	}{
+		{"a text reads every visible node, whatever the type of the key", "node_5",
+			`{"outcome": "{{ trigger.tags }} {{ node_1.url }} {{ node_2.position }} {{node_4.position}}"}`, nil},
+		{"a lone key path has the type of its parameter", "node_4",
+			`{"rank": "{{ node_2.position }}", "tags": "{{ trigger.tags }}"}`, nil},
+		{"an undeclared key", "node_5", `{"outcome": "Pinned at {{ node_2.inconnu }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownKey, "node_5.params.outcome", ref("node_2.inconnu")}}},
+		{"a node that does not exist", "node_1", `{"outcome": "{{ node_9.url }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_1.params.outcome", ref("node_9.url")}}},
+		{"a node after it", "node_1", `{"outcome": "{{ node_2.position }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_1.params.outcome", ref("node_2.position")}}},
+		{"itself", "node_2", `{"rank": "{{ node_2.position }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_2.params.rank", ref("node_2.position")}}},
+		{"the trigger reads no node", "trigger", `{"channel": "{{ trigger.text }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "trigger.params.channel", ref("trigger.text")}}},
+		{"the main chain does not read a branch", "node_2", `{"rank": "{{ node_4.position }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_2.params.rank", ref("node_4.position")}}},
+		{"a branch does not read the other one", "node_6", `{"outcome": "{{ node_4.position }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_6.params.outcome", ref("node_4.position")}}},
+		{"the condition publishes nothing", "node_5", `{"outcome": "{{ node_3.left }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownNode, "node_5.params.outcome", ref("node_3.left")}}},
+		{"a lone key path of another type", "node_4", `{"rank": "{{ trigger.text }}", "tags": "{{ node_1.url }}"}`,
+			[]problem{
+				{connectorsapi.WorkflowProblemCodeKeyTypeMismatch, "node_4.params.rank", map[string]string{"ref": "trigger.text", "type": "number"}},
+				{connectorsapi.WorkflowProblemCodeKeyTypeMismatch, "node_4.params.tags", map[string]string{"ref": "node_1.url", "type": "string_list"}},
+			}},
+		{"each key path of a text once, in order", "node_5", `{"outcome": "{{ trigger.nope }} {{ node_9.url }} {{trigger.nope}}"}`,
+			[]problem{
+				{connectorsapi.WorkflowProblemCodeUnknownKey, "node_5.params.outcome", ref("trigger.nope")},
+				{connectorsapi.WorkflowProblemCodeUnknownNode, "node_5.params.outcome", ref("node_9.url")},
+			}},
+		// Text that is not a well-formed key path is text (ADR 0007).
+		{"malformed key paths in a text", "node_5", `{"outcome": "{{ node_9 }} {{ Node_9.url }} {{ node_9.url.size }}"}`, nil},
+		{"text around a key path outside a text parameter", "node_4", `{"rank": "#{{ node_9.position }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeParamTypeMismatch, "node_4.params.rank", map[string]string{"type": "number"}}}},
+		{"braces inside the items of a list", "node_4", `{"rank": 1, "tags": ["{{ node_9.url }}"]}`, nil},
+		{"a parameter the type does not declare", "node_5", `{"outcome": "ok", "extra": "{{ node_9.url }}"}`,
+			[]problem{{connectorsapi.WorkflowProblemCodeUnknownParam, "node_5.params.extra", nil}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			answer := validate(t, readers(map[string]string{tt.node: tt.params}))
+
+			wantProblems(t, answer, tt.want...)
+		})
+	}
+}
+
+// A node whose type the catalogue does not have is visible, but its keys are
+// unknown: unknown_node_type is its only problem, and nothing that reads it
+// is reported. Its own parameters have no declared type, and are not read.
+func TestValidateWorkflowDoesNotCheckTheKeysOfAnUnknownType(t *testing.T) {
+	answer := validate(t, `{
+		"trigger": {"type": "chat.gone", "params": {"channel": "{{ node_9.url }}"}},
+		"reactions": [{"id": "node_1", "type": "chat.post", "params": {"outcome": "{{ trigger.text }} {{ node_9.url }}"}}],
+		"condition": {"id": "node_2", "params": {"left": "{{ trigger.text }}", "operator": "greater_than", "right": "x"},
+			"then_reactions": [{"id": "node_3", "type": "notes.write", "params": {}}], "else_reactions": []},
+		"accepted_deprecated_types": []
+	}`)
+
+	wantProblems(t, answer,
+		problem{connectorsapi.WorkflowProblemCodeUnknownNodeType, "trigger.type", nil},
+		problem{connectorsapi.WorkflowProblemCodeUnknownNode, "node_1.params.outcome", map[string]string{"ref": "node_9.url"}})
+}
+
 // The structure is the API's to check: a node keeps the id it was sent with,
 // even a malformed or repeated one, and is checked like any other.
 func TestValidateWorkflowChecksNodesWhateverTheirIds(t *testing.T) {
@@ -282,6 +400,24 @@ func TestValidateWorkflowChecksNodesWhateverTheirIds(t *testing.T) {
 		problem{connectorsapi.WorkflowProblemCodeMissingParam, "step.params.outcome", nil},
 		problem{connectorsapi.WorkflowProblemCodeMissingParam, "node_1.params.outcome", nil},
 		problem{connectorsapi.WorkflowProblemCodeUnknownNodeType, "node_1.type", nil})
+}
+
+// A repeated id keeps its first node: the nodes after it read that one, never
+// a later node of the same id. duplicate_node_id, which the API checks,
+// already refuses such a workflow.
+func TestValidateWorkflowReadsTheFirstNodeOfARepeatedId(t *testing.T) {
+	answer := validate(t, `{
+		"trigger": {"type": "chat.mentioned", "params": {"channel": "c"}},
+		"reactions": [{"id": "node_1", "type": "chat.pin", "params": {"rank": 1}},
+			{"id": "node_1", "type": "chat.post", "params": {"outcome": "{{ node_1.position }}"}},
+			{"id": "node_2", "type": "chat.post", "params": {"outcome": "{{ node_1.url }}"}}],
+		"accepted_deprecated_types": []
+	}`)
+
+	// The second node_1 reads the first one, a pin. node_2 does not see the
+	// url of the second node_1.
+	wantProblems(t, answer,
+		problem{connectorsapi.WorkflowProblemCodeUnknownKey, "node_2.params.outcome", map[string]string{"ref": "node_1.url"}})
 }
 
 // A field missing from the body counts as empty: no 400, the rules say what

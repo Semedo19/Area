@@ -312,8 +312,10 @@ paths:
           `invalid_operand`).
 
         The key paths, in the parameters and in `left`, are checked against the nodes visible
-        from where they stand (`unknown_node`, `unknown_key`, `key_type_mismatch`) from #68 on.
-        Until then, the operator of a `left` that names no declared key is not checked.
+        from where they stand (`unknown_node`, `unknown_key`, `key_type_mismatch`). The operator
+        and `right` of a `left` that names no visible key are not checked, and neither are the
+        key paths that read a node of an unknown type, nor those inside its own parameters:
+        `unknown_node_type` already refuses that node.
 
         The answer is `200` whether the workflow is valid or not: `problems` lists every problem
         found, and is empty when there is none. The connectors do not rely on a valid structure:

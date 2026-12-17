@@ -6,6 +6,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { About } from '@api';
 import { authInterceptor } from '../../core/auth.interceptor';
+import { SessionService } from '../../core/session';
 import { translocoTesting } from '../../testing';
 import { unauthorized, user } from '../../testing-pages';
 import { linkResultResolver, readLinkResult } from './link-result';
@@ -138,6 +139,8 @@ describe('Subscription callback page', () => {
       .flush({ code: 'unauthenticated', message: 'x' }, unauthorized);
     await page.settle();
     expect(page.root().textContent).toContain("Vous n'êtes pas connecté.");
+    // The header must not keep showing the user as signed in.
+    expect(TestBed.inject(SessionService).signedIn()).toBe(false);
     const path = TestBed.inject(Location).path(true);
     expect(path).toBe('/subscriptions/callback');
     expect(path).not.toContain('c1');

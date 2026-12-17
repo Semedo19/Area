@@ -93,7 +93,7 @@ Raisons qui ont tranché :
 ### Preuve
 
 Pas de PoC séparé : l'opération réutilise le registre et ses fonctions de validation, déjà testés (#40, #44). Les tests
-de la PR du contrat, puis ceux de #42, la montrent :
+de la PR du contrat, puis ceux de #42 et de #68, la montrent :
 
 | À montrer | Test | État |
 | --------- | ---- | ---- |
@@ -101,6 +101,8 @@ de la PR du contrat, puis ceux de #42, la montrent :
 | les codes des connecteurs sont des codes du contrat public | `TestWorkflowProblemCodesAreValidationErrorCodes` | montré |
 | chaque règle des connecteurs refuse son cas, sous l'identifiant reçu, dans l'ordre des nœuds | `TestValidateWorkflow*` (`server/internal/connectors`) | montré |
 | un service sans Subscription n'est pas demandé à l'activation | `TestValidateWorkflowAcceptsAValidWorkflow` | montré |
+| un key path ne lit que les nœuds visibles depuis sa place (branches comprises), une clé qu'ils publient, d'un type accepté à cet endroit, `left` de la condition compris | `TestValidateWorkflowChecksTheKeyPaths`, `TestValidateWorkflowChecksTheCondition` | montré (#68) |
+| un nœud d'un type inconnu ne produit que `unknown_node_type` : ses clés ne sont pas vérifiées | `TestValidateWorkflowDoesNotCheckTheKeysOfAnUnknownType` | montré (#68) |
 | toutes les erreurs ensemble, celles de l'API puis celles des connecteurs | `TestCreateReturnsEveryProblemAtOnce`, `TestCreateRefusesTheShapesTheSubjectForbids` | montré |
 | connecteurs injoignables : `503` ; sans réponse : abandon dans le délai | `TestCreateAnswersWhatTheConnectorsSay`, `TestClientGivesUpOnConnectorsThatDoNotAnswer`, `TestValidateTimeoutLetsTheAPIAnswer` | montré |
 | corps réencodé au-delà de la limite interne : `400`, sans appel aux connecteurs | `TestClientDoesNotSendAWorkflowOverTheLimit`, `TestCreateAnswersWhatTheConnectorsSay` | montré |

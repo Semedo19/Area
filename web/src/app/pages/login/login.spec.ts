@@ -32,7 +32,7 @@ describe('Login page', () => {
     page.backend.expectOne('/api/auth/session').flush(null, noContent);
     const me = await vi.waitFor(() => page.backend.expectOne('/api/me'));
     me.flush(user);
-    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/workflows'));
   });
 
   it('says the credentials are wrong and clears the password', async () => {

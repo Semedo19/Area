@@ -21,6 +21,8 @@ import { toUiError, UiError } from '../../core/api-errors';
 import { Catalogue } from '../../core/catalogue';
 
 type Load = 'loading' | 'ready' | 'failed';
+/** What the page says once a card is gone: deleted here, or found deleted elsewhere. */
+type Announcement = 'workflows.deleted' | 'workflows.vanished';
 
 @Component({
   selector: 'app-workflows',
@@ -40,8 +42,8 @@ type Load = 'loading' | 'ready' | 'failed';
       </div>
       <!-- Outside the cards: still there to be read once a deleted card is gone. -->
       <p class="visually-hidden" role="status">
-        @if (deleted(); as name) {
-          {{ 'workflows.deleted' | transloco: { name } }}
+        @if (announcement(); as a) {
+          {{ a.key | transloco: { name: a.name } }}
         }
       </p>
 
@@ -97,8 +99,14 @@ type Load = 'loading' | 'ready' | 'failed';
                             }}
                           }
                         </p>
-                        @if (workflow.active && workflow.paused) {
-                          <p class="paused">{{ 'workflows.paused' | transloco }}</p>
+                        @if (workflow.paused) {
+                          <!-- The server sets paused whether the workflow is on or off. -->
+                          <p class="paused">
+                            {{
+                              (workflow.active ? 'workflows.paused' : 'workflows.pausedOff')
+                                | transloco
+                            }}
+                          </p>
                         }
                         <div role="status">
                           @if (errors()[workflow.id]; as err) {
@@ -219,7 +227,8 @@ export class Workflows implements OnInit {
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
-  protected readonly deleted = signal<string | null>(null);
+  /** Said once a card is gone: deleted here, or found deleted elsewhere. */
+  protected readonly announcement = signal<{ key: Announcement; name: string } | null>(null);
 
   protected readonly load = signal<Load>('loading');
   protected readonly loadError = signal<UiError | null>(null);
@@ -277,12 +286,12 @@ export class Workflows implements OnInit {
     this.errors.update((e) => Object.fromEntries(Object.entries(e).filter(([key]) => key !== id)));
     try {
       await firstValueFrom(this.api.deleteWorkflow(id));
-      this.dropDeleted(workflow);
+      this.dropDeleted(workflow, 'workflows.deleted');
     } catch (error: unknown) {
       const uiError = toUiError(error);
       if (uiError.code === 'not_found') {
         // Already deleted elsewhere (another tab): the wanted result is reached.
-        this.dropDeleted(workflow);
+        this.dropDeleted(workflow, 'workflows.deleted');
         return;
       }
       // The generic message speaks of editing: deleting an active workflow gets its own.
@@ -297,9 +306,9 @@ export class Workflows implements OnInit {
    * Removes the card, says so, and puts the focus on the page title: the button that had it
    * is gone with its card (WCAG 2.4.3).
    */
-  private dropDeleted(workflow: Workflow): void {
+  private dropDeleted(workflow: Workflow, key: Announcement): void {
     this.workflows.update((list) => list.filter((w) => w.id !== workflow.id));
-    this.deleted.set(workflow.name);
+    this.announcement.set({ key, name: workflow.name });
     afterNextRender(() => this.title()?.nativeElement.focus(), { injector: this.injector });
   }
 
@@ -316,6 +325,11 @@ export class Workflows implements OnInit {
     } catch (error: unknown) {
       event.source.checked = workflow.active;
       const uiError = toUiError(error);
+      if (uiError.code === 'not_found') {
+        // Deleted in the meantime (another tab): the card goes, and the page says why.
+        this.dropDeleted(workflow, 'workflows.vanished');
+        return;
+      }
       const messages = uiError.fields.length
         ? uiError.fields.map((f) => ({ key: f.key, params: f.params }))
         : [{ key: uiError.key, params: {} }];

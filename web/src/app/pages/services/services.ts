@@ -42,7 +42,7 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
                 <mat-card appearance="outlined">
                   <mat-card-content class="item">
                     <div class="details">
-                      <h2 [id]="'service-' + service.id">{{ catalogue.text(service.name) }}</h2>
+                      <h2>{{ catalogue.name(service.id) }}</h2>
                       <p class="description">{{ catalogue.text(service.description) }}</p>
                       <p class="state" [class.warning]="link(service) === 'reconnect'">
                         {{ 'services.state.' + link(service) | transloco }}
@@ -67,7 +67,7 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
                           ) | transloco
                         }}
                         <!-- Read as « Relier GitHub »: each button names its service. -->
-                        <span class="visually-hidden">{{ catalogue.text(service.name) }}</span>
+                        <span class="visually-hidden">{{ catalogue.name(service.id) }}</span>
                       </button>
                     }
                   </mat-card-content>
