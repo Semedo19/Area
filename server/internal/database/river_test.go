@@ -61,7 +61,8 @@ func TestRiverSchemaGrants(t *testing.T) {
 	// left out must be refused. river_notification is only used by River
 	// under SQLite.
 	want := map[string]map[string][]string{
-		"area_api":        {"river_job": insert},
+		// The API reads the lease of the leader for GET /health (ADR 0026).
+		"area_api":        {"river_job": insert, "river_leader": {"SELECT"}},
 		"area_scheduler":  {"river_job": insert},
 		"area_worker":     {"river_job": all, "river_leader": all, "river_queue": all},
 		"area_connectors": {},
