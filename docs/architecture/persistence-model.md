@@ -31,8 +31,9 @@ Tables présentes à ce jour :
 | `00014_add_subscription_tokens_and_oauth_states.sql` | colonnes des jetons de `subscription`, `oauth_state` | #39 |
 | `00015_create_run_steps.sql` | `run_step` : le résultat de chaque nœud d'un run | #48 |
 | `00016_add_subscription_account.sql` | colonne `account` de `subscription` : le serveur Discord relié | #52 |
+| `00018_encrypt_subscription_tokens.sql` | jetons de `subscription` chiffrés : effacement de ceux en clair, contraintes du format (ADR 0027) | #75 |
 
-À venir, chacune par sa propre migration : la confirmation des comptes (#79) et le chiffrement des jetons (#75).
+À venir, par sa propre migration : la confirmation des comptes (#79).
 
 ```mermaid
 erDiagram
@@ -176,10 +177,11 @@ Une session ouverte par un client, web ou mobile (ADR 0008).
 ### `subscription`
 
 Le lien d'un utilisateur à un service (ADR 0008) : une Subscription par utilisateur et par service, donc deux pour
-Gmail et Calendar. 00010 crée les colonnes que l'API et le planificateur lisent ; 00014 ajoute celles des jetons, que
-#75 chiffrera par sa propre migration. Les jetons restent en clair entre les deux, pour que #74 garde le dump « avant »
-de SEC-CRYPTO ([note de preuve](../security/SEC-CRYPTO.md), §4). 00016 ajoute le compte relié, fermé lui aussi à l'API
-et au planificateur. Seuls les connecteurs écrivent la table, à la fin d'une liaison (ADR 0016).
+Gmail et Calendar. 00010 crée les colonnes que l'API et le planificateur lisent ; 00014 ajoute celles des jetons, en
+clair jusqu'à 00018, pour que #74 garde le dump « avant » de SEC-CRYPTO ([note de preuve](../security/SEC-CRYPTO.md),
+§4). 00016 ajoute le compte relié, fermé lui aussi à l'API et au planificateur. 00018 efface les jetons écrits en clair
+et n'accepte plus que des jetons chiffrés (ADR 0027). Seuls les connecteurs écrivent la table, à la fin d'une liaison
+(ADR 0016).
 
 | Colonne | Type | Défaut | Règle | Source |
 | ------- | ---- | ------ | ----- | ------ |
@@ -188,8 +190,8 @@ et au planificateur. Seuls les connecteurs écrivent la table, à la fin d'une l
 | `service` | `text` | | non nul ; identifiant du catalogue, `^[a-z][a-z0-9_]*$` | contrat, `ServiceId` |
 | `state` | `text` | `'active'` | `active` ou `needs_reconnect` | contrat, `SubscriptionState` |
 | `reconnected_at` | `timestamptz` | | vide tant qu'il n'y a pas eu de reconnexion | ADR 0010 |
-| `access_token` | `bytea` | | jeton d'accès délégué ; vide pour un service relié sans jeton d'utilisateur (bot Discord) | ADR 0008, ADR 0019 |
-| `refresh_token` | `bytea` | | vide quand le service n'en donne pas (OAuth App GitHub) | ADR 0008 |
+| `access_token` | `bytea` | | jeton d'accès délégué, chiffré : commence par l'octet `01`, 33 octets au moins ; vide pour un service relié sans jeton d'utilisateur (bot Discord) | ADR 0008, ADR 0019, ADR 0027 |
+| `refresh_token` | `bytea` | | chiffré comme `access_token` ; vide quand le service n'en donne pas (OAuth App GitHub) | ADR 0008, ADR 0027 |
 | `access_token_expires_at` | `timestamptz` | | vide quand le jeton d'accès n'expire pas | ADR 0008 |
 | `account` | `text` | | compte relié, lu dans la réponse de la liaison, jamais fourni par l'utilisateur : le serveur Discord où le bot a été ajouté ; vide pour les autres services, jamais une chaîne vide | ADR 0019 |
 
@@ -202,8 +204,13 @@ et au planificateur. Seuls les connecteurs écrivent la table, à la fin d'une l
   `ignore`, le seuil est le plus récent de `workflow.activated_at` et des `reconnected_at` de toutes les Subscriptions
   qu'il utilise, trigger et réactions (ADR 0010). Un `reconnected_at` vide, celui d'une Subscription jamais
   reconnectée, est ignoré.
-- Les jetons sont en `bytea`, le type du chiffré de #75 : le chiffrement changera leur contenu, pas leur type. L'API et
-  le planificateur ne lisent que les 5 colonnes de 00010, par un `GRANT` par colonne : les jetons leur restent fermés.
+- Les jetons sont chiffrés par les connecteurs, AES-256-GCM, avec une clé que la base ne voit jamais (ADR 0027).
+  Chaque chiffré est lié à son utilisateur, à son service et à sa colonne : copié ailleurs, il ne s'ouvre plus. Les
+  contraintes `subscription_access_token_sealed` et `subscription_refresh_token_sealed` refusent une valeur qui n'a pas
+  la forme d'un chiffré, un jeton en clair compris. L'API et le planificateur ne lisent que les 5 colonnes de 00010,
+  par un `GRANT` par colonne : les jetons leur restent fermés.
+- Un jeton altéré en base fait échouer le nœud en `token_rejected` et met la Subscription en pause ; un jeton chiffré
+  par une clé que les connecteurs n'ont pas est une erreur des connecteurs, qui ne touche à rien (ADR 0027).
 - Relier un service déjà relié remplace ses jetons. S'il était `needs_reconnect`, il redevient `active` et
   `reconnected_at` note la fin de la pause, dans la même instruction.
 

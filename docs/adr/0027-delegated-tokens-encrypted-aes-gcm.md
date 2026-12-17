@@ -123,8 +123,24 @@
 
 ### Preuve
 
-La mise en œuvre de #75 apporte la preuve : les tests qui rejouent chaque cas, et le relevé sur une stack réelle (dump
-après chiffrement, octet modifié en base) dans `docs/security/SEC-CRYPTO.md`, §6.
+Le relevé sur une stack réelle (dump, octet modifié) est dans `docs/security/SEC-CRYPTO.md`, §6. Les tests :
+
+| Test | Montre |
+| ---- | ------ |
+| `TestOpenRefusesEveryAlteredByte` (`server/internal/tokencrypt`) | chaque octet d'un chiffré, modifié tour à tour : refusé ; un octet de l'identifiant de clé donne « clé inconnue », tous les autres « altéré » |
+| `TestOpenRefusesATokenMovedToAnotherPlace` | un chiffré copié vers un autre utilisateur, un autre service ou l'autre colonne : refusé |
+| `TestOpenRefusesATokenOfAnotherKey` | une autre clé : « clé inconnue », avec l'identifiant de la clé attendue |
+| `TestOpenReadsTheFormatOfVersion1` | un chiffré de la version 1, écrit une fois pour toutes, se relit |
+| `TestLoadConnectorsRefusesAMissingOrInvalidTokenKey` (`server/internal/config`) | sans clé, ou avec une clé qui n'est pas 32 octets en hexadécimal, les connecteurs ne démarrent pas, et l'erreur ne cite pas la valeur |
+| `TestConnectorsStoreKeepsNoTokenInClear` (`server/internal/database`) | en base, ni le jeton ni `67686f5f` (`gho_`) |
+| `TestConnectorsStoreRefusesATokenWithOneByteChanged` | un octet modifié par `UPDATE` : Subscription lue sans jeton, mise en pause, puis rétablie par une nouvelle liaison |
+| `TestConnectorsStoreRefusesATokenMovedToAnotherUser` | le chiffré d'un utilisateur copié dans la ligne d'un autre : refusé |
+| `TestConnectorsStoreRefusesATokenOfAnotherKey` | une autre clé : erreur, aucune pause ; la bonne clé remise, le jeton se relit |
+| `TestTokenSchemaRefusesATokenInClear` | la base refuse un jeton en clair, vide, trop court ou d'une autre version |
+| `TestTokenMigrationErasesTheTokensInClear` | 00018 efface un jeton en clair écrit sous 00017 et met sa Subscription en pause ; Discord reste actif |
+| `TestExecuteReactionPausesTheSubscriptionOfAnAlteredToken` (`server/internal/connectors`) | jeton altéré : `422 token_rejected`, aucun appel au service, pause, `WARN` sans jeton |
+| `TestPollActionPausesTheSubscriptionOfAnAlteredToken` | la même réponse au planificateur |
+| `TestExecuteReactionAnswersATokenOfAnUnknownKey` | clé inconnue : `500`, aucune pause, `ERROR` qui nomme la clé |
 
 Raisons qui ont tranché :
 - **Une seule clé, un seul service** : seuls les connecteurs déchiffrent, comme le veut l'ADR 0005, migration
