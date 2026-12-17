@@ -18,6 +18,7 @@ import (
 	"area/server/internal/connectorsclient"
 	"area/server/internal/database"
 	"area/server/internal/logging"
+	"area/server/internal/runs"
 	"area/server/internal/subscriptions"
 	"area/server/internal/workflows"
 )
@@ -72,8 +73,9 @@ func run() int {
 
 	links := subscriptions.NewService(subscriptions.NewPostgresStore(pool), connectors, cfg.PublicURL, cfg.WebOrigin)
 	flows := workflows.NewService(workflows.NewPostgresStore(pool), connectors, logger)
+	history := runs.NewService(runs.NewPostgresStore(pool))
 
-	server := api.NewServer(accounts, links, flows, connectors, cfg.WebOrigin, logger)
+	server := api.NewServer(accounts, links, flows, history, connectors, cfg.WebOrigin, logger)
 	if err := api.Run(ctx, cfg.Port, server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1

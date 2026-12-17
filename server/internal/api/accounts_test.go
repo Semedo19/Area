@@ -19,6 +19,8 @@ import (
 	"area/server/internal/auth"
 	"area/server/internal/auth/authtest"
 	"area/server/internal/logging"
+	"area/server/internal/runs"
+	"area/server/internal/runs/runstest"
 	"area/server/internal/subscriptions"
 	"area/server/internal/subscriptions/subscriptionstest"
 	"area/server/internal/workflows"
@@ -53,10 +55,16 @@ func newServerWithWorkflows(origin string, linker subscriptions.Linker, store *s
 // newServerWithCatalogue is newServerWithWorkflows, with catalogue standing
 // in for the catalogue of the connectors.
 func newServerWithCatalogue(origin string, linker subscriptions.Linker, store *subscriptionstest.Store, flows *workflows.Service, catalogue api.Catalogue) *api.Server {
+	return newServerWithRuns(origin, linker, store, flows, catalogue, runstest.NewStore())
+}
+
+// newServerWithRuns is newServerWithCatalogue, with the history of the runs
+// kept in history.
+func newServerWithRuns(origin string, linker subscriptions.Linker, store *subscriptionstest.Store, flows *workflows.Service, catalogue api.Catalogue, history *runstest.Store) *api.Server {
 	discard := slog.New(slog.DiscardHandler)
 	accounts := auth.NewService(authtest.NewStore(), discard)
 	links := subscriptions.NewService(store, linker, publicURL, origin)
-	return api.NewServer(accounts, links, flows, catalogue, origin, discard)
+	return api.NewServer(accounts, links, flows, runs.NewService(history), catalogue, origin, discard)
 }
 
 // client sends requests to one router, so that they share its accounts and

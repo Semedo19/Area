@@ -6,6 +6,7 @@ import (
 
 	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
+	"area/server/internal/runs"
 	"area/server/internal/subscriptions"
 	"area/server/internal/workflows"
 )
@@ -24,6 +25,8 @@ type Server struct {
 	links *subscriptions.Service
 	// workflows keeps and checks the workflows of the users (#42).
 	workflows *workflows.Service
+	// runs reads the history of the runs of the users (#73).
+	runs *runs.Service
 	// catalogue reads about.json from the connectors (#41).
 	catalogue Catalogue
 	// webOrigin is the only Origin allowed to log in on the web, and to
@@ -34,10 +37,13 @@ type Server struct {
 }
 
 // NewServer returns the operations of the API, on top of accounts, links,
-// flows and catalogue. With an empty webOrigin, the web client can neither
-// log in nor change data.
-func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, catalogue Catalogue, webOrigin string, logger *slog.Logger) *Server {
-	return &Server{accounts: accounts, links: links, workflows: flows, catalogue: catalogue, webOrigin: webOrigin, logger: logger}
+// flows, history and catalogue. With an empty webOrigin, the web client can
+// neither log in nor change data.
+func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, history *runs.Service, catalogue Catalogue, webOrigin string, logger *slog.Logger) *Server {
+	return &Server{
+		accounts: accounts, links: links, workflows: flows, runs: history, catalogue: catalogue,
+		webOrigin: webOrigin, logger: logger,
+	}
 }
 
 var _ publicapi.StrictServerInterface = (*Server)(nil)
@@ -54,14 +60,6 @@ func (*Server) ConfirmAccount(context.Context, publicapi.ConfirmAccountRequestOb
 
 func (*Server) ResendConfirmation(context.Context, publicapi.ResendConfirmationRequestObject) (publicapi.ResendConfirmationResponseObject, error) {
 	return publicapi.ResendConfirmation500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) ListRuns(context.Context, publicapi.ListRunsRequestObject) (publicapi.ListRunsResponseObject, error) {
-	return publicapi.ListRuns500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) GetRun(context.Context, publicapi.GetRunRequestObject) (publicapi.GetRunResponseObject, error) {
-	return publicapi.GetRun500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
 func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (publicapi.ReplayRunResponseObject, error) {
