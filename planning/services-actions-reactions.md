@@ -24,8 +24,8 @@ La colonne « Clés publiées » donne ce que les nœuds suivants peuvent réfé
 | # | Service | Type | Proposition | Paramètres | Clés publiées | API / détection |
 |---|---|---|---|---|---|---|
 | 1 | GitHub | Action | Nouvelle issue (`github.issue_opened`) | dépôt | `title`, `body`, `author`, `labels`, `url`, `number` | polling `GET /repos/{o}/{r}/issues` avec ETag (une réponse 304 ne consomme pas de quota), ou webhook `issues` |
-| 2 | GitHub | Action | Run GitHub Actions en échec (`github.workflow_run_failed`) | dépôt, branche (facultatif) | `workflow`, `branch`, `commit`, `author`, `url` | polling `GET /repos/{o}/{r}/actions/runs?status=failure`, ou webhook `workflow_run` |
-| 3 | GitHub | REAction | Créer une issue (`github.create_issue`) | dépôt, titre, corps, labels | `number`, `url` | `POST /repos/{o}/{r}/issues` |
+| 2 | GitHub | Action | Run GitHub Actions en échec (`github.workflow_run_failed`) : `failure`, `timed_out` ou `startup_failure` | dépôt, branche (facultatif) | `workflow`, `title`, `branch`, `commit`, `author`, `conclusion`, `url`, `repo` | polling `GET /repos/{o}/{r}/actions/runs?status=completed&created=>=…` sur les 24 h avant le curseur, conclusion filtrée par le connecteur (#84) |
+| 3 | GitHub | REAction | Créer une issue (`github.create_issue`) | dépôt, titre, corps, labels | `number`, `url`, `labels` (ceux réellement posés) | `POST /repos/{o}/{r}/issues` |
 | 4 | GitHub | REAction | Commenter une issue ou une PR (`github.comment_issue`) | dépôt, numéro, texte | `comment_url` | `POST /repos/{o}/{r}/issues/{n}/comments` |
 | 5 | Gmail | Action | Mail reçu qui correspond à un filtre (`gmail.email_received`) | filtre en syntaxe de recherche Gmail (`from:… subject:…`) | `from`, `subject`, `snippet`, `date`, `message_id` | polling `users.history.list` (curseur `historyId`), ou push via Pub/Sub |
 | 6 | Gmail | REAction | Envoyer un mail (`gmail.send_email`) | destinataire, objet, corps | `message_id` | `users.messages.send` |
