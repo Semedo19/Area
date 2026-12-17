@@ -77,7 +77,7 @@ func run() int {
 	history := runs.NewService(runs.NewPostgresStore(pool))
 
 	// OIDC is not configured yet (#80): its check has no probe until then.
-	checks := health.NewChecker(
+	checks := health.NewChecker(logger,
 		health.Check{Name: health.Database, Required: true, Probe: health.DatabaseProbe(pool)},
 		health.Check{Name: health.Connectors, Required: true, Probe: connectors.Health},
 		health.Check{Name: health.Hooks, Required: true, Probe: health.HooksProbe(pool)},

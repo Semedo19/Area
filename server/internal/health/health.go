@@ -6,6 +6,7 @@ package health
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -79,6 +80,7 @@ type Checker struct {
 	checks  []Check
 	timeout time.Duration
 	now     func() time.Time
+	logger  *slog.Logger
 
 	// mu is held during a round of checks: callers that arrive meanwhile
 	// wait for it, then share its result.
@@ -86,12 +88,17 @@ type Checker struct {
 	last    []Result
 	healthy bool
 	at      time.Time
+	// states is the last state of each dependency, to log its changes.
+	states map[Name]State
 }
 
 // NewChecker returns a Checker that runs checks, in this order, each within
-// CheckTimeout.
-func NewChecker(checks ...Check) *Checker {
-	return &Checker{checks: append([]Check(nil), checks...), timeout: CheckTimeout, now: time.Now}
+// CheckTimeout, and logs to logger when the state of a dependency changes.
+func NewChecker(logger *slog.Logger, checks ...Check) *Checker {
+	return &Checker{
+		checks: append([]Check(nil), checks...), timeout: CheckTimeout, now: time.Now,
+		logger: logger, states: map[Name]State{},
+	}
 }
 
 // Run returns the result of every check, in the order of the checks, and
@@ -106,8 +113,28 @@ func (c *Checker) Run(ctx context.Context) ([]Result, bool) {
 		// that the next callers receive.
 		c.last, c.healthy = c.runAll(context.WithoutCancel(ctx))
 		c.at = c.now()
+		c.logChanges(ctx, c.last)
 	}
 	return append([]Result(nil), c.last...), c.healthy
+}
+
+// logChanges logs the dependencies whose state changed since the last round
+// (ADR 0026): the cause of a failure when one starts failing, a line when one
+// is back. A dependency that is fine from the start logs nothing. The logger
+// filters the sensitive keys (ADR 0015).
+func (c *Checker) logChanges(ctx context.Context, results []Result) {
+	for _, result := range results {
+		before, seen := c.states[result.Name]
+		c.states[result.Name] = result.State
+		switch {
+		case result.State == StateFailing && before != StateFailing:
+			c.logger.WarnContext(ctx, "health check failing",
+				slog.String("dependency", string(result.Name)), slog.String("failure", string(result.Failure)),
+				slog.Any("error", result.Err))
+		case result.State == StateOK && seen && before == StateFailing:
+			c.logger.InfoContext(ctx, "health check back", slog.String("dependency", string(result.Name)))
+		}
+	}
 }
 
 // runAll runs every check in parallel.

@@ -66,10 +66,13 @@ func decodeHealth(t *testing.T, recorder *httptest.ResponseRecorder) healthBody 
 	return body
 }
 
+// quiet drops the logs of the checks.
+var quiet = slog.New(slog.DiscardHandler)
+
 func ok(context.Context) error { return nil }
 
 func TestHealthIsOKWhenEveryRequiredDependencyIsFine(t *testing.T) {
-	checker := health.NewChecker(
+	checker := health.NewChecker(quiet,
 		health.Check{Name: health.Database, Required: true, Probe: ok},
 		health.Check{Name: health.Connectors, Required: true, Probe: ok},
 		health.Check{Name: health.Hooks, Required: true, Probe: ok},
@@ -96,7 +99,7 @@ func TestHealthIsOKWhenEveryRequiredDependencyIsFine(t *testing.T) {
 // reaches the public answer.
 func TestHealthNamesTheStoppedDatabaseWithoutItsError(t *testing.T) {
 	cause := errors.New(`failed to connect to user=area_api database=area: 172.18.0.2:5432 (db): dial error: connection refused password=s3cr3t`)
-	checker := health.NewChecker(
+	checker := health.NewChecker(quiet,
 		health.Check{Name: health.Database, Required: true, Probe: func(context.Context) error { return cause }},
 		health.Check{Name: health.Connectors, Required: true, Probe: ok},
 		health.Check{Name: health.Hooks, Required: true, Probe: ok},
@@ -121,7 +124,7 @@ func TestHealthNamesTheStoppedDatabaseWithoutItsError(t *testing.T) {
 }
 
 func TestHealthOmitsTheFailureOfAHealthyDependency(t *testing.T) {
-	recorder := serveHealth(t, health.NewChecker(health.Check{Name: health.Database, Required: true, Probe: ok}))
+	recorder := serveHealth(t, health.NewChecker(quiet, health.Check{Name: health.Database, Required: true, Probe: ok}))
 
 	if strings.Contains(recorder.Body.String(), "failure") {
 		t.Fatalf("body = %s, want no failure field for a dependency that is fine", recorder.Body)

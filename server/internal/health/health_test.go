@@ -1,8 +1,11 @@
 package health_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -10,6 +13,9 @@ import (
 
 	"area/server/internal/health"
 )
+
+// quiet drops the logs of the checks that do not test them.
+var quiet = slog.New(slog.DiscardHandler)
 
 func ok(context.Context) error { return nil }
 
@@ -22,7 +28,7 @@ func failing(err error) health.Probe {
 func stuck(context.Context) error { select {} }
 
 func TestRunReportsEveryDependencyInTheOrderOfTheChecks(t *testing.T) {
-	checker := health.NewChecker(
+	checker := health.NewChecker(quiet,
 		health.Check{Name: health.Database, Required: true, Probe: ok},
 		health.Check{Name: health.Connectors, Required: true, Probe: ok},
 		health.Check{Name: health.Hooks, Required: true, Probe: ok},
@@ -69,7 +75,7 @@ func TestRunGivesTheFailureCodeOfEachError(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			checker := health.NewChecker(health.Check{Name: health.Database, Required: true, Probe: tt.probe})
+			checker := health.NewChecker(quiet, health.Check{Name: health.Database, Required: true, Probe: tt.probe})
 
 			results, healthy := checker.Run(t.Context())
 
@@ -85,7 +91,7 @@ func TestRunGivesTheFailureCodeOfEachError(t *testing.T) {
 }
 
 func TestRunIgnoresTheFailureOfADependencyThatIsNotRequired(t *testing.T) {
-	checker := health.NewChecker(
+	checker := health.NewChecker(quiet,
 		health.Check{Name: health.Database, Required: true, Probe: ok},
 		health.Check{Name: health.OIDC, Probe: failing(errors.New("down"))},
 	)
@@ -100,7 +106,7 @@ func TestRunIgnoresTheFailureOfADependencyThatIsNotRequired(t *testing.T) {
 // SYS-HEALTH: the answer comes in less than a second, even when every
 // dependency hangs. The checks run in parallel, each within CheckTimeout.
 func TestRunIsBoundedWhenEveryDependencyHangs(t *testing.T) {
-	checker := health.NewChecker(
+	checker := health.NewChecker(quiet,
 		health.Check{Name: health.Database, Required: true, Probe: stuck},
 		health.Check{Name: health.Connectors, Required: true, Probe: stuck},
 		health.Check{Name: health.Hooks, Required: true, Probe: stuck},
@@ -134,7 +140,7 @@ func (c *counting) probe(context.Context) error { c.calls.Add(1); return nil }
 func TestRunKeepsTheResultForCacheFor(t *testing.T) {
 	probe := &counting{}
 	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
-	checker := health.NewChecker(health.Check{Name: health.Database, Required: true, Probe: probe.probe})
+	checker := health.NewChecker(quiet, health.Check{Name: health.Database, Required: true, Probe: probe.probe})
 	checker.SetClock(func() time.Time { return now })
 
 	checker.Run(t.Context())
@@ -154,7 +160,7 @@ func TestRunKeepsTheResultForCacheFor(t *testing.T) {
 func TestConcurrentRunsShareOneRoundOfChecks(t *testing.T) {
 	probe := &counting{}
 	slow := func(ctx context.Context) error { time.Sleep(50 * time.Millisecond); return probe.probe(ctx) }
-	checker := health.NewChecker(health.Check{Name: health.Database, Required: true, Probe: slow})
+	checker := health.NewChecker(quiet, health.Check{Name: health.Database, Required: true, Probe: slow})
 
 	var wg sync.WaitGroup
 	for range 10 {
@@ -172,7 +178,7 @@ func TestConcurrentRunsShareOneRoundOfChecks(t *testing.T) {
 // next callers receive.
 func TestRunChecksWithoutTheCancellationOfTheCaller(t *testing.T) {
 	slowOK := func(context.Context) error { time.Sleep(20 * time.Millisecond); return nil }
-	checker := health.NewChecker(health.Check{Name: health.Database, Required: true, Probe: slowOK})
+	checker := health.NewChecker(quiet, health.Check{Name: health.Database, Required: true, Probe: slowOK})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -184,7 +190,7 @@ func TestRunChecksWithoutTheCancellationOfTheCaller(t *testing.T) {
 }
 
 func TestRunGivesEachCallerItsOwnCopyOfTheResults(t *testing.T) {
-	checker := health.NewChecker(health.Check{Name: health.Database, Required: true, Probe: ok})
+	checker := health.NewChecker(quiet, health.Check{Name: health.Database, Required: true, Probe: ok})
 
 	first, _ := checker.Run(t.Context())
 	first[0].State = health.StateFailing
@@ -192,5 +198,69 @@ func TestRunGivesEachCallerItsOwnCopyOfTheResults(t *testing.T) {
 
 	if second[0].State != health.StateOK {
 		t.Fatal("a caller changed the result kept for the others")
+	}
+}
+
+// logLines returns the log lines written to buf, one JSON object each.
+func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var lines []map[string]any
+	for _, raw := range bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n")) {
+		if len(raw) == 0 {
+			continue
+		}
+		var line map[string]any
+		if err := json.Unmarshal(raw, &line); err != nil {
+			t.Fatalf("log line %q: %v", raw, err)
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// ADR 0026: the cause of a failure is logged when the state of a dependency
+// changes, not at each round of checks: a stopped database writes one line
+// when it fails and one when it is back.
+func TestRunLogsOnlyWhenTheStateOfADependencyChanges(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	down := true
+	probe := func(context.Context) error {
+		if down {
+			return errors.New("connection refused")
+		}
+		return nil
+	}
+	now := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	checker := health.NewChecker(logger, health.Check{Name: health.Database, Required: true, Probe: probe})
+	checker.SetClock(func() time.Time { return now })
+
+	for range 3 {
+		checker.Run(t.Context())
+		now = now.Add(health.CacheFor)
+	}
+	lines := logLines(t, &buf)
+	if len(lines) != 1 || lines[0]["level"] != "WARN" || lines[0]["dependency"] != "database" || lines[0]["error"] != "connection refused" {
+		t.Fatalf("logs after three failing rounds = %v, want one warning with the cause", lines)
+	}
+
+	down = false
+	checker.Run(t.Context())
+	now = now.Add(health.CacheFor)
+	checker.Run(t.Context())
+	lines = logLines(t, &buf)
+	if len(lines) != 2 || lines[1]["level"] != "INFO" || lines[1]["dependency"] != "database" {
+		t.Fatalf("logs after the recovery = %v, want one more line, at info", lines)
+	}
+}
+
+func TestRunLogsNothingWhileEveryDependencyIsFine(t *testing.T) {
+	var buf bytes.Buffer
+	checker := health.NewChecker(slog.New(slog.NewJSONHandler(&buf, nil)), health.Check{Name: health.Database, Required: true, Probe: ok})
+
+	checker.Run(t.Context())
+
+	if buf.Len() != 0 {
+		t.Fatalf("logs = %s, want none", buf.String())
 	}
 }

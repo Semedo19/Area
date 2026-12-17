@@ -18,7 +18,7 @@ func TestDatabaseProbeFailsWhenTheDatabaseIsStopped(t *testing.T) {
 		t.Fatalf("pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	checker := health.NewChecker(
+	checker := health.NewChecker(quiet,
 		health.Check{Name: health.Database, Required: true, Probe: health.DatabaseProbe(pool)},
 		health.Check{Name: health.Hooks, Required: true, Probe: health.HooksProbe(pool)},
 	)
