@@ -3,8 +3,9 @@
 - **Statut :** Proposé
 - **Date :** 2026-12-17
 - **Décideurs :** Guillaume (SYS-HEALTH), à valider par Orion et Thiago (serveur), Lucas (base)
-- **Relations :** ajoute une opération au contrat public (ADR 0006) ; accorde un droit de plus au rôle de l'API,
-  dans le cadre des rôles par service de l'ADR 0005 ; s'appuie sur River (ADR 0010) pour savoir si les hooks tournent.
+- **Relations :** ajoute une opération au contrat public (ADR 0006) ; complète le tableau des droits de l'ADR 0010
+  (corrigé par l'ADR 0017) d'un droit du rôle de l'API, dans le cadre des rôles par service de l'ADR 0005 ; s'appuie
+  sur River (ADR 0010) pour savoir si les hooks tournent.
 - **Pourquoi un ADR :** l'endpoint fixe ce que l'équipe appelle « en bonne santé », ce qui fait échouer la réponse,
   et la façon de savoir si les hooks tournent. Le compose et la démonstration de SYS-HEALTH en dépendent.
 
