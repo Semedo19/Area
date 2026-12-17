@@ -16,11 +16,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       // -> HttpClient), and injecting it eagerly throws NG0200 (circular dependency).
       const router = injector.get(Router);
       const onLoginPage = router.url.split(/[?#]/)[0] === '/login';
-      if (
-        error instanceof HttpErrorResponse &&
-        error.status === 401 &&
-        !req.context.get(SKIP_LOGIN_REDIRECT)
-      ) {
+      // Any 401 means the server holds no session for this browser: the header must follow,
+      // whether or not the request asked to skip the redirect.
+      if (error instanceof HttpErrorResponse && error.status === 401) {
         injector.get(SessionService).forget();
       }
       if (
