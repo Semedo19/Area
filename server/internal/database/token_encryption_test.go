@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"strconv"
 	"strings"
@@ -75,6 +76,21 @@ func TestConnectorsStoreKeepsNoTokenInClear(t *testing.T) {
 // token is refused. The subscription is read without it, so that the
 // connectors pause it (ADR 0013).
 func TestConnectorsStoreRefusesATokenWithOneByteChanged(t *testing.T) {
+	// set_byte counts from 0: the 3rd byte is in the key id, which the key
+	// still recognizes as its own; the 21st is in the ciphertext, past the
+	// header and the nonce. Both are alterations (ADR 0027).
+	for _, offset := range []int{2, 20} {
+		t.Run(fmt.Sprintf("byte %d", offset+1), func(t *testing.T) {
+			refuseOneByteChanged(t, offset)
+		})
+	}
+}
+
+// refuseOneByteChanged links GitHub, changes the byte at offset of the
+// stored token, and checks that the token is refused and its subscription
+// paused, then restored by a new link.
+func refuseOneByteChanged(t *testing.T, offset int) {
+	t.Helper()
 	ctx, migratorConfig, migrator := migratedSchema(t)
 	store := tokenStore(t, ctx, migratorConfig, migrator, 1)
 	owner := uuid.MustParse(ownerID)
@@ -82,9 +98,8 @@ func TestConnectorsStoreRefusesATokenWithOneByteChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The 21st byte is in the ciphertext, past the header and the nonce.
-	if _, err := migrator.Exec(ctx, `UPDATE subscription SET access_token = set_byte(access_token, 20, get_byte(access_token, 20) # 1)
-		WHERE user_id = $1 AND service = 'github'`, owner); err != nil {
+	if _, err := migrator.Exec(ctx, `UPDATE subscription SET access_token = set_byte(access_token, $2, get_byte(access_token, $2) # 1)
+		WHERE user_id = $1 AND service = 'github'`, owner, offset); err != nil {
 		t.Fatal(err)
 	}
 

@@ -52,11 +52,13 @@ const (
 
 var (
 	// ErrAltered is the answer to a sealed token that fails authentication:
-	// a byte changed, a token moved from another place, an unknown version,
-	// or bytes too short to be a sealed token, a token in clear included.
+	// a byte changed, its key id included, a token moved from another place,
+	// an unknown version, or bytes too short to be a sealed token, a token in
+	// clear included.
 	ErrAltered = errors.New("the token was altered")
-	// ErrUnknownKey is the answer to a token sealed by a key that is not
-	// configured: a configuration error, not an alteration.
+	// ErrUnknownKey is the answer to a token that no configured key opens,
+	// and whose key id names none of them: most likely sealed by a key that
+	// is not configured, a configuration error rather than an alteration.
 	ErrUnknownKey = errors.New("the token was sealed with a key that is not configured")
 )
 
@@ -102,6 +104,18 @@ func (k Key) ID() string {
 // the expanded AES key.
 func (k Key) Format(state fmt.State, _ rune) {
 	_, _ = io.WriteString(state, "tokencrypt.Key("+k.ID()+")")
+}
+
+// header returns the header of the tokens that k seals: the version, then
+// the id of k.
+func (k Key) header() []byte {
+	return append([]byte{version}, k.id[:]...)
+}
+
+// open decrypts body, what follows the header of a sealed token, as k sealed
+// it for at: with the header of k in the additional data.
+func (k Key) open(body []byte, at Place) ([]byte, error) {
+	return k.aead.Open(nil, nil, body, at.additionalData(k.header()))
 }
 
 // Column is a token column of the table subscription.
@@ -167,7 +181,7 @@ func (c *Cipher) Seal(token secret.Value, at Place) ([]byte, error) {
 	if err := at.check(); err != nil {
 		return nil, err
 	}
-	header := append([]byte{version}, c.current.id[:]...)
+	header := c.current.header()
 	// The AEAD of NewGCMWithRandomNonce draws the nonce itself, and requires
 	// an empty one here.
 	return c.current.aead.Seal(header, nil, []byte(token.Reveal()), at.additionalData(header)), nil //nolint:gosec // G407: the nonce is random, drawn by the AEAD
@@ -175,6 +189,12 @@ func (c *Cipher) Seal(token secret.Value, at Place) ([]byte, error) {
 
 // Open decrypts a token that Seal gave for at. It fails with ErrAltered or
 // ErrUnknownKey, and its error never quotes the bytes of the token.
+//
+// The key id picks the key. When it names none, each key is tried with its
+// own id in the header (ADR 0027): one that opens the token proves that
+// only the id was changed, an alteration. A token that no key opens is an
+// unknown key; so is, unavoidably, a token whose id and another byte were
+// both changed.
 func (c *Cipher) Open(sealed []byte, at Place) (secret.Value, error) {
 	if err := at.check(); err != nil {
 		return secret.Value{}, err
@@ -182,14 +202,18 @@ func (c *Cipher) Open(sealed []byte, at Place) (secret.Value, error) {
 	if len(sealed) < Overhead || sealed[0] != version {
 		return secret.Value{}, ErrAltered
 	}
-	id := [keyIDSize]byte(sealed[1:headerSize])
-	key, ok := c.keys[id]
-	if !ok {
-		return secret.Value{}, fmt.Errorf("%w: key %x", ErrUnknownKey, id)
+	id, body := [keyIDSize]byte(sealed[1:headerSize]), sealed[headerSize:]
+	if key, ok := c.keys[id]; ok {
+		plain, err := key.open(body, at)
+		if err != nil {
+			return secret.Value{}, ErrAltered
+		}
+		return secret.New(string(plain)), nil
 	}
-	plain, err := key.aead.Open(nil, nil, sealed[headerSize:], at.additionalData(sealed[:headerSize]))
-	if err != nil {
-		return secret.Value{}, ErrAltered
+	for _, key := range c.keys {
+		if _, err := key.open(body, at); err == nil {
+			return secret.Value{}, ErrAltered
+		}
 	}
-	return secret.New(string(plain)), nil
+	return secret.Value{}, fmt.Errorf("%w: key %x", ErrUnknownKey, id)
 }

@@ -98,8 +98,9 @@ func TestSealDrawsANewNonceEachTime(t *testing.T) {
 	}
 }
 
-// The criterion of SEC-CRYPTO: whichever byte changes, the token is refused.
-// A byte of the key id names another key; any other byte is an alteration.
+// The criterion of SEC-CRYPTO: whichever byte changes, the token is refused
+// as altered, a byte of the key id included: the key that sealed it still
+// opens it with its own id (ADR 0027).
 func TestOpenRefusesEveryAlteredByte(t *testing.T) {
 	c := tokencrypt.New(testKey(t, 1))
 	sealed := seal(t, c, tokenCanary, at)
@@ -107,14 +108,21 @@ func TestOpenRefusesEveryAlteredByte(t *testing.T) {
 	for i := range sealed {
 		altered := bytes.Clone(sealed)
 		altered[i] ^= 0x01
-		want := tokencrypt.ErrAltered
-		if i >= 1 && i < 5 {
-			want = tokencrypt.ErrUnknownKey
-		}
 		t.Run(fmt.Sprintf("byte %d", i), func(t *testing.T) {
-			wantRefused(t, c, altered, at, want)
+			wantRefused(t, c, altered, at, tokencrypt.ErrAltered)
 		})
 	}
+}
+
+// The limit of ADR 0027: a key id changed together with another byte opens
+// under no key, and reads as an unknown key. It is refused all the same.
+func TestOpenTakesAKeyIDChangedWithAnotherByteForAnUnknownKey(t *testing.T) {
+	c := tokencrypt.New(testKey(t, 1))
+	altered := seal(t, c, tokenCanary, at)
+	altered[2] ^= 0x01
+	altered[20] ^= 0x01
+
+	wantRefused(t, c, altered, at, tokencrypt.ErrUnknownKey)
 }
 
 // A sealed token copied to another user, another service or the other
