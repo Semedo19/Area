@@ -1,0 +1,2 @@
+^mobile/test/server_settings_test\.dart$
+^spikes/mongodb/client\.py$
