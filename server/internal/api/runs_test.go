@@ -182,6 +182,17 @@ func TestListRunsRejectsWhatTheContractRefuses(t *testing.T) {
 	}
 }
 
+func TestGetRunRejectsAnIDThatIsNotAUUID(t *testing.T) {
+	c := runsClient(t, runstest.NewStore())
+
+	recorder := c.do(http.MethodGet, "/api/runs/nope", "", c.webSession()...)
+
+	wantAPIError(t, recorder, http.StatusBadRequest, "invalid_request")
+	if _, message := apiError(t, recorder); message != "invalid parameter run_id" {
+		t.Fatalf("message = %q, want it to name run_id", message)
+	}
+}
+
 func TestListRunsAcceptsTheBoundsOfTheLimit(t *testing.T) {
 	history := runstest.NewStore()
 	c := runsClient(t, history)
