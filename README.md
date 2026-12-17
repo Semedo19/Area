@@ -223,7 +223,9 @@ les connecteurs reçoivent (SEC-CRYPTO, ADR 0027, preuve dans `docs/security/SEC
   La clé perdue, aucun jeton ne se relit, et chaque utilisateur doit relier ses services ;
 - **ne pas la changer à la main** : un jeton chiffré par une autre clé fait échouer les runs en
   `connectors_unavailable`, et les connecteurs journalisent en `ERROR` la clé qui leur manque. Aucune Subscription
-  n'est touchée : remettre l'ancienne clé suffit. La rotation sera outillée par #107 ;
+  n'est touchée, et le planificateur reprend seul une fois l'ancienne clé remise. Mais chaque run est réessayé
+  pendant environ 6 minutes, puis part en dead letter (ADR 0013) : passé ce délai, il faut rejouer ces runs un par un.
+  La rotation sera outillée par #107 ;
 - **après la migration 00018**, les jetons écrits en clair avant elle sont effacés, et les Subscriptions qui en avaient
   passent « à reconnecter » : relier le service de nouveau depuis l'écran des services.
 

@@ -127,13 +127,14 @@ Le relevé sur une stack réelle (dump, octet modifié) est dans `docs/security/
 
 | Test | Montre |
 | ---- | ------ |
-| `TestOpenRefusesEveryAlteredByte` (`server/internal/tokencrypt`) | chaque octet d'un chiffré, modifié tour à tour : refusé ; un octet de l'identifiant de clé donne « clé inconnue », tous les autres « altéré » |
+| `TestOpenRefusesEveryAlteredByte` (`server/internal/tokencrypt`) | chaque octet d'un chiffré, modifié tour à tour, identifiant de clé compris : refusé comme altéré |
+| `TestOpenTakesAKeyIDChangedWithAnotherByteForAnUnknownKey` | la limite : l'identifiant de clé et un autre octet modifiés ensemble donnent « clé inconnue », refusé quand même |
 | `TestOpenRefusesATokenMovedToAnotherPlace` | un chiffré copié vers un autre utilisateur, un autre service ou l'autre colonne : refusé |
 | `TestOpenRefusesATokenOfAnotherKey` | une autre clé : « clé inconnue », avec l'identifiant de la clé attendue |
 | `TestOpenReadsTheFormatOfVersion1` | un chiffré de la version 1, écrit une fois pour toutes, se relit |
 | `TestLoadConnectorsRefusesAMissingOrInvalidTokenKey` (`server/internal/config`) | sans clé, ou avec une clé qui n'est pas 32 octets en hexadécimal, les connecteurs ne démarrent pas, et l'erreur ne cite pas la valeur |
 | `TestConnectorsStoreKeepsNoTokenInClear` (`server/internal/database`) | en base, ni le jeton ni `67686f5f` (`gho_`) |
-| `TestConnectorsStoreRefusesATokenWithOneByteChanged` | un octet modifié par `UPDATE` : Subscription lue sans jeton, mise en pause, puis rétablie par une nouvelle liaison |
+| `TestConnectorsStoreRefusesATokenWithOneByteChanged` | un octet modifié par `UPDATE`, dans l'identifiant de clé puis dans le chiffré : Subscription lue sans jeton, mise en pause, puis rétablie par une nouvelle liaison |
 | `TestConnectorsStoreRefusesATokenMovedToAnotherUser` | le chiffré d'un utilisateur copié dans la ligne d'un autre : refusé |
 | `TestConnectorsStoreRefusesATokenOfAnotherKey` | une autre clé : erreur, aucune pause ; la bonne clé remise, le jeton se relit |
 | `TestTokenSchemaRefusesATokenInClear` | la base refuse un jeton en clair, vide, trop court ou d'une autre version |

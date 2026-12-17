@@ -197,8 +197,9 @@ Décision et options écartées : ADR 0027.
   associées de GCM). Un chiffré copié dans la ligne d'un autre utilisateur ou dans l'autre colonne ne s'ouvre pas.
 - **Altération refusée** : un tag qui ne correspond plus fait échouer le nœud en `token_rejected`, sans appel au
   service, et met la Subscription « à reconnecter » ; seule une nouvelle liaison lui redonne un jeton
-  (`server/internal/connectors/calls.go`, ADR 0013 complété par l'ADR 0027). Un chiffré dont l'identifiant de clé est
-  inconnu est une erreur des connecteurs (`500`), qui ne met rien en pause.
+  (`server/internal/connectors/calls.go`, ADR 0013 complété par l'ADR 0027). Un identifiant de clé modifié l'est
+  aussi : la clé qui a chiffré le jeton l'ouvre encore avec son propre identifiant. Un chiffré qu'aucune clé configurée
+  n'ouvre est une erreur des connecteurs (`500`), qui ne met rien en pause.
 - **Rien en clair** : la migration 00018 efface les jetons écrits en clair avant elle, et ses contraintes
   `subscription_access_token_sealed` et `subscription_refresh_token_sealed` refusent toute valeur qui n'a pas la forme
   d'un chiffré. Aucun chemin du code ne lit un jeton en clair.
@@ -220,8 +221,10 @@ La dernière commande montre l'identifiant de la clé (`key_id`), jamais la clé
 pas 32 octets en hexadécimal, les connecteurs refusent de démarrer (§6.5).
 
 La clé se garde à part de la base, jamais avec ses sauvegardes. Perdue, aucun jeton ne se relit : chaque utilisateur
-doit relier ses services. Changée à la main, les jetons écrits avec l'ancienne deviennent illisibles : les runs
-échouent en `connectors_unavailable` jusqu'à ce que l'ancienne clé revienne, sans qu'aucune Subscription soit touchée.
+doit relier ses services. Changée à la main, les jetons écrits avec l'ancienne deviennent illisibles, sans
+qu'aucune Subscription soit touchée : le planificateur reprend seul quand l'ancienne clé revient. Les runs, eux,
+échouent en `connectors_unavailable`, sont réessayés environ 6 minutes, puis partent en dead letter (ADR 0013) : passé
+ce délai, ils se rejouent un par un.
 
 ### 5.2 Rotation de la clé
 
@@ -361,8 +364,12 @@ Ce que montre le relevé :
 - Le jeton d'origine est perdu pour l'application : seule une nouvelle liaison en écrit un autre, chiffré
   (`TestConnectorsStoreRefusesATokenWithOneByteChanged`, ADR 0027, §Preuve).
 
-Un octet modifié dans l'identifiant de clé (octets 2 à 5) est lu comme un jeton chiffré par une autre clé : il est
-refusé aussi, mais en erreur des connecteurs, sans mise en pause (ADR 0027, conséquences négatives).
+Le même refus vaut pour n'importe quel octet modifié seul, l'identifiant de clé (octets 2 à 5) compris : la clé qui a
+chiffré le jeton l'ouvre encore avec son propre identifiant, ce qui prouve que seul l'identifiant a changé. Le relevé
+en direct porte sur l'octet 21 ; `TestConnectorsStoreRefusesATokenWithOneByteChanged` rejoue aussi l'octet 3, et
+`TestOpenRefusesEveryAlteredByte` chacun des octets. Seul un identifiant modifié en même temps qu'un autre octet se lit
+comme une clé inconnue : refusé, mais en erreur des connecteurs, sans mise en pause (ADR 0027, conséquences
+négatives).
 
 ### 6.4 Base en clair passée à la migration 00018
 
@@ -403,7 +410,7 @@ go test -race ./internal/tokencrypt ./internal/connectors ./internal/config
 go test -race ./internal/database -run 'Token|ConnectorsStore|LinkFlow'   # base du compose, variables TEST_* (README)
 ```
 
-`TestOpenRefusesEveryAlteredByte` change tour à tour chaque octet d'un chiffré : tous sont refusés.
+`TestOpenRefusesEveryAlteredByte` change tour à tour chaque octet d'un chiffré : tous sont refusés comme altérés.
 
 ## 7. Limites
 
