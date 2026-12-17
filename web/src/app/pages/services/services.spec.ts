@@ -85,6 +85,17 @@ describe('Services page', () => {
     expect(buttons(page.root())).toEqual(['Relier GitHub']);
   });
 
+  it('names a service by its id when the catalogue has neither the language nor English', async () => {
+    const page = await open();
+    const unnamed = structuredClone(about) as About;
+    unnamed.services[0].name = { de: 'GitHub' };
+    page.backend.expectOne('/api/about.json').flush(unnamed);
+    page.backend.expectOne('/api/subscriptions').flush([]);
+    await page.settle();
+    expect(page.root().querySelector('h2')?.textContent?.trim()).toBe('github');
+    expect(buttons(page.root())).toEqual(['Relier github']);
+  });
+
   it('shows a linked service without a button', async () => {
     const page = await ready([{ service: 'github', state: 'active' }]);
     expect(page.root().textContent).toContain('Relié');
