@@ -543,7 +543,8 @@ paths:
         et le fournisseur OIDC. `200` quand toutes les dépendances requises vont bien, `503`
         sinon, avec le même corps. Chaque vérification est bornée à 300 ms et toutes tournent
         en parallèle : la réponse arrive en moins d'une seconde, même si une dépendance ne
-        répond pas.
+        répond pas. Le résultat est gardé 2 secondes : les appels de cet intervalle le
+        partagent, et la réponse peut donc dater de 2 secondes au plus.
 
         Document public, lu par les outils de supervision et par le healthcheck du compose.
         Il ne contient jamais le texte d'une erreur, une adresse ou une version : en cas
@@ -1013,7 +1014,9 @@ components:
       properties:
         dependencies:
           type: array
-          description: Une entrée par dépendance, toujours les mêmes, dans cet ordre.
+          description: |
+            Une entrée par dépendance, toujours les quatre, dans l'ordre de
+            `HealthDependencyName` : `database`, `connectors`, `hooks`, `oidc`.
           items:
             $ref: "#/components/schemas/HealthDependency"
     HealthDependency:
@@ -1054,7 +1057,8 @@ components:
     HealthFailure:
       type: string
       description: |
-        Présent seulement quand `state` vaut `failing`. Liste fermée : jamais le texte d'une
+        Présent quand `state` vaut `failing`, absent sinon : OpenAPI 3.0 ne l'exprime pas sans
+        `oneOf`, un test du serveur le vérifie. Liste fermée : jamais le texte d'une
         erreur.
 
         | Code | Sens |
