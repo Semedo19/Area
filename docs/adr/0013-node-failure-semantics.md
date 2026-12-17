@@ -1,7 +1,9 @@
 # 0013. Échec d'un nœud en cours de run : nouvel essai, arrêt et rejeu
 
 - **Statut :** Proposé ; complété par l'ADR 0009 (complément du 2026-12-09) : un key path hors déclaration à
-  l'exécution fait échouer le nœud en `invalid_params`, définitif
+  l'exécution fait échouer le nœud en `invalid_params`, définitif ; complété par l'ADR 0027 : un jeton altéré en base
+  est traité comme un jeton refusé (`token_rejected`), un jeton chiffré par une clé que les connecteurs n'ont pas est
+  une erreur des connecteurs (`connectors_unavailable` pour le worker)
 - **Date :** 2026-12-06
 - **Décideurs :** Thiago (proposition), à valider par Orion (modèle de workflow, valeur manquante, jetons délégués),
   Lucas (connecteurs, contrat v0) et Guillaume (ADR 0005)
