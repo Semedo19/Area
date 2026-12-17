@@ -25,8 +25,9 @@ const maxBodyRunes = 65536
 // which ones were left out.
 //
 // A retry may open the issue twice, when GitHub created it but the run saw a
-// temporary failure, as for commentIssue: protecting the REActions with side
-// effects is ENG-RETRY (#136).
+// temporary failure, as for commentIssue: a limit accepted by ADR 0013, since
+// ENG-RETRY, which would have protected the REActions with side effects, left
+// the selection at M2.
 type createIssue struct {
 	apiURL string
 }
