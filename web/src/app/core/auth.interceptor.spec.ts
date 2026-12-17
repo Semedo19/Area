@@ -2,6 +2,7 @@ import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@a
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { SessionService } from './session';
 import { authInterceptor, SKIP_LOGIN_REDIRECT } from './auth.interceptor';
 
 describe('authInterceptor', () => {
@@ -55,6 +56,21 @@ describe('authInterceptor', () => {
     backend.expectOne('/api/me').flush(null, { status: 401, statusText: 'Unauthorized' });
     expect(router.navigate).not.toHaveBeenCalled();
     expect(failed).toBe(true);
+  });
+
+  it('forgets the session on a 401 even when the request skips the redirect', async () => {
+    const session = TestBed.inject(SessionService);
+    const refreshed = session.refresh();
+    backend
+      .expectOne('/api/me')
+      .flush({ id: 'u1', email: 'ada@example.com', created_at: '2026-12-01T10:00:00Z' });
+    await refreshed;
+    expect(session.signedIn()).toBe(true);
+    const context = new HttpContext().set(SKIP_LOGIN_REDIRECT, true);
+    http.get('/api/workflows', { context }).subscribe({ error: () => undefined });
+    backend.expectOne('/api/workflows').flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(session.signedIn()).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('does not redirect when already on the login page', () => {
