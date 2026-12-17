@@ -1,8 +1,8 @@
 # 0010. Exécution des hooks : file de travail et déduplication des événements
 
 - **Statut :** Proposé ; complété par l'ADR 0013 (run en attente d'un workflow désactivé) ;
-  tableau des droits modifié par l'ADR 0013 (statut d'un run rejoué) et corrigé par l'ADR 0017 (droits des tâches
-  River)
+  tableau des droits modifié par l'ADR 0013 (statut d'un run rejoué), corrigé par l'ADR 0017 (droits des tâches
+  River) et complété par l'ADR 0026 (lecture du bail du leader River par l'API)
 - **Date :** 2026-12-04
 - **Décideurs :** Thiago (proposition), à valider par Lucas (connecteurs), Guillaume (ADR 0005) et Orion (modèle de
   workflow, rétention)
@@ -197,7 +197,7 @@ une seule transaction. Droits de chaque rôle PostgreSQL sur les tables concern�
 | `watch` | — | lecture, écriture | — | — |
 | `occurrence` | — | lecture, écriture | — | — |
 | `run` | lecture ; statut d'un run rejoué, de `failed` à `queued` (ADR 0013) | création ; statut des runs en attente | lecture, écriture | — |
-| tâches River | insertion, pour le rejeu (#135) | insertion | lecture, écriture | — |
+| tâches River | insertion, pour le rejeu (#135) ; lecture du bail du leader, pour `GET /health` (ADR 0026) | insertion | lecture, écriture | — |
 | workflow : `active`, `activated_at`, réglage de la pause, trigger | lecture, écriture | lecture | lecture | — |
 | Subscription : état, `reconnected_at`, sans les jetons | lecture | lecture | — | lecture, écriture |
 
