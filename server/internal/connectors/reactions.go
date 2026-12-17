@@ -55,17 +55,18 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 // the Subscription of userID to its service (nodeCall). Its error is the
 // failure of the node, or wraps errStore.
 //
-// When the service refuses the token, the Subscription is paused
-// (needs_reconnect, ADR 0013), unless it already was: the worker holds the
-// run, and the scheduler resumes it once the user links the service again.
-// attrs name the run and the node in the log of the pause.
+// When the service refuses the token, or the stored token was altered
+// (ADR 0027), the Subscription is paused (needs_reconnect, ADR 0013), unless
+// it already was: the worker holds the run, and the scheduler resumes it once
+// the user links the service again. attrs name the run and the node in the
+// logs.
 func (s *Server) execute(ctx context.Context, userID uuid.UUID, typeID string, params map[string]any, attrs []any) (node.Values, error) {
 	// An unknown type reads no Subscription: Execute answers
 	// unknown_node_type.
 	if _, known := s.registry.Lookup(node.KindReaction, typeID); !known {
 		return s.registry.Execute(ctx, typeID, params, node.Call{HTTP: s.client})
 	}
-	call, sub, err := s.nodeCall(ctx, userID, typeID)
+	call, sub, err := s.nodeCall(ctx, userID, typeID, attrs)
 	if err == nil {
 		var out node.Values
 		if out, err = s.registry.Execute(ctx, typeID, params, call); err == nil {
@@ -76,10 +77,10 @@ func (s *Server) execute(ctx context.Context, userID uuid.UUID, typeID string, p
 }
 
 // pauseOnRejectedToken returns err, the failure of a node of typeID that ran
-// with sub, the Subscription of userID. When the service refused the token,
-// it first pauses sub (needs_reconnect, ADR 0013), unless it already was: an
-// error of that pause wraps errStore. attrs name the call in the log of the
-// pause.
+// with sub, the Subscription of userID. When the token was rejected, by the
+// service or because it was altered in the database, it first pauses sub
+// (needs_reconnect, ADR 0013), unless it already was: an error of that pause
+// wraps errStore. attrs name the call in the log of the pause.
 func (s *Server) pauseOnRejectedToken(ctx context.Context, userID uuid.UUID, typeID string, sub *Subscription, err error, attrs []any) error {
 	var failure *node.Error
 	if sub == nil || !errors.As(err, &failure) || failure.Code != node.CodeTokenRejected {
@@ -95,7 +96,7 @@ func (s *Server) pauseOnRejectedToken(ctx context.Context, userID uuid.UUID, typ
 		return fmt.Errorf("%w: %w", errStore, pause)
 	}
 	if paused {
-		s.logger.InfoContext(ctx, "subscription paused: the service refused its token",
+		s.logger.InfoContext(ctx, "subscription paused: its token was rejected",
 			append(attrs, slog.String("service", service))...)
 	}
 	return err

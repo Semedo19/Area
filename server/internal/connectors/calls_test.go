@@ -111,6 +111,12 @@ var chatCredentials = map[string]connectors.Credential{
 // calling api, and the subscriptions of store.
 func subscribedRouter(t *testing.T, apiURL string, store *fakeStore) http.Handler {
 	t.Helper()
+	return subscribedRouterLogging(t, apiURL, store, slog.New(slog.DiscardHandler))
+}
+
+// subscribedRouterLogging is subscribedRouter, writing its logs to logger.
+func subscribedRouterLogging(t *testing.T, apiURL string, store *fakeStore, logger *slog.Logger) http.Handler {
+	t.Helper()
 	reg, err := node.NewRegistry(node.Service{
 		Spec:      node.ServiceSpec{ID: "chat", Name: text("Chat"), Description: text("Chat"), Subscription: node.SubscriptionOAuth2},
 		Actions:   []node.Action{seenAction{apiURL: apiURL}},
@@ -122,7 +128,6 @@ func subscribedRouter(t *testing.T, apiURL string, store *fakeStore) http.Handle
 	callers := connectors.NewCallers(config.CallerTokens{
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
-	logger := slog.New(slog.DiscardHandler)
 	return connectors.NewRouter(callers, connectors.NewServer(reg, nil, chatCredentials, store, http.DefaultClient, logger), logger)
 }
 

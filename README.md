@@ -155,7 +155,7 @@ go generate ./...                    # code généré, description et Swagger UI
 . ../.env                            # variables du shell, non exportées
 export DB_HOST=localhost DB_NAME="$POSTGRES_DB"
 DB_USER=area_migrator DB_PASSWORD="$DB_MIGRATOR_PASSWORD" go run ./cmd/migrate
-export CONNECTORS_TOKEN_API CONNECTORS_TOKEN_SCHEDULER CONNECTORS_TOKEN_WORKER
+export CONNECTORS_TOKEN_API CONNECTORS_TOKEN_SCHEDULER CONNECTORS_TOKEN_WORKER TOKEN_ENCRYPTION_KEY
 DB_USER=area_connectors DB_PASSWORD="$DB_CONNECTORS_PASSWORD" PORT=8081 go run ./cmd/connectors &
 export DB_USER=area_api DB_PASSWORD="$DB_API_PASSWORD"
 export CONNECTORS_URL=http://localhost:8081/internal CONNECTORS_TOKEN="$CONNECTORS_TOKEN_API"
@@ -200,17 +200,30 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `SCHEDULER_POLL_MARGIN` | planificateur seul : ce que chaque interrogation relit avant le curseur (ADR 0010) | `0s` à `1h` | `1m` |
 | `OCCURRENCE_RETENTION` | planificateur seul : durée pendant laquelle un élément reste en mémoire pour la déduplication ; un élément plus ancien est ignoré | `1h` à `8760h` | `720h` (30 jours) |
 | `CONNECTORS_TOKEN_API`, `CONNECTORS_TOKEN_SCHEDULER`, `CONNECTORS_TOKEN_WORKER` | connecteurs seuls : jeton de chaque service qui les appelle (ADR 0022), jamais affiché | au moins 32 caractères, tous différents (`openssl rand -hex 32`) | aucun : les connecteurs ne démarrent pas sans eux |
+| `TOKEN_ENCRYPTION_KEY` | connecteurs seuls : clé qui chiffre les jetons délégués en base (ADR 0027), jamais affichée | 32 octets en hexadécimal, soit 64 caractères (`openssl rand -hex 32`) | aucun : les connecteurs ne démarrent pas sans elle |
 | `CONNECTORS_URL` | API, worker et planificateur : adresse de l'API interne des connecteurs | URL `http` ou `https`, sans utilisateur, requête ni fragment (`http://connectors:8080/internal` dans le compose) | aucune : ni l'API, ni le worker, ni le planificateur ne démarrent sans elle |
 | `CONNECTORS_TOKEN` | API, worker et planificateur : le jeton du service auprès des connecteurs, jamais affiché | pour l'API, la valeur de `CONNECTORS_TOKEN_API` ; pour le worker, celle de `CONNECTORS_TOKEN_WORKER` ; pour le planificateur, celle de `CONNECTORS_TOKEN_SCHEDULER` | aucun : ni l'API, ni le worker, ni le planificateur ne démarrent sans lui |
 | `API_PUBLIC_URL` | API : son adresse telle que les navigateurs et les services la joignent ; après leur page de consentement, les services renvoient le navigateur sur `<API_PUBLIC_URL>/api/subscriptions/<service>/callback` (ADR 0016) | `http://localhost:8080`, sans chemin ; l'adresse de la machine sur le réseau pour relier un service depuis un téléphone | aucune : l'API ne démarre pas sans elle |
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
-passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*` et, si elles sont réglées,
+passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `DISCORD_BOT_TOKEN`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL` et son jeton
 (`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
+
+Les jetons délégués des services sont chiffrés en base par AES-256-GCM, avec la clé `TOKEN_ENCRYPTION_KEY`, que seuls
+les connecteurs reçoivent (SEC-CRYPTO, ADR 0027, preuve dans `docs/security/SEC-CRYPTO.md`) :
+
+- **la générer une fois**, par `openssl rand -hex 32`, et la mettre dans `.env`. La valeur de `.env.example` est
+  publique : elle ne protège rien hors de sa machine. Au démarrage, les connecteurs journalisent `delegated tokens
+  encrypted at rest` avec `key_id`, l'identifiant de la clé, jamais la clé ;
+- **la garder à part de la base**, jamais avec ses sauvegardes : une copie de la base sans la clé ne donne aucun jeton.
+  La clé perdue, aucun jeton ne se relit, et chaque utilisateur doit relier ses services ;
+- **ne pas la changer à la main** : un jeton chiffré par une autre clé fait échouer les runs en
+  `connectors_unavailable`, et les connecteurs journalisent en `ERROR` la clé qui leur manque. Aucune Subscription
+  n'est touchée : remettre l'ancienne clé suffit. La rotation sera outillée par #107.
 
 Le service des connecteurs est le seul à appeler des services tiers. Tous ses appels passent par le client de
 `internal/outbound`, borné par trois délais ; le lint refuse le client par défaut de Go, qui n'en a aucun. Un délai

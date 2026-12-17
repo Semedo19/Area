@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -34,6 +35,14 @@ type CallerTokens struct {
 // EnvDiscordBotToken is read by LoadConnectors only.
 const EnvDiscordBotToken = "DISCORD_BOT_TOKEN" //nolint:gosec // the name of a variable, not a credential
 
+// EnvTokenEncryptionKey is the key of the delegated tokens at rest
+// (SEC-CRYPTO, ADR 0027), read by LoadConnectors only.
+const EnvTokenEncryptionKey = "TOKEN_ENCRYPTION_KEY"
+
+// tokenKeySize is the size of the key of the tokens, in bytes: AES-256.
+// `openssl rand -hex 32` writes it as 64 hexadecimal characters.
+const tokenKeySize = 32
+
 // Connectors holds the settings of the connectors service: the shared ones,
 // and the secrets that only this service may read (ADR 0005).
 type Connectors struct {
@@ -48,23 +57,43 @@ type Connectors struct {
 	// DiscordBotToken is the token of the bot shared by every user
 	// (ADR 0019). Empty, the Discord nodes fail: Discord refuses their calls.
 	DiscordBotToken secret.Value
+	// TokenKey holds the 32 bytes of the key that encrypts the delegated
+	// tokens in the database (ADR 0027), decoded from hexadecimal.
+	TokenKey secret.Value
 }
 
 // LoadConnectors reads the configuration of the connectors service through
 // lookup. Like Load, it reports every invalid variable at once.
 // DISCORD_BOT_TOKEN is optional, so that the service starts without a
-// Discord bot.
+// Discord bot. TOKEN_ENCRYPTION_KEY is required: without it, no token could
+// be stored nor read.
 func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	cfg, sharedErr := parseShared(lookup)
 	tokens, tokensErr := parseCallerTokens(lookup)
 	gitHub, gitHubErr := parseGitHub(lookup)
 	discord, discordErr := parseDiscord(lookup)
-	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr); err != nil {
+	tokenKey, tokenKeyErr := parseTokenKey(lookup)
+	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr, tokenKeyErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
 	bot, _ := read(lookup, EnvDiscordBotToken)
 	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord,
-		DiscordBotToken: secret.New(cleanBotToken(bot))}, nil
+		DiscordBotToken: secret.New(cleanBotToken(bot)), TokenKey: tokenKey}, nil
+}
+
+// parseTokenKey reads the key of the tokens: 32 bytes in hexadecimal. Its
+// errors name the variable, never the value.
+func parseTokenKey(lookup LookupFunc) (secret.Value, error) {
+	value, ok := read(lookup, EnvTokenEncryptionKey)
+	if !ok {
+		return secret.Value{}, fmt.Errorf("%s must be set: generate it with openssl rand -hex 32", EnvTokenEncryptionKey)
+	}
+	key, err := hex.DecodeString(value)
+	if err != nil || len(key) != tokenKeySize {
+		return secret.Value{}, fmt.Errorf("%s must be %d bytes written in hexadecimal (%d characters), such as the output of openssl rand -hex 32",
+			EnvTokenEncryptionKey, tokenKeySize, 2*tokenKeySize)
+	}
+	return secret.New(string(key)), nil
 }
 
 // cleanBotToken removes what a token copied from the Discord portal or from

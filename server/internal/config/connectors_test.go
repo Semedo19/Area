@@ -22,11 +22,21 @@ const (
 // printed configuration may quote it.
 const botCanary = "bot-token-canary"
 
+// tokenKeyCanary is the key of the tokens in the tests, 32 bytes in
+// hexadecimal; tokenKeyBytes is what it decodes to. No error and no printed
+// configuration may quote either.
+const (
+	tokenKeyCanary = "c0ffee00c0ffee01c0ffee02c0ffee03c0ffee04c0ffee05c0ffee06c0ffee07"
+	tokenKeyBytes  = "\xc0\xff\xee\x00\xc0\xff\xee\x01\xc0\xff\xee\x02\xc0\xff\xee\x03" +
+		"\xc0\xff\xee\x04\xc0\xff\xee\x05\xc0\xff\xee\x06\xc0\xff\xee\x07"
+)
+
 func withCallerTokens(vars map[string]string) map[string]string {
 	all := withDB(map[string]string{
 		"CONNECTORS_TOKEN_API":       callerCanary,
 		"CONNECTORS_TOKEN_SCHEDULER": schedulerToken,
 		"CONNECTORS_TOKEN_WORKER":    workerToken,
+		config.EnvTokenEncryptionKey: tokenKeyCanary,
 	})
 	for key, value := range vars {
 		all[key] = value
@@ -46,9 +56,58 @@ func TestLoadConnectorsReadsTheCallerTokens(t *testing.T) {
 		CallerTokens: config.CallerTokens{
 			API: secret.New(callerCanary), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 		},
+		TokenKey: secret.New(tokenKeyBytes),
 	}
 	if got != want {
 		t.Fatalf("LoadConnectors() = %+v, want %+v", got, want)
+	}
+}
+
+// The key of the tokens is read as the 32 bytes it writes in hexadecimal,
+// upper case accepted, and never printed (ADR 0027).
+func TestLoadConnectorsReadsTheTokenKey(t *testing.T) {
+	for name, raw := range map[string]string{"lower case": tokenKeyCanary, "upper case": strings.ToUpper(tokenKeyCanary)} {
+		t.Run(name, func(t *testing.T) {
+			got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvTokenEncryptionKey: raw})))
+			if err != nil {
+				t.Fatalf("LoadConnectors: %v", err)
+			}
+			if got.TokenKey.Reveal() != tokenKeyBytes {
+				t.Fatalf("TokenKey holds %d bytes, not the 32 of the variable", len(got.TokenKey.Reveal()))
+			}
+			printed := fmt.Sprintf("%v %+v %#v", got, got, got)
+			if strings.Contains(printed, tokenKeyBytes) || strings.Contains(strings.ToLower(printed), tokenKeyCanary) {
+				t.Errorf("the printed configuration shows the key of the tokens: %s", printed)
+			}
+		})
+	}
+}
+
+// Without a valid key, the connectors refuse to start: no token could be
+// stored nor read. The error names the variable, never the value.
+func TestLoadConnectorsRefusesAMissingOrInvalidTokenKey(t *testing.T) {
+	for name, raw := range map[string]string{
+		"unset":               "",
+		"not hexadecimal":     strings.Replace(tokenKeyCanary, "c0", "zz", 1),
+		"16 bytes":            tokenKeyCanary[:32],
+		"one character short": tokenKeyCanary[:63],
+		"33 bytes":            tokenKeyCanary + "aa",
+		"base64":              "wP/uAMD/7gHA/+4CwP/uA8D/7gTA/+4FwP/uBsD/7gc=",
+		"with a line break":   tokenKeyCanary + "\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvTokenEncryptionKey: raw})))
+
+			if err == nil {
+				t.Fatalf("LoadConnectors() = %+v, want an error", got)
+			}
+			if !strings.Contains(err.Error(), config.EnvTokenEncryptionKey) {
+				t.Errorf("error %q does not name %s", err, config.EnvTokenEncryptionKey)
+			}
+			if raw != "" && strings.Contains(err.Error(), raw) || strings.Contains(err.Error(), tokenKeyCanary[:16]) {
+				t.Errorf("error %q quotes the key", err)
+			}
+		})
 	}
 }
 

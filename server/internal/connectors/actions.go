@@ -54,7 +54,7 @@ func (s *Server) poll(ctx context.Context, userID uuid.UUID, typeID string, para
 	if _, known := s.registry.Lookup(node.KindAction, typeID); !known {
 		return s.registry.Poll(ctx, typeID, params, since, node.Call{HTTP: s.client})
 	}
-	call, sub, err := s.nodeCall(ctx, userID, typeID)
+	call, sub, err := s.nodeCall(ctx, userID, typeID, attrs)
 	if err == nil {
 		var result node.PollResult
 		if result, err = s.registry.Poll(ctx, typeID, params, since, call); err == nil {

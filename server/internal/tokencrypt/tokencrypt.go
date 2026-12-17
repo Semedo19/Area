@@ -1,0 +1,195 @@
+// Package tokencrypt encrypts the delegated tokens of the subscriptions at
+// rest (SEC-CRYPTO, ADR 0027): AES-256-GCM, with a key that only the
+// connectors service holds, and each token bound to the place where it is
+// stored.
+//
+// A sealed token is laid out as
+//
+//	version (1) | key id (4) | nonce (12) | ciphertext | tag (16)
+//
+// and its additional data are the version and the key id, then the user, the
+// column and the service of the place: GCM authenticates them without
+// encrypting them, so a sealed token moved to another row or column does not
+// open.
+package tokencrypt
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"area/server/internal/secret"
+)
+
+// KeySize is the size of the configured key, in bytes.
+const KeySize = 32
+
+const (
+	// version is the first byte of every sealed token: the layout above. The
+	// database refuses a token that does not start with it (migration 00018).
+	version    byte = 1
+	keyIDSize       = 4
+	headerSize      = 1 + keyIDSize
+	// Overhead is what sealing adds to a token: the header, the nonce and
+	// the tag.
+	Overhead = headerSize + 12 + 16
+)
+
+// The labels of HKDF: the configured key is never used as is, and the AES
+// key and the key id each get their own (RFC 5869).
+const (
+	aesKeyLabel = "area/subscription-tokens/aes-256-gcm"
+	keyIDLabel  = "area/subscription-tokens/key-id"
+)
+
+var (
+	// ErrAltered is the answer to a sealed token that fails authentication:
+	// a byte changed, a token moved from another place, an unknown version,
+	// or bytes too short to be a sealed token, a token in clear included.
+	ErrAltered = errors.New("the token was altered")
+	// ErrUnknownKey is the answer to a token sealed by a key that is not
+	// configured: a configuration error, not an alteration.
+	ErrUnknownKey = errors.New("the token was sealed with a key that is not configured")
+)
+
+// Key is a key of the tokens, derived from the configured one. Printed, it
+// shows its id alone.
+type Key struct {
+	id   [keyIDSize]byte
+	aead cipher.AEAD
+}
+
+// NewKey derives the key of the tokens from the KeySize random bytes of the
+// configuration. Its error never quotes the bytes.
+func NewKey(configured []byte) (Key, error) {
+	if len(configured) != KeySize {
+		return Key{}, fmt.Errorf("a key of the tokens is %d bytes long, got %d", KeySize, len(configured))
+	}
+	aesKey, err := hkdf.Key(sha256.New, configured, nil, aesKeyLabel, KeySize)
+	if err != nil {
+		return Key{}, fmt.Errorf("derive the AES key: %w", err)
+	}
+	id, err := hkdf.Key(sha256.New, configured, nil, keyIDLabel, keyIDSize)
+	if err != nil {
+		return Key{}, fmt.Errorf("derive the key id: %w", err)
+	}
+	block, err := aes.NewCipher(aesKey)
+	if err != nil {
+		return Key{}, fmt.Errorf("AES: %w", err)
+	}
+	aead, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		return Key{}, fmt.Errorf("GCM: %w", err)
+	}
+	return Key{id: [keyIDSize]byte(id), aead: aead}, nil
+}
+
+// ID returns the id of the key in hexadecimal, as the logs show it. It says
+// nothing useful about the key.
+func (k Key) ID() string {
+	return hex.EncodeToString(k.id[:])
+}
+
+// Format shows the id of the key alone, whatever the fmt verb: the AEAD holds
+// the expanded AES key.
+func (k Key) Format(state fmt.State, _ rune) {
+	_, _ = io.WriteString(state, "tokencrypt.Key("+k.ID()+")")
+}
+
+// Column is a token column of the table subscription.
+type Column string
+
+// The columns that hold a sealed token (migration 00014).
+const (
+	AccessToken  Column = "access_token"
+	RefreshToken Column = "refresh_token"
+)
+
+// Place is where a sealed token is stored: the subscription of one user to
+// one service, and one of its columns. (user_id, service) is the unique key
+// of the table, known before the row is written.
+type Place struct {
+	UserID  uuid.UUID
+	Service string
+	Column  Column
+}
+
+// check refuses a place whose additional data could be read two ways.
+func (p Place) check() error {
+	if p.Column != AccessToken && p.Column != RefreshToken {
+		return fmt.Errorf("unknown token column %q", p.Column)
+	}
+	if p.Service == "" || strings.ContainsRune(p.Service, 0) {
+		return fmt.Errorf("invalid service %q", p.Service)
+	}
+	return nil
+}
+
+// additionalData binds a sealed token to its header and its place. The user
+// has a fixed size, and the column, from a closed list, ends with a NUL that
+// no service holds.
+func (p Place) additionalData(header []byte) []byte {
+	ad := make([]byte, 0, len(header)+len(p.UserID)+len(p.Column)+1+len(p.Service))
+	ad = append(ad, header...)
+	ad = append(ad, p.UserID[:]...)
+	ad = append(ad, p.Column...)
+	ad = append(ad, 0)
+	return append(ad, p.Service...)
+}
+
+// Cipher seals the tokens with its current key, and opens those sealed by
+// one of its keys.
+type Cipher struct {
+	current Key
+	keys    map[[keyIDSize]byte]Key
+}
+
+// New returns a Cipher that seals and opens with current. The rotation of
+// the key (#107) will add the keys that only open.
+func New(current Key) *Cipher {
+	return &Cipher{current: current, keys: map[[keyIDSize]byte]Key{current.id: current}}
+}
+
+// Seal encrypts token for at, with the current key and a random nonce. An
+// empty token is not sealed: the store keeps it NULL.
+func (c *Cipher) Seal(token secret.Value, at Place) ([]byte, error) {
+	if token.Reveal() == "" {
+		return nil, errors.New("an empty token is not sealed")
+	}
+	if err := at.check(); err != nil {
+		return nil, err
+	}
+	header := append([]byte{version}, c.current.id[:]...)
+	// The AEAD of NewGCMWithRandomNonce draws the nonce itself, and requires
+	// an empty one here.
+	return c.current.aead.Seal(header, nil, []byte(token.Reveal()), at.additionalData(header)), nil //nolint:gosec // G407: the nonce is random, drawn by the AEAD
+}
+
+// Open decrypts a token that Seal gave for at. It fails with ErrAltered or
+// ErrUnknownKey, and its error never quotes the bytes of the token.
+func (c *Cipher) Open(sealed []byte, at Place) (secret.Value, error) {
+	if err := at.check(); err != nil {
+		return secret.Value{}, err
+	}
+	if len(sealed) < Overhead || sealed[0] != version {
+		return secret.Value{}, ErrAltered
+	}
+	id := [keyIDSize]byte(sealed[1:headerSize])
+	key, ok := c.keys[id]
+	if !ok {
+		return secret.Value{}, fmt.Errorf("%w: key %x", ErrUnknownKey, id)
+	}
+	plain, err := key.aead.Open(nil, nil, sealed[headerSize:], at.additionalData(sealed[:headerSize]))
+	if err != nil {
+		return secret.Value{}, ErrAltered
+	}
+	return secret.New(string(plain)), nil
+}
