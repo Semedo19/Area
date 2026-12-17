@@ -54,12 +54,28 @@ Les dépendances vérifiées :
 | --- | ------------ | ------- |
 | `database` | une requête triviale sur la base | oui |
 | `connectors` | l'opération de santé interne des connecteurs | oui |
-| `hooks` | un bail de leader River encore valide : au moins un worker tourne | oui |
+| `hooks` | un bail de leader River encore valide, comparé en SQL (`expires_at > now()`) : au moins un worker tourne | oui |
 | `oidc` | `not_configured` tant que #80 n'est pas fait ; ensuite, le document de découverte du fournisseur | oui, une fois configuré |
 
 Chaque entrée donne son nom, son état (`ok`, `failing` ou `not_configured`), si elle est requise, la durée de la
 vérification et, en cas d'échec, un **code fixe** (`unreachable`, `timeout`, `no_worker`). Jamais le texte d'une
 erreur : il pourrait contenir une adresse ou un nom d'utilisateur de la base.
+
+Précisions :
+- **`hooks` et l'horloge** : River écrit `expires_at` avec l'heure de la base. La comparaison se fait donc dans la
+  requête, avec `now()` de la base, jamais avec l'heure de l'API : un décalage d'horloge entre conteneurs ne fausse
+  pas le résultat.
+- **Seul le worker tient le bail** : le planificateur crée un client River sans file et ne le démarre pas, il ne
+  participe pas à l'élection (`internal/scheduler`).
+- **Base arrêtée** : `hooks` lit `river_leader` dans la base, il échoue donc aussi, avec le code `unreachable`.
+  L'évaluateur voit deux entrées `failing` pour une seule panne : `database`, la cause, et `hooks`, qui ne peut plus
+  rien affirmer.
+- **Résultat gardé 2 secondes** : les appels qui arrivent dans les 2 secondes suivant une vérification reçoivent son
+  résultat, et un seul jeu de vérifications tourne à la fois. Un flot d'appels anonymes coûte au plus une
+  vérification toutes les 2 secondes à la base, aux connecteurs et, après #80, au fournisseur OIDC.
+- **Healthcheck du compose (#102)** : il vérifie que l'API sert, pas l'état de ses dépendances. Il accepte `200` et
+  `503`. `/api/health` reste le rapport détaillé, pour l'évaluateur et la supervision. Sinon, une panne d'un service
+  tiers ou une machine sans internet ferait échouer `docker compose up --wait`.
 
 Le rôle de l'API reçoit le droit de lire `river_leader` (une migration). Cette table ne contient ni donnée
 d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéance de son bail.
@@ -69,13 +85,19 @@ d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéan
 - **Positives :**
   - l'évaluateur arrête la base, recharge `/api/health`, et lit `database` en `failing` avec la réponse en `503`,
     en moins d'une seconde ;
-  - le compose peut s'appuyer sur la même adresse pour le healthcheck de l'API (#102) ;
+  - le compose s'appuie sur la même adresse pour le healthcheck de l'API (#102), sans dépendre des services tiers ;
   - aucune table ni code nouveau dans le worker.
 - **Négatives :**
   - **le planificateur n'est pas vérifié directement.** Arrêté, il n'apparaît pas dans `/api/health` : seuls son
     healthcheck du compose et ses journaux le montrent. Nous l'acceptons, puisque le critère vise les hooks et que
     le worker, qui exécute les runs, est vérifié ;
-  - **un worker arrêté n'est vu qu'à l'expiration de son bail**, soit quelques secondes ;
+  - **un worker tué n'est vu qu'à l'expiration de son bail** : avec les valeurs par défaut de River v0.51
+    (`ElectInterval` de 5 s, plus une marge de 10 s), jusqu'à **15 secondes** après un arrêt brutal. Un arrêt propre
+    (`docker compose stop worker`, SIGTERM) libère le bail en supprimant la ligne : il se voit au prochain appel ;
+  - **la réponse peut dater de 2 secondes**, à cause du résultat gardé : une base arrêtée apparaît au plus 2 secondes
+    plus tard que sans ce délai ;
+  - **un healthcheck du compose vert ne dit pas que tout va bien** : il dit que l'API répond. Il faut lire
+    `/api/health` pour l'état des dépendances ;
   - **l'endpoint est public** : n'importe qui voit quelle dépendance est en panne. Il ne donne ni adresse ni
     version, et l'information n'aide pas à attaquer ;
   - **le rôle de l'API gagne un droit** sur une table de River, qu'il faudra garder dans le test des droits.
