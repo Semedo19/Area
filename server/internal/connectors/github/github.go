@@ -1,8 +1,8 @@
 // Package github holds the GitHub service and its node types. Users link it
 // through an OAuth App that asks for the public_repo scope only (ADR 0019).
 // The token reads and writes every public repository of the user, its code
-// included, and never a private one; the node types only read and comment
-// issues. It does not expire.
+// included, and never a private one; the node types only read issues and
+// GitHub Actions runs, open issues and comment on them. It does not expire.
 package github
 
 import (
@@ -34,10 +34,10 @@ func NewService(apiURL string) node.Service {
 		Spec: node.ServiceSpec{
 			ID:           "github",
 			Name:         node.Text{"en": "GitHub", "fr": "GitHub"},
-			Description:  node.Text{"en": "Issues of your public repositories", "fr": "Issues de vos dépôts publics"},
+			Description:  node.Text{"en": "Issues and GitHub Actions runs of your public repositories", "fr": "Issues et runs GitHub Actions de vos dépôts publics"},
 			Subscription: node.SubscriptionOAuth2,
 		},
-		Actions:   []node.Action{issueOpened{apiURL: apiURL}},
-		Reactions: []node.Reaction{commentIssue{apiURL: apiURL}},
+		Actions:   []node.Action{issueOpened{apiURL: apiURL}, workflowRunFailed{apiURL: apiURL}},
+		Reactions: []node.Reaction{commentIssue{apiURL: apiURL}, createIssue{apiURL: apiURL}},
 	}
 }

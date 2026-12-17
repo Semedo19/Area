@@ -301,7 +301,9 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 - **une interrogation trop longue bloque sa surveillance** : les connecteurs bornent l'interrogation d'une Action à
   12 s (`config.ReactionTimeout`). Au-delà, elle échoue en `timeout`, le curseur reste en place, et le cycle suivant
   refait le même travail et échoue de même, jusqu'à ce que la fenêtre de rétention rattrape le curseur (30 jours par
-  défaut). Cas réaliste : `github.issue_opened`, qui relit jusqu'à 34 pages, après une longue pause. Suivi dans #245.
+  défaut). Cas réalistes : `github.issue_opened`, qui relit jusqu'à 34 pages, après une longue pause, et
+  `github.workflow_run_failed`, qui relit à chaque cycle tous les runs terminés créés dans les 24 h avant son
+  curseur, jusqu'à 34 pages sur un dépôt très actif. Suivi dans #245.
 
 ## 11. État au 11/12
 
