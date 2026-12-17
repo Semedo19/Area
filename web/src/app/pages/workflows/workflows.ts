@@ -21,6 +21,8 @@ import { toUiError, UiError } from '../../core/api-errors';
 import { Catalogue } from '../../core/catalogue';
 
 type Load = 'loading' | 'ready' | 'failed';
+/** What the page says once a card is gone: deleted here, or found deleted elsewhere. */
+type Announcement = 'workflows.deleted' | 'workflows.vanished';
 
 @Component({
   selector: 'app-workflows',
@@ -226,7 +228,7 @@ export class Workflows implements OnInit {
   private readonly injector = inject(Injector);
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
   /** Said once a card is gone: deleted here, or found deleted elsewhere. */
-  protected readonly announcement = signal<{ key: string; name: string } | null>(null);
+  protected readonly announcement = signal<{ key: Announcement; name: string } | null>(null);
 
   protected readonly load = signal<Load>('loading');
   protected readonly loadError = signal<UiError | null>(null);
@@ -304,7 +306,7 @@ export class Workflows implements OnInit {
    * Removes the card, says so, and puts the focus on the page title: the button that had it
    * is gone with its card (WCAG 2.4.3).
    */
-  private dropDeleted(workflow: Workflow, key: string): void {
+  private dropDeleted(workflow: Workflow, key: Announcement): void {
     this.workflows.update((list) => list.filter((w) => w.id !== workflow.id));
     this.announcement.set({ key, name: workflow.name });
     afterNextRender(() => this.title()?.nativeElement.focus(), { injector: this.injector });

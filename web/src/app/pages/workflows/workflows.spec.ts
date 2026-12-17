@@ -282,6 +282,8 @@ describe('Workflows page', () => {
     expect(page.root().querySelector('[role="status"].visually-hidden')?.textContent).toContain(
       "« Issue vers Discord » n'existe plus : il a été supprimé ailleurs.",
     );
+    // The switch that had the focus is gone with its card: the title takes it.
+    expect(document.activeElement?.tagName).toBe('H1');
   });
 
   describe('deleting', () => {

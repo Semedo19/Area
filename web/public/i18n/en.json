@@ -149,7 +149,7 @@
     "confirmDelete": "Delete “{{name}}” and all its history? This cannot be undone.",
     "deleteActive": "Turn the workflow off first to delete it.",
     "deleted": "“{{name}}” was deleted.",
-    "pausedOff": "A service it uses needs to be reconnected: this workflow will stay paused once turned on.",
+    "pausedOff": "A service it uses needs to be reconnected: this workflow will stay paused once turned on, until the service is reconnected.",
     "vanished": "“{{name}}” no longer exists: it was deleted elsewhere."
   },
   "services": {

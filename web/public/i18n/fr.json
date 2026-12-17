@@ -149,7 +149,7 @@
     "confirmDelete": "Supprimer « {{name}} » et tout son historique ? Cette action est définitive.",
     "deleteActive": "Désactivez d'abord le workflow pour le supprimer.",
     "deleted": "« {{name}} » a été supprimé.",
-    "pausedOff": "Un service utilisé est à reconnecter : ce workflow restera en pause une fois activé.",
+    "pausedOff": "Un service utilisé est à reconnecter : ce workflow restera en pause une fois activé, tant que le service n'est pas reconnecté.",
     "vanished": "« {{name}} » n'existe plus : il a été supprimé ailleurs."
   },
   "services": {
