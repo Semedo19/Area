@@ -1,0 +1,82 @@
+# 0026. Endpoint de santé : une vérification par dépendance, bornée dans le temps
+
+- **Statut :** Proposé
+- **Date :** 2026-12-17
+- **Décideurs :** Guillaume (SYS-HEALTH), à valider par Orion et Thiago (serveur), Lucas (base)
+- **Relations :** ajoute une opération au contrat public (ADR 0006) ; accorde un droit de plus au rôle de l'API,
+  dans le cadre des rôles par service de l'ADR 0005 ; s'appuie sur River (ADR 0010) pour savoir si les hooks tournent.
+- **Pourquoi un ADR :** l'endpoint fixe ce que l'équipe appelle « en bonne santé », ce qui fait échouer la réponse,
+  et la façon de savoir si les hooks tournent. Le compose et la démonstration de SYS-HEALTH en dépendent.
+
+## Contexte
+
+Critères de SYS-HEALTH (sujet) :
+- un endpoint HTTP lisible par une machine rapporte chaque dépendance séparément : au moins la base, les fournisseurs
+  d'authentification tiers et ce qui fait tourner les hooks ;
+- l'échec d'une dépendance requise fait échouer la réponse ;
+- l'évaluateur arrête le conteneur de la base et la voit identifiée ;
+- les vérifications sont bornées : la réponse arrive en moins d'une seconde, même si une dépendance ne répond pas ;
+- aucun secret, aucune chaîne de connexion ni trace d'erreur n'est exposé.
+
+Ce qui existe :
+- quatre services (ADR 0005) : `api`, `connectors`, `scheduler`, `worker`. Les hooks tournent par le planificateur,
+  qui interroge les Actions, et par le worker, qui exécute les runs mis en file dans River, dans PostgreSQL
+  (ADR 0010) ;
+- les connecteurs ont déjà une opération de santé interne, appelée par l'API au démarrage ;
+- la connexion OIDC n'existe pas encore (#80).
+
+## Options envisagées
+
+Pour savoir si les hooks tournent :
+
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| **Bail de leader River encore valide** (`river_leader.expires_at` dans le futur) | River renouvelle ce bail tout seul tant qu'un worker tourne : aucune migration de schéma, aucun code dans le worker | le planificateur n'est pas vérifié directement ; un worker arrêté n'est vu qu'à l'expiration du bail, quelques secondes plus tard ; l'API doit pouvoir lire `river_leader` |
+| Battement de cœur : chaque service écrit l'heure de son dernier tour dans une table | vérifie aussi le planificateur | une table et du code dans deux services de plus, pour un seul critère |
+| Tables de River joignables seulement | le plus simple | un worker arrêté passe inaperçu : le critère n'est pas vraiment rempli |
+
+Pour la forme de l'endpoint :
+
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| **Un seul endpoint, une entrée par dépendance, `200` ou `503`** | une seule adresse pour l'évaluateur et pour le compose ; le code HTTP suffit à un outil de supervision | une page publique dit quelle dépendance est tombée |
+| Un endpoint par service | chaque service se décrit lui-même | l'évaluateur doit en interroger quatre, et aucun ne voit les autres |
+
+## Décision
+
+> `GET /api/health`, public, répond `200` quand toutes les dépendances requises vont bien, `503` sinon, avec une
+> entrée par dépendance. Chaque vérification est bornée à 300 ms, et toutes tournent en parallèle.
+
+Les dépendances vérifiées :
+
+| Nom | Vérification | Requise |
+| --- | ------------ | ------- |
+| `database` | une requête triviale sur la base | oui |
+| `connectors` | l'opération de santé interne des connecteurs | oui |
+| `hooks` | un bail de leader River encore valide : au moins un worker tourne | oui |
+| `oidc` | `not_configured` tant que #80 n'est pas fait ; ensuite, le document de découverte du fournisseur | oui, une fois configuré |
+
+Chaque entrée donne son nom, son état (`ok`, `failing` ou `not_configured`), si elle est requise, la durée de la
+vérification et, en cas d'échec, un **code fixe** (`unreachable`, `timeout`, `no_worker`). Jamais le texte d'une
+erreur : il pourrait contenir une adresse ou un nom d'utilisateur de la base.
+
+Le rôle de l'API reçoit le droit de lire `river_leader` (une migration). Cette table ne contient ni donnée
+d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéance de son bail.
+
+## Conséquences
+
+- **Positives :**
+  - l'évaluateur arrête la base, recharge `/api/health`, et lit `database` en `failing` avec la réponse en `503`,
+    en moins d'une seconde ;
+  - le compose peut s'appuyer sur la même adresse pour le healthcheck de l'API (#102) ;
+  - aucune table ni code nouveau dans le worker.
+- **Négatives :**
+  - **le planificateur n'est pas vérifié directement.** Arrêté, il n'apparaît pas dans `/api/health` : seuls son
+    healthcheck du compose et ses journaux le montrent. Nous l'acceptons, puisque le critère vise les hooks et que
+    le worker, qui exécute les runs, est vérifié ;
+  - **un worker arrêté n'est vu qu'à l'expiration de son bail**, soit quelques secondes ;
+  - **l'endpoint est public** : n'importe qui voit quelle dépendance est en panne. Il ne donne ni adresse ni
+    version, et l'information n'aide pas à attaquer ;
+  - **le rôle de l'API gagne un droit** sur une table de River, qu'il faudra garder dans le test des droits.
+- **Neutres :**
+  - l'entrée `oidc` reste `not_configured` jusqu'à #80, et ne fait pas échouer la réponse d'ici là.
