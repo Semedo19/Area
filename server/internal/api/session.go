@@ -27,6 +27,7 @@ var publicOperations = map[string]bool{
 	"CreateToken":          true,
 	"GetAbout":             true,
 	"SubscriptionCallback": true,
+	"GetHealth":            true,
 }
 
 // currentSession is the session that authenticated a request.
