@@ -82,12 +82,14 @@ curl -sS -D - -o /dev/null -H "Authorization: Bearer $token" https://api.github.
   | grep -i -E '^HTTP|^x-oauth-scopes'
 ```
 
-À l'inverse, les secrets de l'environnement ne sont pas dans la base. Cette commande compte les lignes du dump qui
-contiennent l'un d'eux, et doit afficher `0` :
+À l'inverse, les secrets de l'environnement ne sont pas dans la base. Ces commandes comptent les lignes du dump qui
+contiennent l'un d'eux, et doivent afficher `0`. Elles écartent les valeurs vides, comme `DISCORD_BOT_TOKEN=` sans
+Discord configuré : pour `grep -F`, un motif vide correspond à toutes les lignes.
 
 ```bash
-grep -E '^(POSTGRES_PASSWORD|DB_[A-Z]+_PASSWORD|CONNECTORS_TOKEN_[A-Z]+|GITHUB_CLIENT_SECRET)=' .env \
-  | cut -d= -f2- | grep -c -F -f - "$dump"
+secrets='POSTGRES_PASSWORD|DB_[A-Z]+_PASSWORD|CONNECTORS_TOKEN_[A-Z]+'
+secrets="$secrets|GITHUB_CLIENT_SECRET|DISCORD_(CLIENT_SECRET|BOT_TOKEN)"
+grep -E "^($secrets)=" .env | cut -d= -f2- | grep -v '^$' | grep -c -F -f - "$dump"
 ```
 
 Supprimer le dump après usage (`rm "$dump"`) : il contient un jeton valide.
@@ -131,8 +133,8 @@ HTTP/2 200
 x-oauth-scopes: public_repo
 ```
 
-Contrôle des secrets de l'environnement, sur les 10 valeurs que la commande du §3.2 lit dans `.env` : `0` ligne du
-dump ne contient l'une d'elles.
+Contrôle des secrets de l'environnement, sur les 10 valeurs que les commandes du §3.2 lisent dans `.env` (Discord
+n'était pas configuré) : `0` ligne du dump ne contient l'une d'elles.
 
 Ce que montre le relevé :
 
@@ -162,6 +164,7 @@ dates, états, types du catalogue) ne révèlent rien d'utile sans elles.
 | `oauth_state.code_verifier` | vérificateur PKCE d'une liaison en cours, 10 min au plus | en clair | rien seul : l'échange du code exige aussi le code d'autorisation de cette liaison et le secret du client, qui n'est pas en base | accepté : durée de vie courte |
 | `user_account.email` | adresse e-mail du compte | en clair | donnée personnelle : hameçonnage, recoupement avec d'autres fuites | hors SEC-CRYPTO : lue en clair à chaque connexion (index sur `lower(email)`) ; SEC-GDPR |
 | `workflow.name`, `workflow_node.params` | nom et paramètres saisis par l'utilisateur : dépôt, salon, texte d'un message | en clair | donnée personnelle ; un secret si l'utilisateur en colle un dans un texte | hors SEC-CRYPTO ; SEC-GDPR |
+| `watch.params` | copie des paramètres du trigger, sous la forme canonique que l'API enregistre (ADR 0010) | en clair | la même donnée que `workflow_node.params` | hors SEC-CRYPTO ; SEC-GDPR. Autre cycle de vie : supprimée avec la Subscription, ou par le planificateur au cycle qui suit la désactivation ou la suppression du dernier workflow actif qui l'utilise, pas par la cascade du workflow |
 | `run.trigger_outputs`, `run_step.outputs` | données publiées par les services : titre, texte et auteur d'une issue, message envoyé | en clair | données personnelles de l'utilisateur et de tiers | hors SEC-CRYPTO ; SEC-GDPR (rétention, suppression) |
 | `run_step.error_message`, `river_job.errors` | message d'erreur d'un nœud, erreurs des essais d'une tâche River | en clair | rien, s'ils ne portent ni jeton ni secret : c'est la règle de `run_step` (migration 00015) | vérifié sur un run complet, avec les logs (#107) |
 
