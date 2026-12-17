@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"area/server/internal/node"
@@ -15,10 +16,24 @@ import (
 // runLookback is how long before the cursor the runs are read again. GitHub
 // lists the runs by creation date, and only filters on it, while a failure
 // is dated by the end of its run (ADR 0010): a run created before the cursor
-// may fail after it. A run that lasts longer than runLookback is never seen,
-// without a trace. A job on a GitHub-hosted runner stops at 6 h; a workflow
-// of several jobs in a row, or one waiting for an approval, can last longer.
+// may fail after it. Two runs are never seen, without a trace:
+//   - a run that lasts longer than runLookback. A job on a GitHub-hosted
+//     runner stops at 6 h; a workflow of several jobs in a row, or one
+//     waiting for an approval, can last longer;
+//   - a re-run started more than runLookback after its run was created: it
+//     keeps the created_at of the first attempt. As it also keeps its id, it
+//     only matters when the first attempt did not fail.
 const runLookback = 24 * time.Hour
+
+// runsPerPage and maxRunPages bound one poll to 1000 runs, the most GitHub
+// returns for a list filtered by created or status. Unlike issueOpened, each
+// poll reads the whole lookback window, so pages of 100 rather than 30: about
+// three times fewer requests against the 5000 an hour of the user's token,
+// which all the watches of the user share (#245).
+const (
+	runsPerPage = 100
+	maxRunPages = 10
+)
 
 // failedConclusions are the conclusions of a run that broke on its own: a
 // failed step, a job past its timeout, and a workflow that could not start,
@@ -36,6 +51,10 @@ var branchPattern = regexp.MustCompile(`^[^\x00-\x20\x7f~^:?*\[\\]{1,255}$`)
 // its own, so the conclusions are filtered here. The occurrence id is the id
 // of the run: a re-run keeps it, so a re-run that fails again does not start
 // the workflow a second time (ADR 0010).
+//
+// With a branch, only the runs of the watched repository count: a pull
+// request from a fork runs here with the fork's branch as head_branch, often
+// its main, and would otherwise pass for a failure of our main.
 type workflowRunFailed struct {
 	apiURL string
 }
@@ -51,8 +70,8 @@ func (workflowRunFailed) Spec() node.Spec {
 				ID: "branch", Type: node.TypeString,
 				Name: node.Text{"en": "Branch", "fr": "Branche"},
 				Description: node.Text{
-					"en": "Only the runs of this branch, e.g. main. Every branch when empty.",
-					"fr": "Seulement les runs de cette branche, par exemple main. Toutes les branches si vide.",
+					"en": "Only the runs of this branch of the repository, e.g. main, not those of pull requests from forks. Every run when empty.",
+					"fr": "Seulement les runs de cette branche du dépôt, par exemple main, sans ceux des pull requests venues d'un fork. Tous les runs si vide.",
 				},
 			},
 		},
@@ -79,7 +98,10 @@ func (workflowRunFailed) Validate(params node.Values) []node.ParamError {
 
 // Poll reads the completed runs created since runLookback before in.Since,
 // the newest first, and keeps the failed ones that ended at or after
-// in.Since.
+// in.Since. A run shows up as completed in the list a little after its
+// updated_at: the margin of the scheduler, which polls from its cursor minus
+// SCHEDULER_POLL_MARGIN, covers that delay. It is the one assumption that
+// keeps a failure from being missed between two polls.
 func (a workflowRunFailed) Poll(ctx context.Context, in node.PollInput) ([]node.Occurrence, error) {
 	repo, _ := in.Params["repo"].(string)
 	branch, _ := in.Params["branch"].(string)
@@ -87,20 +109,21 @@ func (a workflowRunFailed) Poll(ctx context.Context, in node.PollInput) ([]node.
 		"status":                {"completed"},
 		"created":               {">=" + in.Since.Add(-runLookback).UTC().Format(time.RFC3339)},
 		"exclude_pull_requests": {"true"},
-		"per_page":              {"30"},
+		"per_page":              {strconv.Itoa(runsPerPage)},
 	}
 	if branch != "" {
 		query.Set("branch", branch)
 	}
 	next := a.apiURL + "/repos/" + repo + "/actions/runs?" + query.Encode()
 	found := []node.Occurrence{}
-	for pages := 0; next != "" && pages < maxPages; pages++ {
+	for pages := 0; next != "" && pages < maxRunPages; pages++ {
 		runs, link, err := a.fetch(ctx, in.HTTP, next)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range runs {
-			if failedConclusions[r.Conclusion] && !r.UpdatedAt.Before(in.Since) {
+			fromFork := branch != "" && !strings.EqualFold(r.HeadRepository.FullName, repo)
+			if failedConclusions[r.Conclusion] && !r.UpdatedAt.Before(in.Since) && !fromFork {
 				found = append(found, r.occurrence(repo))
 			}
 		}
@@ -143,6 +166,11 @@ type workflowRun struct {
 	// UpdatedAt is the end of a completed run: GitHub gives no completed_at.
 	UpdatedAt time.Time              `json:"updated_at"`
 	Actor     struct{ Login string } `json:"actor"`
+	// HeadRepository is the repository of the code that ran: a fork for a
+	// pull request from a fork.
+	HeadRepository struct {
+		FullName string `json:"full_name"`
+	} `json:"head_repository"`
 }
 
 // occurrence publishes the keys of the declaration, repo as the trigger's

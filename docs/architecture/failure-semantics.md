@@ -303,7 +303,8 @@ Limites acceptées (ADR 0013, conséquences négatives) :
   refait le même travail et échoue de même, jusqu'à ce que la fenêtre de rétention rattrape le curseur (30 jours par
   défaut). Cas réalistes : `github.issue_opened`, qui relit jusqu'à 34 pages, après une longue pause, et
   `github.workflow_run_failed`, qui relit à chaque cycle tous les runs terminés créés dans les 24 h avant son
-  curseur, jusqu'à 34 pages sur un dépôt très actif. Suivi dans #245.
+  curseur, jusqu'à 10 pages de 100 sur un dépôt très actif. Ces pages comptent aussi dans les 5 000 requêtes par
+  heure du jeton GitHub de l'utilisateur, partagées par toutes ses surveillances. Suivi dans #245.
 
 ## 11. État au 11/12
 

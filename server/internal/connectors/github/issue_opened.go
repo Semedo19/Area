@@ -15,9 +15,8 @@ import (
 // usually finds no new issue, and a page of 100 weighs 550 to 870 kB.
 const listQuery = "direction=desc&per_page=30&sort=created&state=all"
 
-// maxPages bounds one poll to 1020 items, and a Link that loops to a few
-// requests, for each Action that pages. The items past it are lost without a
-// trace: Poll cannot say that it stopped early, and the scheduler moves the
+// maxPages bounds one poll to 1020 issues, and a Link that loops to a few
+// requests. The issues past it are lost without a trace: Poll cannot say that it stopped early, and the scheduler moves the
 // cursor on (#49). It matters when the cursor stood still: while the
 // Subscription of the trigger waits for a reconnection, which can take days,
 // or after the scheduler was stopped (ADR 0010).

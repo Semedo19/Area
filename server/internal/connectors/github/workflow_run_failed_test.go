@@ -25,7 +25,8 @@ func runJSON(id int, conclusion string, createdMin, endedMin int) string {
 	return fmt.Sprintf(`{"id": %d, "name": "Server", "display_title": "fix(server): x", "head_branch": "main",
 		"head_sha": "abc123", "status": "completed", "conclusion": %q,
 		"html_url": "https://github.com/team/area/actions/runs/%d", "created_at": %q, "updated_at": %q,
-		"actor": {"login": "octocat"}}`, id, conclusion, id, at(createdMin), at(endedMin))
+		"actor": {"login": "octocat"}, "head_repository": {"full_name": "team/area"}}`,
+		id, conclusion, id, at(createdMin), at(endedMin))
 }
 
 func runList(items ...string) string {
@@ -53,7 +54,7 @@ func TestPollRunsPublishesTheFailedRuns(t *testing.T) {
 	}
 	wantQuery := url.Values{
 		"status": {"completed"}, "created": {">=2026-12-10T10:00:00Z"},
-		"exclude_pull_requests": {"true"}, "per_page": {"30"},
+		"exclude_pull_requests": {"true"}, "per_page": {"100"},
 	}
 	if path != "/repos/team/area/actions/runs" || !reflect.DeepEqual(query, wantQuery) {
 		t.Errorf("request = %s?%v", path, query)
@@ -170,6 +171,7 @@ func TestPollRunsReadsEveryPage(t *testing.T) {
 	}
 }
 
+// GitHub returns at most 1000 runs for a filtered list: 10 pages of 100.
 func TestPollRunsStopsAfterTheLastAllowedPage(t *testing.T) {
 	const fakePages = 50
 	var calls atomic.Int32
@@ -188,8 +190,44 @@ func TestPollRunsStopsAfterTheLastAllowedPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Poll() error = %v", err)
 	}
-	if calls.Load() != 34 || len(got.Occurrences) != 34 {
-		t.Fatalf("%d requests, %d occurrences, want 34 and 34", calls.Load(), len(got.Occurrences))
+	if calls.Load() != 10 || len(got.Occurrences) != 10 {
+		t.Fatalf("%d requests, %d occurrences, want 10 and 10", calls.Load(), len(got.Occurrences))
+	}
+}
+
+// A pull request from a fork runs with the fork's branch as head_branch,
+// here its main: with a branch, only the runs of the watched repository
+// count, whatever the case of its name; without one, every failed run does.
+func TestPollRunsLeavesOutTheForksOnlyWithABranch(t *testing.T) {
+	fromFork := strings.Replace(runJSON(2, "failure", 1, 2), `"full_name": "team/area"`, `"full_name": "stranger/area"`, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, runList(fromFork, strings.Replace(runJSON(1, "failure", 1, 2), `"full_name": "team/area"`, `"full_name": "Team/Area"`, 1)))
+	}))
+	defer server.Close()
+
+	tests := []struct {
+		name   string
+		params map[string]any
+		want   []string
+	}{
+		{"with a branch", map[string]any{"repo": "team/area", "branch": "main"}, []string{"1"}},
+		{"without a branch", repo("team/area"), []string{"2", "1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := pollRuns(t, server.URL, tt.params)
+
+			if err != nil {
+				t.Fatalf("Poll() error = %v", err)
+			}
+			var ids []string
+			for _, occ := range got.Occurrences {
+				ids = append(ids, occ.ID)
+			}
+			if !reflect.DeepEqual(ids, tt.want) {
+				t.Fatalf("occurrences %v, want %v", ids, tt.want)
+			}
+		})
 	}
 }
 

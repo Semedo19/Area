@@ -518,8 +518,8 @@
             },
             {
               "description": {
-                "en": "Only the runs of this branch, e.g. main. Every branch when empty.",
-                "fr": "Seulement les runs de cette branche, par exemple main. Toutes les branches si vide."
+                "en": "Only the runs of this branch of the repository, e.g. main, not those of pull requests from forks. Every run when empty.",
+                "fr": "Seulement les runs de cette branche du dépôt, par exemple main, sans ceux des pull requests venues d'un fork. Tous les runs si vide."
               },
               "id": "branch",
               "name": {
