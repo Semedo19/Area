@@ -25,7 +25,8 @@ func runJSON(id int, conclusion string, createdMin, endedMin int) string {
 	return fmt.Sprintf(`{"id": %d, "name": "Server", "display_title": "fix(server): x", "head_branch": "main",
 		"head_sha": "abc123", "status": "completed", "conclusion": %q,
 		"html_url": "https://github.com/team/area/actions/runs/%d", "created_at": %q, "updated_at": %q,
-		"actor": {"login": "octocat"}, "head_repository": {"full_name": "team/area"}}`,
+		"actor": {"login": "octocat"}, "repository": {"id": 1, "full_name": "team/area"},
+		"head_repository": {"id": 1, "full_name": "team/area"}}`,
 		id, conclusion, id, at(createdMin), at(endedMin))
 }
 
@@ -197,11 +198,14 @@ func TestPollRunsStopsAfterTheLastAllowedPage(t *testing.T) {
 
 // A pull request from a fork runs with the fork's branch as head_branch,
 // here its main: with a branch, only the runs of the watched repository
-// count, whatever the case of its name; without one, every failed run does.
+// count; without one, every failed run does. The repositories are compared by
+// id: a repository renamed since the workflow was saved still counts.
 func TestPollRunsLeavesOutTheForksOnlyWithABranch(t *testing.T) {
-	fromFork := strings.Replace(runJSON(2, "failure", 1, 2), `"full_name": "team/area"`, `"full_name": "stranger/area"`, 1)
+	fromFork := strings.Replace(runJSON(2, "failure", 1, 2),
+		`"head_repository": {"id": 1, "full_name": "team/area"}`, `"head_repository": {"id": 7, "full_name": "stranger/area"}`, 1)
+	renamed := strings.ReplaceAll(runJSON(1, "failure", 1, 2), `"full_name": "team/area"`, `"full_name": "team/area-renamed"`)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		respond(w, runList(fromFork, strings.Replace(runJSON(1, "failure", 1, 2), `"full_name": "team/area"`, `"full_name": "Team/Area"`, 1)))
+		respond(w, runList(fromFork, renamed))
 	}))
 	defer server.Close()
 
@@ -228,6 +232,22 @@ func TestPollRunsLeavesOutTheForksOnlyWithABranch(t *testing.T) {
 				t.Fatalf("occurrences %v, want %v", ids, tt.want)
 			}
 		})
+	}
+}
+
+// Without the id of either repository, a run cannot be told from a fork's:
+// with a branch, it is left out.
+func TestPollRunsLeavesOutARunWithoutRepositoryIDsWithABranch(t *testing.T) {
+	noIDs := strings.ReplaceAll(runJSON(5, "failure", 1, 2), `"id": 1, `, ``)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		respond(w, runList(noIDs))
+	}))
+	defer server.Close()
+
+	got, err := pollRuns(t, server.URL, map[string]any{"repo": "team/area", "branch": "main"})
+
+	if err != nil || len(got.Occurrences) != 0 || len(got.Rejected) != 0 {
+		t.Fatalf("Poll() = %+v, %v, want no occurrence and no rejection", got, err)
 	}
 }
 

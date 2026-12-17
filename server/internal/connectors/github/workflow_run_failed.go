@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"area/server/internal/node"
@@ -54,7 +53,9 @@ var branchPattern = regexp.MustCompile(`^[^\x00-\x20\x7f~^:?*\[\\]{1,255}$`)
 //
 // With a branch, only the runs of the watched repository count: a pull
 // request from a fork runs here with the fork's branch as head_branch, often
-// its main, and would otherwise pass for a failure of our main.
+// its main, and would otherwise pass for a failure of our main. The
+// repositories are compared by id, not by name: after a rename, GitHub still
+// redirects the name the user typed, while full_name gives the new one.
 type workflowRunFailed struct {
 	apiURL string
 }
@@ -122,8 +123,7 @@ func (a workflowRunFailed) Poll(ctx context.Context, in node.PollInput) ([]node.
 			return nil, err
 		}
 		for _, r := range runs {
-			fromFork := branch != "" && !strings.EqualFold(r.HeadRepository.FullName, repo)
-			if failedConclusions[r.Conclusion] && !r.UpdatedAt.Before(in.Since) && !fromFork {
+			if failedConclusions[r.Conclusion] && !r.UpdatedAt.Before(in.Since) && (branch == "" || r.ranHere()) {
 				found = append(found, r.occurrence(repo))
 			}
 		}
@@ -166,11 +166,16 @@ type workflowRun struct {
 	// UpdatedAt is the end of a completed run: GitHub gives no completed_at.
 	UpdatedAt time.Time              `json:"updated_at"`
 	Actor     struct{ Login string } `json:"actor"`
-	// HeadRepository is the repository of the code that ran: a fork for a
-	// pull request from a fork.
-	HeadRepository struct {
-		FullName string `json:"full_name"`
-	} `json:"head_repository"`
+	// Repository is the watched repository; HeadRepository, the one of the
+	// code that ran: a fork for a pull request from a fork.
+	Repository     struct{ ID *int64 } `json:"repository"`
+	HeadRepository struct{ ID *int64 } `json:"head_repository"`
+}
+
+// ranHere tells a run of the repository's own code from one of a fork. A
+// missing id cannot be told apart, so it counts as a fork.
+func (r workflowRun) ranHere() bool {
+	return r.Repository.ID != nil && r.HeadRepository.ID != nil && *r.Repository.ID == *r.HeadRepository.ID
 }
 
 // occurrence publishes the keys of the declaration, repo as the trigger's
