@@ -26,7 +26,7 @@ func DatabaseProbe(db Rower) Probe {
 
 // HooksProbe checks that at least one worker runs: River renews the lease of
 // its leader while a worker runs, so a lease still valid means that runs are
-// being executed (ADR 0026). It needs SELECT on river_leader (00018).
+// being executed (ADR 0026). It needs SELECT on river_leader (00019).
 func HooksProbe(db Rower) Probe {
 	return func(ctx context.Context) error {
 		var leased bool
