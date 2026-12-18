@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/url"
 	"strconv"
-	"strings"
 	"time"
 
 	"area/server/internal/node"
@@ -77,7 +75,7 @@ func (a issueOpened) Poll(ctx context.Context, in node.PollInput) ([]node.Occurr
 		if reachedCursor {
 			break
 		}
-		if next, err = a.nextPage(link); err != nil {
+		if next, err = nextPage(link, a.apiURL, "the issue list"); err != nil {
 			return nil, err
 		}
 	}
@@ -97,30 +95,6 @@ func (a issueOpened) fetch(ctx context.Context, client *http.Client, pageURL str
 		return nil, "", decodeFailure(err, "the issue list is not a JSON list of issues")
 	}
 	return issues, resp.Header.Get("Link"), nil
-}
-
-// nextPage returns the next page from the Link header, or "" on the last
-// page. The link comes from the response: one on another host than the API
-// would receive the user's token, so it is refused.
-func (a issueOpened) nextPage(link string) (string, error) {
-	for part := range strings.SplitSeq(link, ",") {
-		target, params, ok := strings.Cut(strings.TrimSpace(part), ";")
-		if !ok || !strings.Contains(params, `rel="next"`) {
-			continue
-		}
-		next := strings.Trim(strings.TrimSpace(target), "<>")
-		if !sameOrigin(next, a.apiURL) {
-			return "", node.Permanent(node.CodeInvalidResponse, "the next page of the issue list is on another host")
-		}
-		return next, nil
-	}
-	return "", nil
-}
-
-func sameOrigin(a, b string) bool {
-	ua, errA := url.Parse(a)
-	ub, errB := url.Parse(b)
-	return errA == nil && errB == nil && ua.Scheme == ub.Scheme && ua.Host == ub.Host
 }
 
 // issue holds the fields read from an item of the issue list.

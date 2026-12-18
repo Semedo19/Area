@@ -416,11 +416,125 @@
               "type": "string"
             }
           ]
+        },
+        {
+          "deprecated": false,
+          "description": {
+            "en": "A GitHub Actions run fails in a public repository",
+            "fr": "Un run GitHub Actions échoue dans un dépôt public"
+          },
+          "id": "github.workflow_run_failed",
+          "name": {
+            "en": "Failed workflow run",
+            "fr": "Run en échec"
+          },
+          "outputs": [
+            {
+              "id": "workflow",
+              "name": {
+                "en": "Workflow",
+                "fr": "Workflow"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "title",
+              "name": {
+                "en": "Run title",
+                "fr": "Titre du run"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "branch",
+              "name": {
+                "en": "Branch",
+                "fr": "Branche"
+              },
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "id": "commit",
+              "name": {
+                "en": "Commit",
+                "fr": "Commit"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "author",
+              "name": {
+                "en": "Author",
+                "fr": "Auteur"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "conclusion",
+              "name": {
+                "en": "Conclusion",
+                "fr": "Conclusion"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "url",
+              "name": {
+                "en": "Link",
+                "fr": "Lien"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "repo",
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "As owner/repository, e.g. octocat/hello-world. Public repositories only.",
+                "fr": "Sous la forme propriétaire/dépôt, par exemple octocat/hello-world. Dépôts publics uniquement."
+              },
+              "id": "repo",
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "Only the runs of this branch of the repository, e.g. main, not those of pull requests from forks. Every run when empty.",
+                "fr": "Seulement les runs de cette branche du dépôt, par exemple main, sans ceux des pull requests venues d'un fork. Tous les runs si vide."
+              },
+              "id": "branch",
+              "name": {
+                "en": "Branch",
+                "fr": "Branche"
+              },
+              "required": false,
+              "type": "string"
+            }
+          ]
         }
       ],
       "description": {
-        "en": "Issues of your public repositories",
-        "fr": "Issues de vos dépôts publics"
+        "en": "Issues and GitHub Actions runs of your public repositories",
+        "fr": "Issues et runs GitHub Actions de vos dépôts publics"
       },
       "id": "github",
       "name": {
@@ -489,6 +603,101 @@
               },
               "required": true,
               "type": "string"
+            }
+          ]
+        },
+        {
+          "deprecated": false,
+          "description": {
+            "en": "Opens an issue in a public repository",
+            "fr": "Ouvre une issue dans un dépôt public"
+          },
+          "id": "github.create_issue",
+          "name": {
+            "en": "Open an issue",
+            "fr": "Créer une issue"
+          },
+          "outputs": [
+            {
+              "id": "number",
+              "name": {
+                "en": "Number",
+                "fr": "Numéro"
+              },
+              "optional": false,
+              "type": "number"
+            },
+            {
+              "id": "url",
+              "name": {
+                "en": "Link",
+                "fr": "Lien"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "labels",
+              "name": {
+                "en": "Labels set",
+                "fr": "Labels posés"
+              },
+              "optional": false,
+              "type": "string_list"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "As owner/repository, e.g. octocat/hello-world. Public repositories only.",
+                "fr": "Sous la forme propriétaire/dépôt, par exemple octocat/hello-world. Dépôts publics uniquement."
+              },
+              "id": "repo",
+              "name": {
+                "en": "Repository",
+                "fr": "Dépôt"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "One line, shown at the top of the issue. Cut to 256 characters, ending with …, when longer.",
+                "fr": "Une ligne, affichée en tête de l'issue. Coupée à 256 caractères, terminée par …, si elle est plus longue."
+              },
+              "id": "title",
+              "name": {
+                "en": "Title",
+                "fr": "Titre"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "Markdown, 65536 characters at most.",
+                "fr": "En Markdown, 65536 caractères au plus."
+              },
+              "id": "body",
+              "name": {
+                "en": "Description",
+                "fr": "Description"
+              },
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "Set only if you can push to the repository; otherwise GitHub opens the issue without them.",
+                "fr": "Posés seulement si vous pouvez pousser sur le dépôt ; sinon GitHub ouvre l'issue sans eux."
+              },
+              "id": "labels",
+              "name": {
+                "en": "Labels",
+                "fr": "Labels"
+              },
+              "required": false,
+              "type": "string_list"
             }
           ]
         }

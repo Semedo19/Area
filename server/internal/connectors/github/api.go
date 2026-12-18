@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -101,4 +102,29 @@ func decodeFailure(err error, what string) *node.Error {
 		return node.Permanent(node.CodeInvalidResponse, what)
 	}
 	return outbound.Classify(nil, err)
+}
+
+// nextPage returns the next page from the Link header, or "" on the last
+// page. The link comes from the response: one on another host than the API
+// would receive the user's token, so it is refused. what names the list in
+// the error.
+func nextPage(link, apiURL, what string) (string, error) {
+	for part := range strings.SplitSeq(link, ",") {
+		target, params, ok := strings.Cut(strings.TrimSpace(part), ";")
+		if !ok || !strings.Contains(params, `rel="next"`) {
+			continue
+		}
+		next := strings.Trim(strings.TrimSpace(target), "<>")
+		if !sameOrigin(next, apiURL) {
+			return "", node.Permanent(node.CodeInvalidResponse, "the next page of "+what+" is on another host")
+		}
+		return next, nil
+	}
+	return "", nil
+}
+
+func sameOrigin(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && ua.Scheme == ub.Scheme && ua.Host == ub.Host
 }

@@ -21,8 +21,9 @@ const maxCommentRunes = 65536
 //
 // A retry may post the comment twice, when GitHub created it but the run saw
 // a temporary failure: a timeout that lost the answer, or a 5xx sent after
-// the comment was written. Protecting the REActions with side effects is
-// ENG-RETRY (#136).
+// the comment was written. ADR 0013 accepts that limit, since ENG-RETRY, which
+// would have protected the REActions with side effects, left the selection at
+// M2.
 type commentIssue struct {
 	apiURL string
 }
