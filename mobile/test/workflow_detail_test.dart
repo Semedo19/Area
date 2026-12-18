@@ -167,6 +167,8 @@ Future<http.Response> Function(http.Request) _server(
       ('GET', '/api/workflows/$_id') =>
         detail == null ? apiError(404, 'not_found') : json(200, detail),
       ('GET', '/api/about.json') => about == null ? json(200, _about) : about(),
+      // No run yet: the history is tested in run_history_test.dart.
+      ('GET', '/api/runs') => json(200, RunPage(items: [])),
       _ => apiError(404, 'not_found'),
     };
 

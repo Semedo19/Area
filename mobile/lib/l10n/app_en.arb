@@ -242,5 +242,222 @@
   "errorCatalogueTooNew": "This server is newer than the app. Update the app.",
   "@errorCatalogueTooNew": {
     "description": "The catalogue of the server has a major version of its format that this build cannot read (ADR 0012)."
+  },
+  "runsHeading": "Runs",
+  "@runsHeading": {
+    "description": "Heading of the history of the runs, on the detail of a workflow."
+  },
+  "runsEmpty": "This workflow has not run yet.",
+  "@runsEmpty": {
+    "description": "Shown when the workflow has no run."
+  },
+  "runsLoadMore": "Show older runs",
+  "@runsLoadMore": {
+    "description": "Button that loads the next page of runs."
+  },
+  "runTitle": "Run",
+  "@runTitle": {
+    "description": "Title of the detail of a run."
+  },
+  "runQueued": "Queued",
+  "@runQueued": {
+    "description": "Run status queued: waiting for the worker."
+  },
+  "runRunning": "Running",
+  "@runRunning": {
+    "description": "Run status running."
+  },
+  "runRetrying": "Retrying soon",
+  "@runRetrying": {
+    "description": "Run status retrying: a temporary error, another attempt is planned."
+  },
+  "runSucceeded": "Succeeded",
+  "@runSucceeded": {
+    "description": "Run status succeeded."
+  },
+  "runFailed": "Failed",
+  "@runFailed": {
+    "description": "Run status failed: stopped, can be replayed."
+  },
+  "runHeld": "Waiting: reconnect a service on the web",
+  "@runHeld": {
+    "description": "Run status held: a service must be reconnected (ADR 0008)."
+  },
+  "runIgnored": "Ignored",
+  "@runIgnored": {
+    "description": "Run status ignored: dropped at reconnection, or too old."
+  },
+  "runStarted": "Started {date}",
+  "@runStarted": {
+    "description": "When the run was created.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "runFinished": "Finished {date}",
+  "@runFinished": {
+    "description": "When the run ended.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "runTrigger": "What started it",
+  "@runTrigger": {
+    "description": "Heading of the values published by the trigger of the run."
+  },
+  "runSteps": "Steps",
+  "@runSteps": {
+    "description": "Heading of the steps of the run."
+  },
+  "runNoStep": "No step was run.",
+  "@runNoStep": {
+    "description": "Shown for a run without steps."
+  },
+  "runBranch": "Branch taken: {branch}",
+  "@runBranch": {
+    "description": "Branch taken by the condition of the run.",
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "runLeftMissing": "The compared value was missing.",
+  "@runLeftMissing": {
+    "description": "The value of the condition was missing at run time (ADR 0009)."
+  },
+  "runAttempts": "{count, plural, =1{1 attempt} other{{count} attempts}}",
+  "@runAttempts": {
+    "description": "Number of attempts of a step.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "runMissingValues": "Missing values: {keys}",
+  "@runMissingValues": {
+    "description": "Key paths that were missing, replaced by an empty text (ADR 0009).",
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "runReplay": "Replay",
+  "@runReplay": {
+    "description": "Button that replays a failed run."
+  },
+  "runReplayConfirmTitle": "Replay this run?",
+  "@runReplayConfirmTitle": {
+    "description": "Title of the dialog that confirms a replay."
+  },
+  "runReplayConfirmBody": "It starts again from the first step that did not succeed, with the current version of the workflow. Steps that succeeded are not run again.",
+  "@runReplayConfirmBody": {
+    "description": "Body of the replay dialog (ADR 0013)."
+  },
+  "cancel": "Cancel",
+  "@cancel": {
+    "description": "Button that closes a dialog without doing anything."
+  },
+  "runReplayed": "The run is queued again.",
+  "@runReplayed": {
+    "description": "Confirmation after a replay."
+  },
+  "stepSucceeded": "Succeeded",
+  "@stepSucceeded": {
+    "description": "Step status succeeded."
+  },
+  "stepFailed": "Failed",
+  "@stepFailed": {
+    "description": "Step status failed."
+  },
+  "stepSkipped": "Not run",
+  "@stepSkipped": {
+    "description": "Step status skipped: an earlier step failed."
+  },
+  "stepErrorServiceUnavailable": "The service is unavailable.",
+  "@stepErrorServiceUnavailable": {
+    "description": "Step error service_unavailable."
+  },
+  "stepErrorRateLimited": "Too many requests to the service.",
+  "@stepErrorRateLimited": {
+    "description": "Step error rate_limited."
+  },
+  "stepErrorNetwork": "The service could not be reached.",
+  "@stepErrorNetwork": {
+    "description": "Step error network_error."
+  },
+  "stepErrorTimeout": "The service took too long to answer.",
+  "@stepErrorTimeout": {
+    "description": "Step error timeout."
+  },
+  "stepErrorConnectors": "The server could not reach its connectors.",
+  "@stepErrorConnectors": {
+    "description": "Step error connectors_unavailable."
+  },
+  "stepErrorMissingValue": "A value used by this step was missing.",
+  "@stepErrorMissingValue": {
+    "description": "Step error missing_value (ADR 0009)."
+  },
+  "stepErrorInvalidResponse": "The service gave an unexpected answer.",
+  "@stepErrorInvalidResponse": {
+    "description": "Step error invalid_response."
+  },
+  "stepErrorBadRequest": "The service refused the request.",
+  "@stepErrorBadRequest": {
+    "description": "Step error bad_request."
+  },
+  "stepErrorForbidden": "The service refused access.",
+  "@stepErrorForbidden": {
+    "description": "Step error forbidden."
+  },
+  "stepErrorNotFound": "The service did not find what this step targets.",
+  "@stepErrorNotFound": {
+    "description": "Step error not_found."
+  },
+  "stepErrorTokenRejected": "The service no longer accepts the link: reconnect it on the web.",
+  "@stepErrorTokenRejected": {
+    "description": "Step error token_rejected (ADR 0008)."
+  },
+  "stepErrorNodeRemoved": "This step was removed from the workflow.",
+  "@stepErrorNodeRemoved": {
+    "description": "Step error node_removed."
+  },
+  "stepErrorWorkerLost": "The run was interrupted on the server.",
+  "@stepErrorWorkerLost": {
+    "description": "Step error worker_lost."
+  },
+  "stepErrorInvalidParams": "The parameters of this step were refused.",
+  "@stepErrorInvalidParams": {
+    "description": "Step error invalid_params."
+  },
+  "stepErrorUnknownNodeType": "The server no longer knows this step.",
+  "@stepErrorUnknownNodeType": {
+    "description": "Step error unknown_node_type."
+  },
+  "errorRunNotFound": "This run no longer exists.",
+  "@errorRunNotFound": {
+    "description": "Refused: not_found, for a run."
+  },
+  "errorRunNotFailed": "Only a failed run can be replayed.",
+  "@errorRunNotFailed": {
+    "description": "Replay refused: run_not_failed."
+  },
+  "errorWorkflowInactiveReplay": "Turn the workflow on before replaying this run.",
+  "@errorWorkflowInactiveReplay": {
+    "description": "Replay refused: workflow_inactive."
+  },
+  "errorWorkflowPausedReplay": "Reconnect the service on the web before replaying this run.",
+  "@errorWorkflowPausedReplay": {
+    "description": "Replay refused: workflow_paused."
+  },
+  "errorNodeRemovedReplay": "The failed step was removed from the workflow: this run cannot be replayed.",
+  "@errorNodeRemovedReplay": {
+    "description": "Replay refused: node_removed."
   }
 }
