@@ -29,6 +29,8 @@ type Server struct {
 	runs *runs.Service
 	// catalogue reads about.json from the connectors (#41).
 	catalogue Catalogue
+	// health checks the dependencies for GET /health (#67).
+	health Health
 	// webOrigin is the only Origin allowed to log in on the web, and to
 	// send the session cookie on a request that changes data
 	// (config.Config.WebOrigin).
@@ -37,12 +39,12 @@ type Server struct {
 }
 
 // NewServer returns the operations of the API, on top of accounts, links,
-// flows, history and catalogue. With an empty webOrigin, the web client can
-// neither log in nor change data.
-func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, history *runs.Service, catalogue Catalogue, webOrigin string, logger *slog.Logger) *Server {
+// flows, history, catalogue and checks. With an empty webOrigin, the web
+// client can neither log in nor change data.
+func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, history *runs.Service, catalogue Catalogue, checks Health, webOrigin string, logger *slog.Logger) *Server {
 	return &Server{
 		accounts: accounts, links: links, workflows: flows, runs: history, catalogue: catalogue,
-		webOrigin: webOrigin, logger: logger,
+		health: checks, webOrigin: webOrigin, logger: logger,
 	}
 }
 
@@ -68,8 +70,4 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) GetHealth(context.Context, publicapi.GetHealthRequestObject) (publicapi.GetHealthResponseObject, error) {
-	return publicapi.GetHealth500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }

@@ -28,9 +28,9 @@ const MaxBodyBytes = 1 << 20
 //
 // The routes are registered on a standard *http.ServeMux (ADR 0015): every
 // operation of the public contract, through the code generated from it, and
-// the description of the API with its browsable interface (ADR 0018). The
-// health endpoint (#67) will be registered on this mux too. Every operation
-// that the contract does not declare public needs a session (ADR 0008).
+// the description of the API with its browsable interface (ADR 0018). Every
+// operation that the contract does not declare public needs a session
+// (ADR 0008).
 func NewRouter(logger *slog.Logger, server *Server) http.Handler {
 	mux := http.NewServeMux()
 	middlewares := []publicapi.StrictMiddlewareFunc{server.authenticate}
