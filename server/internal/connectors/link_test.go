@@ -76,14 +76,17 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 }
 
 // fakeStore records the subscriptions as the connectors would, finds those
-// of subscriptions, and records the pauses. With failure set, Find fails as
-// an unreachable database would; with pauseFailure set, NeedsReconnect does.
+// of subscriptions, renews them with refreshTokens, and records the pauses.
+// With failure set, Find fails as an unreachable database would; with
+// pauseFailure set, NeedsReconnect does.
 type fakeStore struct {
 	mu            sync.Mutex
 	linked        []linked
 	subscriptions map[subscriptionKey]connectors.Subscription
+	refreshTokens map[subscriptionKey]string
 	found         []subscriptionKey
 	paused        []paused
+	renewed       int
 	failure       error
 	pauseFailure  error
 }
@@ -133,6 +136,34 @@ func (s *fakeStore) NeedsReconnect(_ context.Context, userID uuid.UUID, service 
 	}
 	s.paused = append(s.paused, paused{subscriptionKey{userID, service}, seen})
 	return true, nil
+}
+
+// Renew holds the lock of the store, as the row lock of PostgresStore: a
+// Subscription is still the one seen while its access token is the same.
+func (s *fakeStore) Renew(ctx context.Context, userID uuid.UUID, service string, seen connectors.Subscription,
+	renew connectors.RenewFunc,
+) (connectors.Subscription, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := subscriptionKey{userID, service}
+	sub, ok := s.subscriptions[key]
+	if !ok {
+		return connectors.Subscription{}, false, connectors.ErrNotLinked
+	}
+	if sub.Access.Reveal() != seen.Access.Reveal() || sub.State != "active" || !sub.Refreshable {
+		return sub, false, nil
+	}
+	tokens, err := renew(ctx, secret.New(s.refreshTokens[key]))
+	if err != nil {
+		return connectors.Subscription{}, false, err
+	}
+	sub.Access, sub.ExpiresAt = secret.New(tokens.Access), tokens.ExpiresAt
+	if tokens.Refresh != "" {
+		s.refreshTokens[key] = tokens.Refresh
+	}
+	s.subscriptions[key] = sub
+	s.renewed++
+	return sub, true, nil
 }
 
 // linkRouter serves the internal API with github and discord linked through

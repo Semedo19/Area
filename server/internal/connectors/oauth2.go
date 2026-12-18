@@ -78,8 +78,9 @@ type Tokens struct {
 
 // The ways an exchange fails, each one an answer of the internal contract.
 var (
-	// errCodeRejected: the service refuses the code (400 code_rejected).
-	errCodeRejected = errors.New("the service refuses the code")
+	// errCodeRejected: the service refuses the code (400 code_rejected), or
+	// the refresh token, for good (token_rejected, ADR 0008).
+	errCodeRejected = errors.New("the service refuses the grant")
 	// errProviderUnavailable: no answer, or one that cannot be read (502
 	// provider_unavailable).
 	errProviderUnavailable = errors.New("the service did not answer the exchange")
@@ -89,7 +90,7 @@ var (
 )
 
 // clientErrors are the OAuth2 error codes that blame the client of this
-// server, not the code: RFC 6749, and those that GitHub adds.
+// server, not the code nor the refresh token: RFC 6749, and those that GitHub adds.
 var clientErrors = []string{
 	"invalid_client", "unauthorized_client", "incorrect_client_credentials", "redirect_uri_mismatch",
 }
@@ -116,18 +117,53 @@ type tokenAnswer struct {
 // secret.
 func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code, verifier, redirectURI string, now time.Time) (Tokens, error) {
 	form := url.Values{
-		"grant_type":    {"authorization_code"},
-		"code":          {code},
-		"redirect_uri":  {redirectURI},
-		"client_id":     {p.ClientID},
-		"client_secret": {p.ClientSecret.Reveal()},
+		"grant_type":   {"authorization_code"},
+		"code":         {code},
+		"redirect_uri": {redirectURI},
 	}
 	if p.PKCE {
 		form.Set("code_verifier", verifier)
 	}
+	answer, err := p.postToken(ctx, client, form)
+	switch {
+	case err != nil:
+		return Tokens{}, err
+	case p.AddsBot && !discord.IsID(answer.Guild.ID):
+		return Tokens{}, fmt.Errorf("%w: no server where the bot was added", errProviderUnavailable)
+	case p.AddsBot:
+		// The server alone is kept. The token of the user, if any, is dropped
+		// here and never stored: an answer without one links all the same.
+		return Tokens{Account: answer.Guild.ID}, nil
+	}
+	return answer.tokens(now)
+}
+
+// refresh trades the refresh token of a user for a new access token
+// (RFC 6749, section 6), with the client secret. The answer may hold a new
+// refresh token, which replaces the old one: a GitHub App gives one at each
+// refresh, and the old one stops working. Google gives none, and the old one
+// stays. Its errors wrap the ones above: errCodeRejected is a refresh token
+// that the service refuses for good, invalid_grant (ADR 0008).
+func (p OAuth2Provider) refresh(ctx context.Context, client *http.Client, refreshToken secret.Value, now time.Time) (Tokens, error) {
+	answer, err := p.postToken(ctx, client, url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {refreshToken.Reveal()},
+	})
+	if err != nil {
+		return Tokens{}, err
+	}
+	return answer.tokens(now)
+}
+
+// postToken posts form to the token endpoint of the service, with the client
+// of this server, and reads the answer. Its errors wrap the ones above, and
+// never quote the form, which holds a code or a token, and the secret.
+func (p OAuth2Provider) postToken(ctx context.Context, client *http.Client, form url.Values) (tokenAnswer, error) {
+	form.Set("client_id", p.ClientID)
+	form.Set("client_secret", p.ClientSecret.Reveal())
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, p.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return Tokens{}, fmt.Errorf("token request: %w", err)
+		return tokenAnswer{}, fmt.Errorf("token request: %w", err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Accept", "application/json")
@@ -135,37 +171,37 @@ func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code,
 	response, err := client.Do(request)
 	if err != nil {
 		// The error of the client names the address, never the form.
-		return Tokens{}, fmt.Errorf("%w: %w", errProviderUnavailable, err)
+		return tokenAnswer{}, fmt.Errorf("%w: %w", errProviderUnavailable, err)
 	}
 	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(response.Body)
 	if err != nil {
-		return Tokens{}, fmt.Errorf("%w: read the answer: %w", errProviderUnavailable, err)
+		return tokenAnswer{}, fmt.Errorf("%w: read the answer: %w", errProviderUnavailable, err)
 	}
 
 	var answer tokenAnswer
 	decodeErr := json.Unmarshal(body, &answer)
 	switch {
 	case response.StatusCode >= http.StatusInternalServerError:
-		return Tokens{}, fmt.Errorf("%w: HTTP %d", errProviderUnavailable, response.StatusCode)
+		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d", errProviderUnavailable, response.StatusCode)
 	case decodeErr != nil:
-		return Tokens{}, fmt.Errorf("%w: HTTP %d, not JSON", errProviderUnavailable, response.StatusCode)
+		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d, not JSON", errProviderUnavailable, response.StatusCode)
 	case slices.Contains(clientErrors, answer.Error):
-		return Tokens{}, fmt.Errorf("%w: %s", errClientRejected, answer.Error)
+		return tokenAnswer{}, fmt.Errorf("%w: %s", errClientRejected, answer.Error)
 	case answer.Error != "" || response.StatusCode >= http.StatusBadRequest:
-		return Tokens{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
-	case p.AddsBot && !discord.IsID(answer.Guild.ID):
-		return Tokens{}, fmt.Errorf("%w: no server where the bot was added", errProviderUnavailable)
-	case p.AddsBot:
-		// The server alone is kept. The token of the user, if any, is dropped
-		// here and never stored: an answer without one links all the same.
-		return Tokens{Account: answer.Guild.ID}, nil
-	case answer.AccessToken == "":
+		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
+	}
+	return answer, nil
+}
+
+// tokens returns the tokens of the answer, received at now.
+func (a tokenAnswer) tokens(now time.Time) (Tokens, error) {
+	if a.AccessToken == "" {
 		return Tokens{}, fmt.Errorf("%w: no access token", errProviderUnavailable)
 	}
-	tokens := Tokens{Access: answer.AccessToken, Refresh: answer.RefreshToken}
-	if answer.ExpiresIn > 0 {
-		tokens.ExpiresAt = now.Add(time.Duration(answer.ExpiresIn) * time.Second)
+	tokens := Tokens{Access: a.AccessToken, Refresh: a.RefreshToken}
+	if a.ExpiresIn > 0 {
+		tokens.ExpiresAt = now.Add(time.Duration(a.ExpiresIn) * time.Second)
 	}
 	return tokens, nil
 }
