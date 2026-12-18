@@ -1,0 +1,11 @@
+# Env files allowed in the history by the "No env file in the history" step
+# of .github/workflows/secrets.yml: one extended regular expression per line,
+# matched against the path of each file. Blank lines and lines starting with
+# # are left out.
+#
+# A line here is the only way out once a real env file reached main: the step
+# reads the whole history, which cannot change without rewriting main. Revoke
+# every secret of the file first, then add its exact path with the reason.
+
+# Harmless example values, the model of each .env (SYS-SECRETS).
+(^|/)\.env\.example$

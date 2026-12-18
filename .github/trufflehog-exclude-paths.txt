@@ -1,0 +1,12 @@
+# Paths left out of the secrets scan (.github/workflows/secrets.yml): one
+# regular expression per line, matched against the path of each file. Each
+# path holds fake credentials on purpose. Never write a real address with a
+# user and a password here: this file is scanned too.
+
+# Test server addresses that carry a user and a password, which the app must
+# refuse.
+^mobile/test/server_settings_test\.dart$
+
+# Deleted, still in the history: a docstring showing the shape of a MongoDB
+# address with a user and a password.
+^spikes/mongodb/client\.py$
