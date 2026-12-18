@@ -31,7 +31,11 @@ bin/
 .DS_Store
 
 ### Secrets ###
+# Any env file, such as .env.local or deploy/api.env, but the examples.
 .env
+.env.*
+*.env
+!.env.example
 
 ### Code generated from the contracts, never committed (ADR 0011) ###
 server/internal/generated/publicapi/
