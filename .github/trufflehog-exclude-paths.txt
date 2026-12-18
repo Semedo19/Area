@@ -10,3 +10,7 @@
 # Deleted, still in the history: a docstring showing the shape of a MongoDB
 # address with a user and a password.
 ^spikes/mongodb/client\.py$
+
+# Test of deploy/check-secret-logs.sh: fake log lines that hold database
+# addresses with a user and a password, which the script must find.
+^deploy/check-secret-logs\.test\.sh$
