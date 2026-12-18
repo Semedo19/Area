@@ -124,6 +124,13 @@ noms du catalogue (`GET /about.json`) dans la langue de l'application. Un type q
 son identifiant brut, et un key path (`{{ trigger.title }}`) est montré tel qu'il est enregistré. L'interrupteur du
 détail fait la même chose que celui de la liste.
 
+Sous les nœuds, le détail montre l'historique des runs du workflow, du plus récent au plus ancien, 20 par page
+(`GET /runs?workflow_id=…`). Un appui sur un run ouvre ce qu'il a fait (`GET /runs/{run_id}`) : les valeurs du trigger,
+puis chaque étape avec son statut, son nombre d'essais, sa cause d'échec traduite et le message du serveur tel quel.
+Un run en échec se rejoue après confirmation (`POST /runs/{run_id}/replay`, ADR 0013) : il reprend à la première étape
+qui n'a pas réussi, avec la version actuelle du workflow. Rejouer ne modifie aucun workflow : le client reste en lecture
+seule sur eux. Un rejeu refusé dit pourquoi, par exemple un workflow désactivé depuis.
+
 ## Adresse du serveur
 
 Elle se règle dans l'écran Réglages et reste sur l'appareil (`shared_preferences`). Une adresse avec identifiant ou mot

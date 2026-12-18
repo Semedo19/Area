@@ -79,6 +79,16 @@ class Catalogue {
     return null;
   }
 
+  /// Name of the key [key] published by the node type [typeId], or [key]
+  /// itself when the catalogue does not declare it.
+  String outputName(String typeId, String key) {
+    final outputs = _nodeType(typeId)?.outputs ?? const <AboutOutput>[];
+    for (final output in outputs) {
+      if (output.id == key) return _named(output.name, key);
+    }
+    return key;
+  }
+
   /// Name of the operator [operatorId] for a value of [valueType]. Without a
   /// known type, the first operator of that id in the catalogue names it.
   String operatorName(String? valueType, String operatorId) {

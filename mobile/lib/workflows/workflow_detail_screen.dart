@@ -5,6 +5,7 @@ import '../api/api_failure.dart';
 import '../api/failure_message.dart';
 import '../catalogue/catalogue.dart';
 import '../l10n/app_localizations.dart';
+import '../runs/run_history.dart';
 import '../session/session.dart';
 import 'workflow_activation.dart';
 
@@ -103,10 +104,14 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
   }
 
   /// A rejected session signs out (`Session.call`): the sign-in screen then
-  /// replaces the list, under this route, which must leave to show it.
+  /// replaces the list, under this route, which must leave to show it. The
+  /// workflow and its runs load at the same time and may both see the 401:
+  /// the route leaves once only.
   bool _signedOut() {
     if (widget.session.signedIn) return false;
-    Navigator.of(context).pop();
+    if (ModalRoute.of(context)?.isCurrent ?? false) {
+      Navigator.of(context).pop();
+    }
     return true;
   }
 
@@ -148,6 +153,15 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
               onChanged: _switching ? null : _setActive,
             ),
             ..._nodes(l10n),
+            // Keyed: the nodes above change in number as they load, and the
+            // list would otherwise rebuild the history, reading it again.
+            RunHistory(
+              key: const ValueKey('run-history'),
+              session: widget.session,
+              workflowId: widget.workflow.id,
+              catalogue: _catalogue,
+              onSignedOut: _signedOut,
+            ),
           ],
         ),
       ),
