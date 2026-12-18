@@ -26,6 +26,12 @@ const OAUTH_ERRORS = new Set([
   'server_error',
   'temporarily_unavailable',
 ]);
+/** Those whose message says to try again; the others need the user or the administrator. */
+const RETRYABLE_OAUTH_ERRORS = new Set([
+  'invalid_request',
+  'server_error',
+  'temporarily_unavailable',
+]);
 
 /**
  * Ends the linking of a service (ADR 0016): the API's callback sends the browser here with
@@ -54,7 +60,7 @@ const OAUTH_ERRORS = new Set([
               }
               @default {
                 <p class="form-error">{{ messageKey() | transloco }}</p>
-                @if (state() === 'failed') {
+                @if (startOver()) {
                   <!-- The errors say to try again, but the code serves once, and is gone. -->
                   <p>{{ 'callback.linkAgain' | transloco }}</p>
                 }
@@ -89,6 +95,8 @@ export class SubscriptionCallback implements OnInit {
   protected readonly state = signal<State>('linking');
   protected readonly messageKey = signal('errors.unexpected');
   protected readonly serviceName = signal('');
+  /** Whether to say that the service can be linked again from the services page. */
+  protected readonly startOver = signal(false);
 
   async ngOnInit(): Promise<void> {
     const { service, state, code, error } = this.route.snapshot.data['result'] as LinkResult;
@@ -102,7 +110,9 @@ export class SubscriptionCallback implements OnInit {
     }
     if (error !== null) {
       this.state.set('denied');
-      this.messageKey.set(`callback.oauth.${OAUTH_ERRORS.has(error) ? error : 'server_error'}`);
+      const known = OAUTH_ERRORS.has(error) ? error : 'server_error';
+      this.messageKey.set(`callback.oauth.${known}`);
+      this.startOver.set(RETRYABLE_OAUTH_ERRORS.has(known));
       return;
     }
     if (!state || !code) {
@@ -143,6 +153,7 @@ export class SubscriptionCallback implements OnInit {
 
   private fail(key: string): void {
     this.messageKey.set(key);
+    this.startOver.set(true);
     this.state.set('failed');
   }
 }

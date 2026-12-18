@@ -116,6 +116,25 @@ describe('Subscription callback page', () => {
     expect(page.root().textContent).not.toContain('hello');
   });
 
+  // Only where the message says to try again: not after a refusal of the user, nor when the
+  // administrator has to act first.
+  for (const { error, again } of [
+    { error: 'invalid_request', again: true },
+    { error: 'server_error', again: true },
+    { error: 'temporarily_unavailable', again: true },
+    { error: 'access_denied', again: false },
+    { error: 'unauthorized_client', again: false },
+    { error: 'unsupported_response_type', again: false },
+    { error: 'invalid_scope', again: false },
+  ]) {
+    it(`${again ? 'says' : 'does not say'} where to start over after ${error}`, async () => {
+      const page = await open(`service=github&error=${error}`);
+      page.backend.expectOne('/api/about.json').flush(about);
+      await page.settle();
+      expect(page.root().textContent?.includes(linkAgain)).toBe(again);
+    });
+  }
+
   it('gives up without a session, and invites to sign in', async () => {
     const page = await open('service=github&state=s1&code=c1');
     page.backend.expectOne('/api/about.json').flush(about);
@@ -130,6 +149,8 @@ describe('Subscription callback page', () => {
     expect(page.root().querySelector('a')?.getAttribute('href')).toBe(
       '/login?returnUrl=%2Fservices',
     );
+    // The header follows: signed out, not unknown.
+    expect(TestBed.inject(SessionService).user()).toBeNull();
   });
 
   // #260: only a 401 means signed out. Any other failure of /me says what went wrong, and sends
@@ -176,7 +197,9 @@ describe('Subscription callback page', () => {
     });
   }
 
-  // The header shows SessionService.user(): a failure of /me says nothing about the session.
+  // A failure of /me says nothing about the session: it must not sign the user out. In the
+  // browser, the page always opens on a full load, so the session is still unknown and the
+  // header shows neither the user nor "Sign in"; it is opened first here to see it kept.
   it('keeps the user of the header when /me fails', async () => {
     const page = await open('service=github&state=s1&code=c1', { signedIn: true });
     page.backend.expectOne('/api/about.json').flush(about);
