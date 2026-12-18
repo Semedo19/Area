@@ -41,6 +41,20 @@ Une fois la stack lancée :
 commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
 description ; `deploy/check-env-example.sh` vérifie qu'aucune ne manque.
 
+Après un run, cette commande vérifie qu'aucun secret n'apparaît dans les logs des services (SYS-SECRETS) :
+
+```bash
+deploy/check-secret-logs.sh
+```
+
+Elle cherche dans `docker compose logs` la valeur de chaque secret de `.env` (les variables dont le nom contient
+`PASSWORD`, `SECRET`, `TOKEN` ou `KEY`), ainsi que la forme des jetons qu'aucun fichier ne contient : jeton délégué
+GitHub, jeton de bot Discord, en-tête `Bearer`, champ JSON de jeton, hash de mot de passe. Un fichier en argument,
+une ligne `NOM=valeur` par secret, ajoute ceux qui n'existent qu'à l'exécution, comme un mot de passe d'utilisateur.
+Elle n'affiche que le nom de ce qu'elle trouve, jamais sa valeur, et échoue si elle trouve quelque chose. Le job
+« Fresh clone » de la CI la lance sur chaque PR qui touche un service : il part de `.env.example` inchangé, lance la
+stack sans le service `mobile`, crée un compte et ouvre une session.
+
 Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et le client web, lance les
 connecteurs, le planificateur et le worker, et construit l'APK Android du client mobile.
 

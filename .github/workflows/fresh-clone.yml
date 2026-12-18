@@ -1,0 +1,101 @@
+name: Fresh clone
+
+# SYS-SECRETS: a fresh clone configured from .env.example starts a running
+# product, and no secret appears in the logs of its services. Runs when the
+# code of a service, the compose or the example file changes.
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - "web/**"
+      - "contracts/openapi.yaml"
+      - "deploy/**"
+      - "compose.yaml"
+      - ".env.example"
+      - ".github/workflows/fresh-clone.yml"
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "web/**"
+      - "contracts/openapi.yaml"
+      - "deploy/**"
+      - "compose.yaml"
+      - ".env.example"
+      - ".github/workflows/fresh-clone.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-clone-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fresh-clone:
+    name: Start from .env.example, no secret in the logs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      API: http://localhost:8080/api
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      # The job pushes nothing: the token is not kept after the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The checker of the logs, on fake logs, before it is trusted below.
+      - name: Test the log checker
+        run: deploy/check-secret-logs.test.sh
+
+      # As the README says to an evaluator: the example file, unchanged.
+      - name: Configure from .env.example
+        run: cp .env.example .env
+
+      # Every service but mobile: the APK takes about ten minutes to build,
+      # and Mobile CI builds it already. --wait returns once each service is
+      # running, or healthy when it has a healthcheck.
+      - name: Start the stack
+        run: docker compose up -d --build --wait api connectors scheduler worker web
+
+      # A running product: an account is created and opens a session, which
+      # reads the workflows and the catalogue. The password and the session
+      # token are masked in the CI log, and kept in a file readable by the
+      # runner only, for the log checker.
+      - name: Use the product
+        run: |
+          secrets="$RUNNER_TEMP/run-secrets"
+          install -m 600 /dev/null "$secrets"
+          password="$(openssl rand -hex 16)"
+          echo "::add-mask::$password"
+          email="fresh-clone-$GITHUB_RUN_ID@example.com"
+          body="{\"email\":\"$email\",\"password\":\"$password\"}"
+
+          curl --fail-with-body -sS -o /dev/null -H 'Content-Type: application/json' \
+            -d "$body" "$API/auth/register"
+          token="$(curl --fail-with-body -sS -H 'Content-Type: application/json' \
+            -d "$body" "$API/auth/token" | jq -er .token)"
+          echo "::add-mask::$token"
+          printf 'USER_PASSWORD=%s\nSESSION_TOKEN=%s\n' "$password" "$token" >"$secrets"
+
+          curl --fail-with-body -sS -o /dev/null -H "Authorization: Bearer $token" "$API/workflows"
+          curl --fail-with-body -sS -o /dev/null "$API/about.json"
+          curl --fail-with-body -sS -o /dev/null http://localhost:4200/
+
+      # The values of .env, the password and the session token above, and the
+      # shapes of delegated tokens, in the logs of every service. The checker
+      # prints the names of what it finds, never a value.
+      - name: No secret in the logs
+        run: deploy/check-secret-logs.sh "$RUNNER_TEMP/run-secrets"
+
+      # Only the state of the services: their logs are never printed here,
+      # since they are what may hold a secret.
+      - name: Show the services
+        if: failure()
+        run: docker compose ps -a
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
