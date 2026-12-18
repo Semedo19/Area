@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"area/server/internal/outbound"
 	"area/server/internal/secret"
 	"area/server/internal/subscriptions"
+	"area/server/internal/tokencrypt"
 )
 
 // These tests run the link flow of #39 (ADR 0016) on the real tables, with
@@ -29,7 +31,7 @@ import (
 
 func TestConnectorsStoreRecordsAndReconnectsASubscription(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
-	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"), testCipher(t, 1))
 	owner := uuid.MustParse(ownerID)
 	expiresAt := time.Now().Add(time.Hour).Truncate(time.Microsecond)
 
@@ -45,8 +47,10 @@ func TestConnectorsStoreRecordsAndReconnectsASubscription(t *testing.T) {
 	if err := migrator.QueryRow(ctx, read, owner).Scan(&access, &refresh, &gotExpiry, &reconnectedAt); err != nil {
 		t.Fatal(err)
 	}
-	if string(access) != "at-1" || string(refresh) != "rt-1" || gotExpiry == nil || !gotExpiry.Equal(expiresAt) || reconnectedAt != nil {
-		t.Fatalf("stored %q, %q, %v, reconnected %v; want both tokens, the expiry and no reconnection", access, refresh, gotExpiry, reconnectedAt)
+	if opened(t, access, owner, "github", tokencrypt.AccessToken) != "at-1" ||
+		opened(t, refresh, owner, "github", tokencrypt.RefreshToken) != "rt-1" ||
+		gotExpiry == nil || !gotExpiry.Equal(expiresAt) || reconnectedAt != nil {
+		t.Fatalf("stored %v, reconnected %v; want both tokens, the expiry and no reconnection", gotExpiry, reconnectedAt)
 	}
 
 	// Linked again while active: new tokens, still no reconnection.
@@ -56,8 +60,9 @@ func TestConnectorsStoreRecordsAndReconnectsASubscription(t *testing.T) {
 	if err := migrator.QueryRow(ctx, read, owner).Scan(&access, &refresh, &gotExpiry, &reconnectedAt); err != nil {
 		t.Fatal(err)
 	}
-	if string(access) != "at-2" || refresh != nil || gotExpiry != nil || reconnectedAt != nil {
-		t.Fatalf("stored %q, %q, %v, reconnected %v; want the new token alone, and no reconnection", access, refresh, gotExpiry, reconnectedAt)
+	if opened(t, access, owner, "github", tokencrypt.AccessToken) != "at-2" || refresh != nil || gotExpiry != nil || reconnectedAt != nil {
+		t.Fatalf("stored a refresh token %t, %v, reconnected %v; want the new token alone, and no reconnection",
+			refresh != nil, gotExpiry, reconnectedAt)
 	}
 
 	// Linked again while to reconnect: active, and reconnected_at notes it.
@@ -79,7 +84,7 @@ func TestConnectorsStoreRecordsAndReconnectsASubscription(t *testing.T) {
 // it (ADR 0019).
 func TestConnectorsStoreRecordsTheServerOfTheBot(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
-	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"), testCipher(t, 1))
 	owner := uuid.MustParse(ownerID)
 	read := `SELECT access_token, refresh_token, account FROM subscription WHERE user_id = $1 AND service = 'discord'`
 
@@ -102,7 +107,7 @@ func TestConnectorsStoreRecordsTheServerOfTheBot(t *testing.T) {
 // never one of another user or of another service (#214).
 func TestConnectorsStoreFindsTheSubscriptionOfOneUserToOneService(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
-	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"), testCipher(t, 1))
 	owner := uuid.MustParse(ownerID)
 	other := uuid.MustParse("00000000-0000-0000-0000-000000000002")
 	if _, err := migrator.Exec(ctx, "INSERT INTO user_account (id, email) VALUES ($1, 'other@example.com')", other); err != nil {
@@ -145,7 +150,7 @@ func TestConnectorsStoreFindsTheSubscriptionOfOneUserToOneService(t *testing.T) 
 // since it was read (ADR 0008, ADR 0013).
 func TestConnectorsStorePausesTheSubscriptionWhoseTokenWasRefused(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
-	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"))
+	store := connectors.NewPostgresStore(rolePool(t, ctx, migrator, migratorConfig, envConnectorsURL, "area_connectors"), testCipher(t, 1))
 	owner := uuid.MustParse(ownerID)
 	state := func(service string) string {
 		t.Helper()
@@ -254,7 +259,7 @@ func TestLinkFlowFromConsentToSubscription(t *testing.T) {
 	})
 	client := outbound.New(outbound.Timeouts{Connect: time.Second, Header: 2 * time.Second, Total: 3 * time.Second})
 	connectorsServer := httptest.NewServer(connectors.NewRouter(callers,
-		connectors.NewServer(nil, providers, nil, connectors.NewPostgresStore(connectorsPool), client, logger), logger))
+		connectors.NewServer(nil, providers, nil, connectors.NewPostgresStore(connectorsPool, testCipher(t, 1)), client, logger), logger))
 	t.Cleanup(connectorsServer.Close)
 	linker, err := connectorsclient.New(config.ConnectorsClient{URL: connectorsServer.URL + connectors.BaseURL, Token: secret.New(apiToken)})
 	if err != nil {
@@ -288,8 +293,11 @@ func TestLinkFlowFromConsentToSubscription(t *testing.T) {
 	}
 	var access []byte
 	if err := migrator.QueryRow(ctx, "SELECT access_token FROM subscription WHERE user_id = $1 AND service = 'github'",
-		owner).Scan(&access); err != nil || string(access) != "user-token" {
-		t.Fatalf("stored token %q, %v, want the one of the provider", access, err)
+		owner).Scan(&access); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(access, []byte("user-token")) || opened(t, access, owner, "github", tokencrypt.AccessToken) != "user-token" {
+		t.Fatalf("stored %x, want the token of the provider, sealed", access)
 	}
 	if list, err := links.List(ctx, owner); err != nil || len(list) != 1 || list[0].State != "active" {
 		t.Fatalf("List() = %v, %v, want github active", list, err)
@@ -314,4 +322,26 @@ func mustQuery(t *testing.T, address string) url.Values {
 func s256(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// testCipher seals the tokens of these tests with a key of 32 bytes equal to
+// b (ADR 0027).
+func testCipher(t *testing.T, b byte) *tokencrypt.Cipher {
+	t.Helper()
+	key, err := tokencrypt.NewKey(bytes.Repeat([]byte{b}, tokencrypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tokencrypt.New(key)
+}
+
+// opened returns the token that testCipher(t, 1) sealed in sealed, for the
+// column of the subscription of user to service.
+func opened(t *testing.T, sealed []byte, user uuid.UUID, service string, column tokencrypt.Column) string {
+	t.Helper()
+	token, err := testCipher(t, 1).Open(sealed, tokencrypt.Place{UserID: user, Service: service, Column: column})
+	if err != nil {
+		t.Fatalf("open the %s of %s: %v", column, service, err)
+	}
+	return token.Reveal()
 }

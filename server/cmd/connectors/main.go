@@ -16,6 +16,7 @@ import (
 	"area/server/internal/database"
 	"area/server/internal/logging"
 	"area/server/internal/outbound"
+	"area/server/internal/tokencrypt"
 )
 
 func main() {
@@ -59,6 +60,15 @@ func run() int {
 		slog.Duration("timeout", timeouts.Total))
 	client := outbound.New(timeouts)
 
+	// Only this service holds the key of the delegated tokens (ADR 0005,
+	// ADR 0027). Its id, not the key, tells which key seals the tokens.
+	tokenKey, err := tokencrypt.NewKey([]byte(cfg.TokenKey.Reveal()))
+	if err != nil {
+		logger.Error("cannot start", slog.Any("error", err))
+		return 1
+	}
+	logger.Info("delegated tokens encrypted at rest", slog.String("key_id", tokenKey.ID()))
+
 	pool, err := database.Open(ctx, cfg.Database)
 	if err != nil {
 		logger.Error("cannot start", slog.Any("error", err))
@@ -72,7 +82,7 @@ func run() int {
 	// The nodes call GitHub with the token of their user, Discord with the
 	// token of the bot, in the server of their user (#214).
 	credentials := connectors.NewCredentials(cfg.DiscordBotToken)
-	server := connectors.NewServer(registry, providers, credentials, connectors.NewPostgresStore(pool), client, logger)
+	server := connectors.NewServer(registry, providers, credentials, connectors.NewPostgresStore(pool, tokencrypt.New(tokenKey)), client, logger)
 
 	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))

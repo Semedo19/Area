@@ -261,6 +261,16 @@ en restant dans ses règles et dans les droits de l'ADR 0010 :
   tant qu'un workflow actif utilise le service ;
 - **Subscription GitHub sans jeton** : `token_rejected`, et la Subscription passe `needs_reconnect`, comme pour un
   jeton refusé : seule une nouvelle liaison y remédie ;
+- **jeton altéré en base** (ADR 0027) : un octet modifié, ou un chiffré copié depuis une autre ligne, ne se déchiffre
+  pas. Le nœud échoue en `token_rejected`, sans appel au service, et la Subscription passe `needs_reconnect`, comme
+  ci-dessus : le jeton d'origine est perdu, seule une nouvelle liaison en donne un autre. Les connecteurs le
+  journalisent en `WARN`, sans le jeton ;
+- **clé des jetons inconnue** (ADR 0027) : un jeton qu'aucune clé des connecteurs n'ouvre (clé changée à la main dans
+  `.env`) est une erreur des connecteurs, `500`. Le worker la voit en `connectors_unavailable`, temporaire, et le
+  planificateur réessaie au cycle suivant. Aucune Subscription n'est mise en pause : la bonne clé remise, le
+  planificateur reprend seul, mais un run a épuisé son budget au bout d'environ 6 minutes (§5) et se rejoue à la main
+  (§7). Un identifiant de clé modifié seul est une altération, ci-dessus ; modifié avec un autre octet, il tombe dans
+  ce cas ;
 - **pas de bot Discord** : sans `DISCORD_BOT_TOKEN`, un nœud Discord échoue en `forbidden`, sans appel à Discord.
   C'est une erreur de configuration du serveur, qu'un nouvel essai ne corrige pas ;
 - **échec de l'interrogation d'une Action** : il ne crée ni run ni étape. Le planificateur n'écrit rien, garde le

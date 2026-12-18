@@ -4,7 +4,8 @@ Note de preuve de la feature SEC-CRYPTO, au format de `docs/subject/project/area
 complète tâche par tâche : #74 montre ce que la base exposait avant le chiffrement, #75 chiffre les jetons, #107 outille
 la rotation de clé et contrôle les logs d'un run, #108 termine la note.
 
-État au 16/12/2026 : sections 1 à 4 écrites, sur l'état avant chiffrement ; sections 5 à 7 à venir.
+État au 17/12/2026 : sections 1 à 4 écrites sur l'état avant chiffrement (#74), sections 5 et 6 sur le chiffrement
+(#75) ; rotation (§5.2) et logs d'un run (§6) à venir avec #107, limites (§7) avec #108.
 
 ## 1. Feature
 
@@ -18,11 +19,11 @@ Critères d'acceptation du sujet (`area-additional_features.pdf`) et où les obs
 | Critère | Où | État |
 | ------- | -- | ---- |
 | Ce qu'un dump exposait avant le chiffrement, données sensibles identifiées | §3, §4 | fait (#74) |
-| Jetons tiers chiffrés au repos par un chiffrement authentifié ; l'évaluateur lit du chiffré en base | §5, §6 | #75 |
-| Clé hors du code, du dépôt et de la base ; sa mise en place documentée | §5 | #75 |
+| Jetons tiers chiffrés au repos par un chiffrement authentifié ; l'évaluateur lit du chiffré en base | §5, §6.1 à §6.2 | fait (#75) |
+| Clé hors du code, du dépôt et de la base ; sa mise en place documentée | §5.1, §6.5 | fait (#75) |
 | Aucun jeton, en clair ou chiffré, dans les logs d'un run complet | §6 | #107 |
-| Rotation de clé documentée, avec le sort des données chiffrées par l'ancienne clé | §5 | #107 |
-| Un jeton dont l'évaluateur modifie un octet est détecté et refusé | §6 | #75 |
+| Rotation de clé documentée, avec le sort des données chiffrées par l'ancienne clé | §5.2 | #107 |
+| Un jeton dont l'évaluateur modifie un octet est détecté et refusé | §5, §6.3 | fait (#75) |
 
 ## 2. Scénario d'attaque
 
@@ -183,11 +184,233 @@ serveur Discord), ou des données personnelles que SEC-GDPR traite.
 
 ## 5. Protection
 
-À écrire avec #75 (chiffrement, clé) et #107 (rotation).
+Décision et options écartées : ADR 0027.
+
+- **Chiffrement authentifié** : les connecteurs chiffrent `access_token` et `refresh_token` par AES-256-GCM juste avant
+  de les écrire, et les déchiffrent à la lecture (`server/internal/tokencrypt`, appelé par `PostgresStore.Link` et
+  `PostgresStore.Find` dans `server/internal/connectors/store.go`). Ils sont le seul service qui reçoit la clé et lit
+  ces colonnes (ADR 0005, ADR 0014) : l'API, le planificateur et le worker ne les voient pas.
+- **Format** : `01 ‖ identifiant de clé (4 octets) ‖ nonce (12) ‖ chiffré ‖ tag (16)`, soit 33 octets de plus que le
+  jeton. Le nonce est tiré au hasard à chaque liaison : deux utilisateurs qui auraient le même jeton n'ont pas le même
+  chiffré.
+- **Lié à sa place** : l'en-tête, l'utilisateur, le service et la colonne sont authentifiés avec le jeton (données
+  associées de GCM). Un chiffré copié dans la ligne d'un autre utilisateur ou dans l'autre colonne ne s'ouvre pas.
+- **Altération refusée** : un tag qui ne correspond plus fait échouer le nœud en `token_rejected`, sans appel au
+  service, et met la Subscription « à reconnecter » ; seule une nouvelle liaison lui redonne un jeton
+  (`server/internal/connectors/calls.go`, ADR 0013 complété par l'ADR 0027). Un identifiant de clé modifié l'est
+  aussi : la clé qui a chiffré le jeton l'ouvre encore avec son propre identifiant. Un chiffré qu'aucune clé configurée
+  n'ouvre est une erreur des connecteurs (`500`), qui ne met rien en pause.
+- **Rien en clair** : la migration 00018 efface les jetons écrits en clair avant elle, et ses contraintes
+  `subscription_access_token_sealed` et `subscription_refresh_token_sealed` refusent toute valeur qui n'a pas la forme
+  d'un chiffré. Aucun chemin du code ne lit un jeton en clair.
+
+### 5.1 Mise en place de la clé
+
+La clé est 32 octets aléatoires, écrits en hexadécimal dans la variable `TOKEN_ENCRYPTION_KEY` du `.env`. Elle n'est
+ni dans le code, ni dans le dépôt (`.env` est ignoré par git, `.env.example` n'a qu'une valeur publique pour essayer
+le produit), ni dans la base. Le compose ne la passe qu'au service `connectors`. Pour la créer :
+
+```bash
+key=$(openssl rand -hex 32)
+sed -i "s/^TOKEN_ENCRYPTION_KEY=.*/TOKEN_ENCRYPTION_KEY=$key/" .env && unset key
+docker compose up -d --wait connectors
+docker compose logs connectors | grep 'delegated tokens encrypted'
+```
+
+La dernière commande montre l'identifiant de la clé (`key_id`), jamais la clé. Sans clé, ou avec une valeur qui n'est
+pas 32 octets en hexadécimal, les connecteurs refusent de démarrer (§6.5).
+
+La clé se garde à part de la base, jamais avec ses sauvegardes. Perdue, aucun jeton ne se relit : chaque utilisateur
+doit relier ses services. Changée à la main, les jetons écrits avec l'ancienne deviennent illisibles, sans
+qu'aucune Subscription soit touchée : le planificateur reprend seul quand l'ancienne clé revient. Les runs, eux,
+échouent en `connectors_unavailable`, sont réessayés environ 6 minutes, puis partent en dead letter (ADR 0013) : passé
+ce délai, ils se rejouent un par un.
+
+### 5.2 Rotation de la clé
+
+À écrire avec #107. Le format la prépare : chaque chiffré porte l'identifiant de sa clé.
 
 ## 6. Vérification
 
-À écrire avec #75 (dump après chiffrement, octet modifié) et #107 (logs d'un run complet).
+Les relevés ci-dessous datent du 17/12/2026, sur la branche de #75 (`feat/encrypt-subscription-tokens`). Les logs
+d'un run complet viendront avec #107.
+
+### 6.1 Reproduction après chiffrement
+
+1. Partir d'un commit qui contient #75, dans un dossier à part, et suivre le §3.1 avec deux différences : générer la
+   clé (§5.1) avant le premier lancement, et lancer aussi le planificateur et le worker :
+
+   ```bash
+   key=$(openssl rand -hex 32)
+   sed -i "s/^TOKEN_ENCRYPTION_KEY=.*/TOKEN_ENCRYPTION_KEY=$key/" .env && unset key
+   docker compose up -d --wait db migrate api connectors web scheduler worker
+   ```
+
+2. Créer un compte, relier GitHub (§3.1), puis créer et activer un workflow dont le trigger est « nouvelle issue »
+   (`github.issue_opened`) sur un dépôt public de l'utilisateur, sans activité pendant le relevé, avec une réaction
+   « commenter l'issue » (`github.comment_issue`). Le planificateur interroge le dépôt chaque minute
+   (`SCHEDULER_INTERVAL`) : les connecteurs déchiffrent le jeton à chaque fois.
+
+3. Rejouer les commandes du §3.2 sans les changer. Pour aller plus loin que l'attaquant du §3.2, qui cherche `gho_`,
+   lire directement la colonne `access_token` et la rejouer telle quelle :
+
+   ```bash
+   sealed=$(grep -A1 '^COPY public.subscription ' "$dump" | tail -n 1 | cut -f6 | sed 's/^\\\\x//')
+   echo "${#sealed} caractères hexadécimaux"; printf %s "$sealed" | xxd -r -p | head -c 5 | xxd
+   curl -sS -D - -o /dev/null -H "Authorization: Bearer $sealed" https://api.github.com/user \
+     | grep -i -E '^HTTP|^x-oauth-scopes'
+   ```
+
+   Le contrôle des secrets de l'environnement compte aussi la clé :
+
+   ```bash
+   secrets='POSTGRES_PASSWORD|DB_[A-Z]+_PASSWORD|CONNECTORS_TOKEN_[A-Z]+|TOKEN_ENCRYPTION_KEY'
+   secrets="$secrets|GITHUB_CLIENT_SECRET|DISCORD_(CLIENT_SECRET|BOT_TOKEN)"
+   grep -E "^($secrets)=" .env | cut -d= -f2- | grep -v '^$' | grep -c -F -f - "$dump"
+   ```
+
+### 6.2 Dump après chiffrement
+
+Un compte créé, GitHub relié par la même OAuth App de test qu'au §4.1, et le workflow du §6.1 actif. Tables du dump
+qui contiennent des lignes, hors version des migrations et file River : `subscription` et `user_account` (une ligne
+chacune), `user_session` (deux), `workflow` (une), `workflow_node` (deux). Les identifiants sont ceux d'une base de
+test ; `…` remplace la fin du chiffré.
+
+```text
+COPY public.subscription (id, user_id, service, state, reconnected_at, access_token, refresh_token, access_token_expires_at, account) FROM stdin;
+67057933-11b8-40e7-91a1-65e8df853b75	a6746041-7d23-4518-9605-fff2682d7504	github	active	\N	\\x015330a997…	\N	\N	\N
+\.
+```
+
+Les commandes du §3.2, puis celles du §6.1 :
+
+```text
+$ grep -o '67686f5f[0-9a-f]*' "$dump" | wc -l
+0
+$ token=$(grep -o '67686f5f[0-9a-f]*' "$dump" | head -n 1 | xxd -r -p)
+$ echo "${token:0:4}… ${#token} caractères"
+… 0 caractères
+$ curl -sS -D - -o /dev/null -H "Authorization: Bearer $token" https://api.github.com/user \
+  | grep -i -E '^HTTP|^x-oauth-scopes'
+HTTP/2 401
+$ echo "${#sealed} caractères hexadécimaux"; printf %s "$sealed" | xxd -r -p | head -c 5 | xxd
+146 caractères hexadécimaux
+00000000: 0153 30a9 97                             .S0..
+$ curl -sS -D - -o /dev/null -H "Authorization: Bearer $sealed" https://api.github.com/user \
+  | grep -i -E '^HTTP|^x-oauth-scopes'
+HTTP/2 401
+```
+
+Contrôle des secrets de l'environnement, sur les 11 valeurs que lisent les commandes du §6.1 (Discord n'était pas
+configuré) : `0` ligne du dump ne contient l'une d'elles, clé comprise.
+
+Le même jeton reste utilisable par l'application : au cycle de 14:50:56, pendant le relevé, l'interrogation du dépôt
+par le planificateur réussit.
+
+```text
+{"level":"INFO","msg":"delegated tokens encrypted at rest","key_id":"5330a997"}
+{"level":"INFO","msg":"request served","method":"POST","route":"POST /internal/actions/poll","status":200,"duration_ms":416.422}
+```
+
+Ce que montre le relevé :
+
+- La Subscription est bien reliée (`active`), et `access_token` est rempli : le `0` de la recherche de `gho_` ne vient
+  pas d'une base vide. Le jeton n'apparaît plus nulle part dans le dump, ni par son préfixe, ni par son texte.
+- `access_token` fait 73 octets : les 40 du jeton, et 33 ajoutés par le chiffrement. Le premier octet est la version
+  du format (`01`), les quatre suivants l'identifiant de la clé (`5330a997`), le même que celui que les connecteurs
+  journalisent au démarrage. La clé elle-même n'est ni dans le dump ni dans les logs.
+- Rejoué hors de l'application, le contenu de la colonne n'ouvre rien : GitHub répond `401`, sans scope.
+- Les connecteurs, qui ont la clé, déchiffrent le même jeton et interrogent GitHub avec succès (`200`).
+
+### 6.3 Octet modifié en base
+
+L'évaluateur, avec un accès en écriture à la base, change un bit d'un octet du chiffré. L'octet 21 est le quatrième
+du chiffré, après l'en-tête (5 octets) et le nonce (12) :
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+UPDATE subscription SET access_token = set_byte(access_token, 20, get_byte(access_token, 20) # 1)
+WHERE service = 'github';
+SQL
+```
+
+Puis, après le cycle suivant du planificateur (une minute au plus) :
+
+```bash
+docker compose logs --no-log-prefix connectors scheduler | grep -E 'actions/poll|altered|paused|poll failed'
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT service, state FROM subscription"'
+```
+
+Relevé, à 14:51:13 pour la modification (octets 18 à 25 du chiffré : `8cd6d92a96150a05` devenus `8cd6d92b96150a05`),
+puis au cycle de 14:51:55 :
+
+```text
+{"level":"WARN","msg":"stored token altered: the subscription waits for a new link","watch_id":"80e354dd-0f2a-440e-9bba-40e1b2714a95","node_type":"github.issue_opened","service":"github"}
+{"level":"INFO","msg":"subscription paused: its token was rejected","watch_id":"80e354dd-0f2a-440e-9bba-40e1b2714a95","node_type":"github.issue_opened","service":"github"}
+{"level":"INFO","msg":"request served","method":"POST","route":"POST /internal/actions/poll","status":422,"duration_ms":15.884}
+{"level":"ERROR","msg":"poll failed","watch_id":"80e354dd-0f2a-440e-9bba-40e1b2714a95","action":"github.issue_opened","error":"token_rejected: the stored github token cannot be decrypted: link github again"}
+github|needs_reconnect
+```
+
+Ce que montre le relevé :
+
+- Un seul bit changé suffit : le tag GCM ne correspond plus, et le jeton n'est pas déchiffré. Aucun appel à GitHub
+  n'est fait avec un jeton altéré.
+- Le refus suit l'ADR 0013, comme pour un jeton que le service refuse : `token_rejected`, Subscription
+  `needs_reconnect`. `GET /api/subscriptions` répond `needs_reconnect`, et l'écran des services du client web affiche
+  « To reconnect », avec les workflows qui l'utilisent en pause. Le planificateur ne l'interroge plus : au cycle de
+  14:52:55, aucune interrogation, les logs des connecteurs n'en comptent toujours que deux.
+- Les logs nomment la surveillance et le service, jamais le jeton ni ses octets.
+- Le jeton d'origine est perdu pour l'application : seule une nouvelle liaison en écrit un autre, chiffré
+  (`TestConnectorsStoreRefusesATokenWithOneByteChanged`, ADR 0027, §Preuve).
+
+Le même refus vaut pour n'importe quel octet modifié seul, l'identifiant de clé (octets 2 à 5) compris : la clé qui a
+chiffré le jeton l'ouvre encore avec son propre identifiant, ce qui prouve que seul l'identifiant a changé. Le relevé
+en direct porte sur l'octet 21 ; `TestConnectorsStoreRefusesATokenWithOneByteChanged` rejoue aussi l'octet 3, et
+`TestOpenRefusesEveryAlteredByte` chacun des octets. Seul un identifiant modifié en même temps qu'un autre octet se lit
+comme une clé inconnue : refusé, mais en erreur des connecteurs, sans mise en pause (ADR 0027, conséquences
+négatives).
+
+### 6.4 Base en clair passée à la migration 00018
+
+Les jetons écrits en clair avant #75 ne peuvent pas être chiffrés par la migration, qui n'a pas la clé : elle les
+efface. Relevé sur une copie du volume du §4.1 (schéma à la migration 00016, un jeton GitHub en clair), copie
+supprimée ensuite :
+
+```text
+avant : 1 correspondance de 67686f5f dans le dump
+{"level":"INFO","msg":"schema up to date","applied":2}
+COPY public.subscription (id, user_id, service, state, reconnected_at, access_token, refresh_token, access_token_expires_at, account) FROM stdin;
+61feb4fc-f385-4f6f-bd7c-ae7f25cb1130	9873df73-3971-4161-9610-924f54f50ab1	github	needs_reconnect	\N	\N	\N	\N	\N
+\.
+après : 0 correspondance
+```
+
+La Subscription du §4.1 attend une nouvelle liaison. Le jeton effacé reste valide chez GitHub tant qu'il n'est pas
+révoqué : une copie de la base prise avant #75 le donne toujours (§7).
+
+### 6.5 Clé absente ou invalide
+
+```text
+$ docker compose run --rm --no-deps -e TOKEN_ENCRYPTION_KEY= connectors
+{"level":"ERROR","msg":"cannot start","error":"invalid configuration: TOKEN_ENCRYPTION_KEY must be set: generate it with openssl rand -hex 32"}
+$ docker compose run --rm --no-deps -e TOKEN_ENCRYPTION_KEY=not-a-key connectors
+{"level":"ERROR","msg":"cannot start","error":"invalid configuration: TOKEN_ENCRYPTION_KEY must be 32 bytes written in hexadecimal (64 characters), such as the output of openssl rand -hex 32"}
+```
+
+Le service s'arrête avec le code `1`, et l'erreur nomme la variable sans citer sa valeur.
+
+### 6.6 Tests
+
+Les tests rejouent ces cas à chaque contribution (liste et rôle de chacun : ADR 0027, §Preuve) :
+
+```bash
+cd server
+go test -race ./internal/tokencrypt ./internal/connectors ./internal/config
+go test -race ./internal/database -run 'Token|ConnectorsStore|LinkFlow'   # base du compose, variables TEST_* (README)
+```
+
+`TestOpenRefusesEveryAlteredByte` change tour à tour chaque octet d'un chiffré : tous sont refusés comme altérés.
 
 ## 7. Limites
 
