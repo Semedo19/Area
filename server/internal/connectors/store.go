@@ -224,6 +224,11 @@ func (s *PostgresStore) NeedsReconnect(ctx context.Context, userID uuid.UUID, se
 	return tag.RowsAffected() == 1, nil
 }
 
+// renewRecordTimeout bounds the write and the commit of renewed tokens, which
+// go on after the end of the context of the call: the service has renewed,
+// and its answer must not be lost.
+const renewRecordTimeout = 5 * time.Second
+
 // Renew holds the lock of the row from its read to its write (ADR 0008): a
 // call that waits for it reads the token renewed by the first, instead of
 // presenting the refresh token again, which a service with single-use
@@ -261,11 +266,16 @@ func (s *PostgresStore) Renew(ctx context.Context, userID uuid.UUID, service str
 	if err != nil {
 		return Subscription{}, false, err
 	}
-	sub, err = s.write(ctx, tx, userID, service, sub, tokens)
+	// The service has renewed: what it gave is recorded even if ctx ends now.
+	// A refresh token used once is spent, and losing the new one would leave
+	// the Subscription to link again.
+	recordCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), renewRecordTimeout)
+	defer cancel()
+	sub, err = s.write(recordCtx, tx, userID, service, sub, tokens)
 	if err != nil {
 		return Subscription{}, false, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := tx.Commit(recordCtx); err != nil {
 		return Subscription{}, false, fmt.Errorf("renew the token: %w", err)
 	}
 	return sub, true, nil

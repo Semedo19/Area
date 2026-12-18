@@ -121,6 +121,34 @@ func TestConnectorsStoreKeepsTheRefreshTokenThatTheServiceKeeps(t *testing.T) {
 	}
 }
 
+// A call whose context ends once the service has renewed still records what
+// the service gave: a single-use refresh token is spent, and losing the new
+// one would leave the subscription to link again.
+func TestConnectorsStoreRecordsARenewalAfterTheEndOfTheCall(t *testing.T) {
+	ctx, migratorConfig, migrator := migratedSchema(t)
+	store := tokenStore(t, ctx, migratorConfig, migrator, 1)
+	owner := uuid.MustParse(ownerID)
+	seen := linkGoogle(t, ctx, store, owner)
+
+	callCtx, cancel := context.WithCancel(ctx)
+	fresh, renewed, err := store.Renew(callCtx, owner, "google", seen, func(context.Context, secret.Value) (connectors.Tokens, error) {
+		cancel()
+		return connectors.Tokens{Access: "at-2", Refresh: "rt-2"}, nil
+	})
+	if err != nil || !renewed || fresh.Access.Reveal() != "at-2" {
+		t.Fatalf("Renew() = %q, renewed %t, %v; want at-2 recorded", fresh.Access.Reveal(), renewed, err)
+	}
+	var access, refresh []byte
+	if err := migrator.QueryRow(ctx, `SELECT access_token, refresh_token FROM subscription
+		WHERE user_id = $1 AND service = 'google'`, owner).Scan(&access, &refresh); err != nil {
+		t.Fatal(err)
+	}
+	if opened(t, access, owner, "google", tokencrypt.AccessToken) != "at-2" ||
+		opened(t, refresh, owner, "google", tokencrypt.RefreshToken) != "rt-2" {
+		t.Fatal("stored tokens are not the renewed ones")
+	}
+}
+
 // A failed refresh writes nothing; a paused subscription, or one linked
 // again since it was read, is not renewed.
 func TestConnectorsStoreRenewsOnlyTheRowItRead(t *testing.T) {
