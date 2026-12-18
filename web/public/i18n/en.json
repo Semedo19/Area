@@ -175,6 +175,7 @@
     "signedOut": "You are not signed in. Sign in, then link the service again.",
     "toLogin": "Sign in",
     "toServices": "Back to my services",
+    "linkAgain": "To start over, link the service again from “My services”.",
     "oauth": {
       "access_denied": "You refused access: the service is not linked.",
       "invalid_request": "The service refused the link request. Try again.",

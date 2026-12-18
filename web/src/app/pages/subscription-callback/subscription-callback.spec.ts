@@ -43,10 +43,13 @@ describe('readLinkResult', () => {
   });
 });
 
+/** The code serves once: the page says where to start over, whatever the error suggests. */
+const linkAgain = 'reliez le service à nouveau depuis « Mes services »';
+
 describe('Subscription callback page', () => {
   afterEach(() => window.history.replaceState(null, '', '/'));
 
-  async function open(fragment: string) {
+  async function open(fragment: string, { signedIn = false } = {}) {
     TestBed.configureTestingModule({
       imports: [translocoTesting],
       providers: [
@@ -62,10 +65,15 @@ describe('Subscription callback page', () => {
         provideHttpClientTesting(),
       ],
     });
+    const backend = TestBed.inject(HttpTestingController);
+    if (signedIn) {
+      const opened = TestBed.inject(SessionService).refresh();
+      backend.expectOne('/api/me').flush(user);
+      await opened;
+    }
     // As in the browser: the fragment arrives encoded, as the API's callback wrote it.
     window.history.replaceState(null, '', `/subscriptions/callback#${fragment}`);
     const harness = await RouterTestingHarness.create(`/subscriptions/callback#${fragment}`);
-    const backend = TestBed.inject(HttpTestingController);
     const root = () => harness.routeNativeElement as HTMLElement;
     // The pages chain several promises: let each one resolve before checking.
     const settle = async () => {
@@ -163,9 +171,20 @@ describe('Subscription callback page', () => {
       page.backend.expectNone('/api/subscriptions/github/complete');
       expect(page.root().textContent).toContain(message);
       expect(page.root().textContent).not.toContain("Vous n'êtes pas connecté");
+      expect(page.root().textContent).toContain(linkAgain);
       expect(page.root().querySelector('a')?.getAttribute('href')).toBe('/services');
     });
   }
+
+  // The header shows SessionService.user(): a failure of /me says nothing about the session.
+  it('keeps the user of the header when /me fails', async () => {
+    const page = await open('service=github&state=s1&code=c1', { signedIn: true });
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend.expectOne('/api/me').flush('', { status: 503, statusText: 'Unavailable' });
+    await page.settle();
+    expect(page.root().textContent).toContain('Le serveur est injoignable.');
+    expect(TestBed.inject(SessionService).user()).toEqual(user);
+  });
 
   it('sends a code holding + & = and % exactly as the provider gave it', async () => {
     const page = await open('service=github&state=s1&code=a%2Bb%26c%3Dd%2541');
@@ -208,6 +227,7 @@ describe('Subscription callback page', () => {
     expect(page.root().textContent).toContain(
       "La liaison du service a expiré ou n'est pas la vôtre.",
     );
+    expect(page.root().textContent).toContain(linkAgain);
   });
 
   it('refuses a malformed service id', async () => {

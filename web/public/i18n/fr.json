@@ -175,6 +175,7 @@
     "signedOut": "Vous n'êtes pas connecté. Connectez-vous, puis reliez le service à nouveau.",
     "toLogin": "Se connecter",
     "toServices": "Retour à mes services",
+    "linkAgain": "Pour recommencer, reliez le service à nouveau depuis « Mes services ».",
     "oauth": {
       "access_denied": "Vous avez refusé l'accès : le service n'est pas relié.",
       "invalid_request": "Le service a refusé la demande de liaison. Recommencez.",

@@ -4,7 +4,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { SubscriptionsService } from '@api';
+import { SubscriptionsService, User } from '@api';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError } from '../../core/api-errors';
@@ -54,6 +54,10 @@ const OAUTH_ERRORS = new Set([
               }
               @default {
                 <p class="form-error">{{ messageKey() | transloco }}</p>
+                @if (state() === 'failed') {
+                  <!-- The errors say to try again, but the code serves once, and is gone. -->
+                  <p>{{ 'callback.linkAgain' | transloco }}</p>
+                }
               }
             }
           </div>
@@ -107,7 +111,7 @@ export class SubscriptionCallback implements OnInit {
     // refresh() answers null on a 401 only, and fails on any other error: the user may well be
     // signed in then, so the page says what went wrong instead of asking to sign in (#260).
     // Either way, state and code are not kept (contract).
-    let user;
+    let user: User | null;
     try {
       user = await this.session.refresh();
     } catch (failure: unknown) {
