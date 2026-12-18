@@ -9,9 +9,12 @@ import 'run_labels.dart';
 /// them as the worker ran them: the values of the trigger, then each step
 /// with its status, its error and the values it published.
 class RunView {
-  const RunView(this.l10n, this.catalogue, this.run);
+  const RunView(this.l10n, this.language, this.catalogue, this.run);
 
   final AppLocalizations l10n;
+
+  /// The language of the app, for the dates.
+  final String language;
   final Catalogue? catalogue;
   final Run run;
 
@@ -32,11 +35,16 @@ class RunView {
   ];
 
   Widget _step(RunStep step) {
+    // kind tells a condition from a reaction, as the contract says;
+    // node_type is only there for a reaction.
+    final condition = step.kind == RunStepKindEnum.condition;
     final type = step.nodeType;
     final error = step.error;
     final branch = step.branch;
     return _card(
-      title: type == null ? l10n.detailCondition : _nodeTitle(type),
+      title: condition || type == null
+          ? l10n.detailCondition
+          : _nodeTitle(type),
       lines: [
         stepStatusLabel(l10n, step.status),
         if (step.attempts > 1) l10n.runAttempts(step.attempts),
@@ -53,7 +61,9 @@ class RunView {
         if (step.missingValues.isNotEmpty)
           l10n.runMissingValues(step.missingValues.join(', ')),
       ],
-      values: type == null ? const [] : _values(type, step.outputs),
+      values: condition || type == null
+          ? const []
+          : _values(type, step.outputs),
     );
   }
 
@@ -64,11 +74,27 @@ class RunView {
   }
 
   /// The published values, named by the catalogue, in the order the server
-  /// sends them.
+  /// sends them. A date, RFC 3339 text in the contract, is shown as the
+  /// dates of the run, when the catalogue declares the key as a datetime.
   List<(String, String)> _values(String type, Map<String, Object> outputs) => [
     for (final MapEntry(:key, :value) in outputs.entries)
-      (catalogue?.outputName(type, key) ?? key, _value(value)),
+      (
+        catalogue?.outputName(type, key) ?? key,
+        _isDate(type, key) ? _date(value) : _value(value),
+      ),
   ];
+
+  bool _isDate(String type, String key) =>
+      catalogue?.outputType(type, key) == 'datetime';
+
+  /// [value] as a date of the run, or as it came when it is not one.
+  String _date(Object value) => switch (value) {
+    final String text when DateTime.tryParse(text) != null => runDate(
+      language,
+      DateTime.parse(text),
+    ),
+    _ => _value(value),
+  };
 
   String _value(Object? value) => switch (value) {
     true => l10n.valueTrue,

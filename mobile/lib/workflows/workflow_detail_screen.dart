@@ -38,6 +38,7 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
   bool _catalogueTooNew = false;
   ApiFailure? _loadFailure;
   bool _switching = false;
+  final _history = GlobalKey<RunHistoryState>();
 
   @override
   void initState() {
@@ -85,6 +86,14 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
           ? Catalogue(about, Localizations.localeOf(context).languageCode)
           : null;
     });
+  }
+
+  /// Reads the workflow and its runs again.
+  Future<void> _refresh() async {
+    await Future.wait([
+      _load(),
+      if (_history.currentState case final history?) history.reload(),
+    ]);
   }
 
   /// Shows [failure] in place of the nodes, unless the session was closed.
@@ -142,27 +151,34 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(_workflow.name)),
       body: SafeArea(
-        // The state and the switch, known from the list, stay shown whatever
-        // happens to the nodes below them.
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            SwitchListTile(
-              title: Text(_status(l10n)),
-              value: _workflow.active,
-              onChanged: _switching ? null : _setActive,
-            ),
-            ..._nodes(l10n),
-            // Keyed: the nodes above change in number as they load, and the
-            // list would otherwise rebuild the history, reading it again.
-            RunHistory(
-              key: const ValueKey('run-history'),
-              session: widget.session,
-              workflowId: widget.workflow.id,
-              catalogue: _catalogue,
-              onSignedOut: _signedOut,
-            ),
-          ],
+        // Pulled down, the workflow and its runs are read again: a run goes
+        // from queued to its result without leaving the screen.
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          // The state and the switch, known from the list, stay shown
+          // whatever happens to the nodes below them.
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              SwitchListTile(
+                title: Text(_status(l10n)),
+                value: _workflow.active,
+                onChanged: _switching ? null : _setActive,
+              ),
+              ..._nodes(l10n),
+              // Keyed: the nodes above change in number as they load, and the
+              // list would otherwise rebuild the history, reading it again. The
+              // key also reaches the history to read it again on a pull.
+              RunHistory(
+                key: _history,
+                session: widget.session,
+                workflowId: widget.workflow.id,
+                catalogue: _catalogue,
+                onSignedOut: _signedOut,
+              ),
+            ],
+          ),
         ),
       ),
     );

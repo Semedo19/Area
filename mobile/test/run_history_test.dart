@@ -1,8 +1,12 @@
 import 'package:area_api/api.dart';
 import 'package:area_mobile/app.dart';
 import 'package:area_mobile/runs/run_api.dart';
+import 'package:area_mobile/runs/run_labels.dart';
 import 'package:area_mobile/settings/server_settings.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +38,12 @@ final _about = About(
               type: 'string',
               optional: false,
               name: {'en': 'Title', 'fr': 'Titre'},
+            ),
+            AboutOutput(
+              id: 'created_at',
+              type: 'datetime',
+              optional: false,
+              name: {'en': 'Opened at', 'fr': 'Ouverte le'},
             ),
           ],
         ),
@@ -96,7 +106,10 @@ Run _run(String id, RunStatus status) => Run(
   createdAt: DateTime.utc(2026, 12, 17, 9),
   finishedAt: DateTime.utc(2026, 12, 17, 9, 1),
   triggerType: 'github.issue_opened',
-  triggerOutputs: {'title': 'Login page broken'},
+  triggerOutputs: {
+    'title': 'Login page broken',
+    'created_at': '2026-12-17T08:59:00Z',
+  },
   steps: [
     status == RunStatus.failed
         ? RunStep(
@@ -159,12 +172,12 @@ class _Server {
   final Future<http.Response> Function()? replay;
 
   /// Answers a request before the rules below, when it returns an answer.
-  final http.Response? Function(http.Request request)? first;
+  final Future<http.Response?> Function(http.Request request)? first;
   final requests = <http.Request>[];
 
   Future<http.Response> call(http.Request request) async {
     requests.add(request);
-    if (first?.call(request) case final answer?) return answer;
+    if (await first?.call(request) case final answer?) return answer;
     final path = request.url.path;
     return switch ((request.method, path)) {
       ('GET', '/api/workflows') => json(200, [_workflow]),
@@ -304,7 +317,7 @@ void main() {
   testWidgets('a history that fails can be retried', (tester) async {
     var calls = 0;
     final server = _Server(
-      first: (request) => request.url.path == '/api/runs' && ++calls == 1
+      first: (request) async => request.url.path == '/api/runs' && ++calls == 1
           ? apiError(503, 'connectors_unavailable')
           : null,
     );
@@ -412,7 +425,7 @@ void main() {
     tester,
   ) async {
     final server = _Server(
-      first: (request) => request.url.path == '/api/runs/$_failedId'
+      first: (request) async => request.url.path == '/api/runs/$_failedId'
           ? apiError(401, 'unauthenticated')
           : null,
     );
@@ -473,6 +486,184 @@ void main() {
     } finally {
       handle.dispose();
     }
+  });
+
+  testWidgets('a published date is shown as the dates of the run', (
+    tester,
+  ) async {
+    await tester.pumpWidget(await _app(_Server()));
+    await _openRun(tester, 'Failed');
+
+    expect(find.text('Opened at'), findsOneWidget);
+    expect(
+      find.text(runDate('en', DateTime.utc(2026, 12, 17, 8, 59))),
+      findsOneWidget,
+    );
+    expect(find.text('2026-12-17T08:59:00Z'), findsNothing);
+  });
+
+  testWidgets('a condition step is told by its kind', (tester) async {
+    final run = _run(_succeededId, RunStatus.succeeded);
+    run.steps = [
+      RunStep(
+        nodeId: 'node_2',
+        kind: RunStepKindEnum.condition,
+        status: StepStatus.succeeded,
+        attempts: 1,
+        branch: RunStepBranchEnum.else_,
+      ),
+    ];
+    await tester.pumpWidget(await _app(_Server(runs: {_succeededId: run})));
+    await _openRun(tester, 'Succeeded');
+
+    expect(find.text('Condition'), findsOneWidget);
+    expect(find.text('Branch taken: Otherwise'), findsOneWidget);
+  });
+
+  testWidgets('back from a run keeps the pages read so far', (tester) async {
+    final server = _Server(
+      pages: {
+        null: RunPage(
+          items: [
+            _summary(_failedId, RunStatus.failed, DateTime.utc(2026, 12, 17)),
+          ],
+          nextCursor: 'page-2',
+        ),
+        'page-2': RunPage(
+          items: [
+            _summary(
+              _succeededId,
+              RunStatus.succeeded,
+              DateTime.utc(2026, 12, 10),
+            ),
+          ],
+        ),
+      },
+    );
+    await tester.pumpWidget(await _app(server));
+    await _openWorkflow(tester);
+    await tester.scrollUntilVisible(find.text('Show older runs'), 200);
+    await tester.tap(find.text('Show older runs'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Succeeded'), 200);
+    await tester.tap(find.text('Succeeded'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Nothing changed: the history is not read again.
+    expect(server.count('GET', '/api/runs'), 2);
+    expect(find.text('Succeeded', skipOffstage: false), findsOneWidget);
+    expect(find.text('Failed', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('a replayed run is updated in the history, alone', (
+    tester,
+  ) async {
+    final server = _Server();
+    await tester.pumpWidget(await _app(server));
+    await _openRun(tester, 'Failed');
+    await tester.tap(find.text('Replay'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Replay').last);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(server.count('GET', '/api/runs'), 1);
+    expect(find.text('Queued', skipOffstage: false), findsOneWidget);
+    expect(find.text('Failed', skipOffstage: false), findsNothing);
+    expect(find.text('Succeeded', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('a run pulled down is read again', (tester) async {
+    final server = _Server();
+    await tester.pumpWidget(await _app(server));
+    await _openRun(tester, 'Failed');
+    // The worker ran it again in the meantime.
+    server.runs[_failedId] = _run(_failedId, RunStatus.succeeded);
+
+    await tester.fling(
+      find.text('What started it'),
+      const Offset(0, 400),
+      1000,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Succeeded'), findsWidgets);
+    expect(find.text('Replay'), findsNothing);
+  });
+
+  testWidgets('an older page that answers after a reload is ignored', (
+    tester,
+  ) async {
+    final olderPage = Completer<http.Response>();
+    final server = _Server(
+      pages: {
+        null: RunPage(
+          items: [
+            _summary(_failedId, RunStatus.failed, DateTime.utc(2026, 12, 17)),
+          ],
+          nextCursor: 'page-2',
+        ),
+      },
+      first: (request) async =>
+          request.url.queryParameters['cursor'] == 'page-2'
+          ? olderPage.future
+          : null,
+    );
+    await tester.pumpWidget(await _app(server));
+    await _openWorkflow(tester);
+    await tester.scrollUntilVisible(find.text('Show older runs'), 200);
+    await tester.tap(find.text('Show older runs'));
+    await tester.pump();
+
+    // A pull reads the first page again while the older one is still asked.
+    // The clock moves by hand: settling would reach the timeout of the
+    // pending request.
+    await tester.fling(find.text('Trigger'), const Offset(0, 600), 1000);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(server.count('GET', '/api/runs'), 3);
+    olderPage.complete(
+      json(
+        200,
+        RunPage(
+          items: [
+            _summary(_olderId, RunStatus.held, DateTime.utc(2026, 12, 10)),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Waiting: reconnect a service on the web', skipOffstage: false),
+      findsNothing,
+    );
+    // The cursor of the reloaded first page is kept.
+    expect(find.text('Show older runs', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('an expired session on the workflow and its runs leaves once', (
+    tester,
+  ) async {
+    final server = _Server(
+      first: (request) async =>
+          request.url.path == '/api/workflows/$_workflowId' ||
+              request.url.path == '/api/runs'
+          ? apiError(401, 'unauthenticated')
+          : null,
+    );
+    await tester.pumpWidget(await _app(server));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Issues to Discord'));
+    await tester.pumpAndSettle();
+
+    // Back to sign-in: one pop only, the first route is still there.
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('only a failed run can be replayed', () {

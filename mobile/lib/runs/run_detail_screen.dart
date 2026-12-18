@@ -37,6 +37,10 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
   ApiFailure? _failure;
   bool _replaying = false;
 
+  /// Whether a replay succeeded here: the history then updates this run
+  /// alone, with the [Run] this screen gives back when it closes.
+  bool _replayed = false;
+
   @override
   void initState() {
     super.initState();
@@ -65,10 +69,12 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
   Future<void> _replay() async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    if (!await _confirmReplay(l10n)) return;
+    final confirmed = await _confirmReplay(l10n);
+    if (!confirmed || !mounted) return;
     setState(() => _replaying = true);
     try {
       await replayRun(widget.session, widget.runId);
+      _replayed = true;
       messenger.showSnackBar(SnackBar(content: Text(l10n.runReplayed)));
       if (mounted) await _load();
     } on ApiFailure catch (failure) {
@@ -107,12 +113,26 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(_run?.workflowName ?? l10n.runTitle)),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 16),
-          children: _content(l10n),
+    // The back button and gesture close the screen with the run as last
+    // read, or with nothing when no replay changed it.
+    return PopScope<Run>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.of(context).pop(_replayed ? _run : null);
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(_run?.workflowName ?? l10n.runTitle)),
+        body: SafeArea(
+          // Pulled down, the run is read again: a replayed run goes from
+          // queued to its result without leaving the screen.
+          child: RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 16),
+              children: _content(l10n),
+            ),
+          ),
         ),
       ),
     );
@@ -142,7 +162,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
     final language = Localizations.localeOf(context).languageCode;
     return [
       _header(l10n, language, run),
-      ...RunView(l10n, widget.catalogue, run).children(),
+      ...RunView(l10n, language, widget.catalogue, run).children(),
     ];
   }
 

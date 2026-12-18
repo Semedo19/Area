@@ -32,26 +32,34 @@ class RunHistory extends StatefulWidget {
   final VoidCallback onSignedOut;
 
   @override
-  State<RunHistory> createState() => _RunHistoryState();
+  State<RunHistory> createState() => RunHistoryState();
 }
 
-class _RunHistoryState extends State<RunHistory> {
+/// Public, so that the detail of the workflow can read the history again
+/// when the user pulls it down ([reload]).
+class RunHistoryState extends State<RunHistory> {
   /// The runs read so far, null until the first page arrives.
   List<RunSummary>? _runs;
   String? _nextCursor;
   ApiFailure? _failure;
   bool _loading = false;
 
+  /// Counts the loads: an answer of an older load than the last one is
+  /// ignored. Without it, a page asked for before a reload could be added
+  /// to the list the reload just reset, with a wrong cursor.
+  int _generation = 0;
+
   @override
   void initState() {
     super.initState();
-    _reload();
+    reload();
   }
 
-  /// Reads the first page again: after a replay, a run changed its status.
-  Future<void> _reload() => _load(reset: true);
+  /// Reads the first page again, and forgets the pages after it.
+  Future<void> reload() => _load(reset: true);
 
   Future<void> _load({required bool reset}) async {
+    final generation = ++_generation;
     setState(() {
       _loading = true;
       _failure = null;
@@ -62,23 +70,30 @@ class _RunHistoryState extends State<RunHistory> {
         widget.workflowId,
         cursor: reset ? null : _nextCursor,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         _runs = [if (!reset) ...?_runs, ...page.items];
         _nextCursor = page.nextCursor;
       });
     } on ApiFailure catch (failure) {
-      if (!mounted) return;
-      if (!widget.session.signedIn) return widget.onSignedOut();
+      if (!mounted || generation != _generation) return;
+      if (!widget.session.signedIn) {
+        widget.onSignedOut();
+        return;
+      }
       setState(() => _failure = failure);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
     }
   }
 
+  /// Opens [run]. A replay changed its status: only that run is updated, so
+  /// that the pages read so far, and the place in the list, are kept.
   Future<void> _open(RunSummary run) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    final replayed = await Navigator.of(context).push(
+      MaterialPageRoute<Run>(
         builder: (_) => RunDetailScreen(
           session: widget.session,
           runId: run.id,
@@ -86,7 +101,13 @@ class _RunHistoryState extends State<RunHistory> {
         ),
       ),
     );
-    if (mounted) await _reload();
+    if (replayed == null || !mounted) return;
+    setState(() {
+      _runs = [
+        for (final r in _runs ?? const <RunSummary>[])
+          r.id == replayed.id ? _summary(replayed) : r,
+      ];
+    });
   }
 
   @override
@@ -144,6 +165,16 @@ class _RunHistoryState extends State<RunHistory> {
     ];
   }
 }
+
+/// The summary of [run], as the list shows it.
+RunSummary _summary(Run run) => RunSummary(
+  id: run.id,
+  workflowId: run.workflowId,
+  workflowName: run.workflowName,
+  status: run.status,
+  createdAt: run.createdAt,
+  finishedAt: run.finishedAt,
+);
 
 /// The icon of a run status. The status is also written next to it: the
 /// colour is never the only sign (WCAG 1.4.1).
