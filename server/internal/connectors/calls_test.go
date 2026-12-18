@@ -67,14 +67,14 @@ func (n whoamiNode) Execute(ctx context.Context, in node.ExecInput) (node.Values
 }
 
 // chatService is a fake service that answers, in JSON, the Authorization it
-// received, and refuses the revoked token with 401.
+// received, and refuses the revoked and the expired tokens with 401.
 func chatService(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		auth := r.Header.Get("Authorization")
-		if auth == "Bearer revoked" {
+		if auth == "Bearer revoked" || auth == "Bearer expired" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -117,6 +117,14 @@ func subscribedRouter(t *testing.T, apiURL string, store *fakeStore) http.Handle
 // subscribedRouterLogging is subscribedRouter, writing its logs to logger.
 func subscribedRouterLogging(t *testing.T, apiURL string, store *fakeStore, logger *slog.Logger) http.Handler {
 	t.Helper()
+	return chatRouter(t, apiURL, nil, store, logger)
+}
+
+// chatRouter is subscribedRouterLogging, with chat linked through providers.
+func chatRouter(t *testing.T, apiURL string, providers map[string]connectors.OAuth2Provider, store *fakeStore,
+	logger *slog.Logger,
+) http.Handler {
+	t.Helper()
 	reg, err := node.NewRegistry(node.Service{
 		Spec:      node.ServiceSpec{ID: "chat", Name: text("Chat"), Description: text("Chat"), Subscription: node.SubscriptionOAuth2},
 		Actions:   []node.Action{seenAction{apiURL: apiURL}},
@@ -128,7 +136,7 @@ func subscribedRouterLogging(t *testing.T, apiURL string, store *fakeStore, logg
 	callers := connectors.NewCallers(config.CallerTokens{
 		API: secret.New(apiToken), Scheduler: secret.New(schedulerToken), Worker: secret.New(workerToken),
 	})
-	return connectors.NewRouter(callers, connectors.NewServer(reg, nil, chatCredentials, store, http.DefaultClient, logger), logger)
+	return connectors.NewRouter(callers, connectors.NewServer(reg, providers, chatCredentials, store, http.DefaultClient, logger), logger)
 }
 
 // executeAs executes nodeType for user on router.

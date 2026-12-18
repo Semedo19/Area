@@ -55,7 +55,8 @@ func (s *Server) ExecuteReaction(ctx context.Context, request connectorsapi.Exec
 // the Subscription of userID to its service (nodeCall). Its error is the
 // failure of the node, or wraps errStore.
 //
-// When the service refuses the token, or the stored token was altered
+// When the service refuses the token, it is renewed once if it can be
+// (callNode). When it still is, or the stored token was altered
 // (ADR 0027), the Subscription is paused (needs_reconnect, ADR 0013), unless
 // it already was: the worker holds the run, and the scheduler resumes it once
 // the user links the service again. attrs name the run and the node in the
@@ -66,14 +67,15 @@ func (s *Server) execute(ctx context.Context, userID uuid.UUID, typeID string, p
 	if _, known := s.registry.Lookup(node.KindReaction, typeID); !known {
 		return s.registry.Execute(ctx, typeID, params, node.Call{HTTP: s.client})
 	}
-	call, sub, err := s.nodeCall(ctx, userID, typeID, attrs)
-	if err == nil {
-		var out node.Values
-		if out, err = s.registry.Execute(ctx, typeID, params, call); err == nil {
-			return out, nil
-		}
+	var out node.Values
+	err := s.callNode(ctx, userID, typeID, attrs, func(call node.Call) (err error) {
+		out, err = s.registry.Execute(ctx, typeID, params, call)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
-	return nil, s.pauseOnRejectedToken(ctx, userID, typeID, sub, err, attrs)
+	return out, nil
 }
 
 // pauseOnRejectedToken returns err, the failure of a node of typeID that ran
