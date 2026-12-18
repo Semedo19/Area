@@ -106,31 +106,60 @@ Options écartées, pour ce projet :
 
 - **Images.** Un workflow de déploiement construit les images du serveur (`migrate`, `api`, `connectors`,
   `scheduler`, `worker`) et du web depuis le commit déployé, avec le cache de la CI, et les pousse sur
-  `ghcr.io/semedo19/area-<service>:<sha>`. Paquets publics : la VM les tire sans identifiant.
+  `ghcr.io/semedo19/area-<service>:<sha>`. Paquets publics : la VM les tire sans identifiant, mais n'importe qui
+  peut aussi les tirer et les inspecter. Avant de pousser, le workflow scanne donc chaque image construite avec la
+  même image TruffleHog épinglée que `secrets.yml` (`trufflehog docker --image …`), et échoue sur un résultat
+  `verified` ou `unknown` : c'est la preuve du critère de SYS-SECRETS sur les images (#104).
+- **Fichiers du commit sur la VM.** Les images ne contiennent ni `compose.yaml`, ni la surcharge de `deploy/`, ni
+  `deploy/postgres/initdb`. La VM garde donc un clone du dépôt public, sans identifiant. Pour déployer `<sha>`, le
+  script fait `git fetch origin main`, vérifie que le commit est dans `main`
+  (`git merge-base --is-ancestor <sha> origin/main`), puis se place sur ce commit. Un commit qui n'est pas dans
+  `main`, comme celui d'une PR jamais relue, est refusé : sans cette vérification, son compose tournerait sur la VM.
 - **Compose.** Un fichier de surcharge dans `deploy/` désigne ces images. La VM lance `docker compose pull`, puis
   `docker compose up -d --wait --no-build` sur les services du serveur, le web et la base, **sans** le service
   `mobile` : la chaîne Android pèse plusieurs Go, et l'APK arrive déjà construit (voir « APK »). `migrate` passe
-  avant les services, comme en local (ADR 0017).
+  avant les services, comme en local (ADR 0017). La surcharge retire les ports publiés par le compose (voir « Le
+  TLS et le nom de domaine »).
 - **APK.** Le workflow télécharge l'artefact `area-mobile-apk` de la dernière exécution verte de *Mobile CI* sur
-  `main` et l'envoie à la VM, qui le range dans un volume servi par le web à une adresse fixe (par exemple
-  `/area.apk`, fixée dans la PR de mise en œuvre). La VM garde la dernière copie reçue : l'expiration de l'artefact
-  ne la touche pas. L'app se configure ensuite avec l'adresse du serveur déployé, comme aujourd'hui.
+  `main` et l'envoie à la VM, qui le range dans un volume servi par le web à l'adresse `/area.apk`. L'artefact
+  expire après 7 jours, et la CI mobile ne tourne que si ses chemins changent : après une semaine sans changement
+  mobile, il n'y a plus rien à télécharger. Cette étape ne fait donc pas échouer le déploiement : la VM garde la
+  dernière copie reçue. Seul le premier déploiement demande un artefact encore présent (relancer *Mobile CI* sur
+  `main` au besoin). L'app se configure ensuite avec l'adresse du serveur déployé, comme aujourd'hui.
+  Aujourd'hui, `location /` de `web/nginx.conf` renvoie `index.html` pour toute adresse inconnue : `/area.apk`
+  répondrait `200 text/html`, et l'évaluateur téléchargerait une page HTML nommée `area.apk`. Une `location` dédiée
+  sert le fichier et répond `404` s'il manque. Guillaume la fait dans une PR de `web/`, indépendante du choix TLS.
 - **Déclencheur.** `workflow_run` sur la réussite de *Server CI*, *Web CI* ou *Mobile CI* sur `main`, et
   vérification que la dernière exécution de chacune sur `main` est verte, comme `mirror.yml`. Ces CI ne tournent
   que si leurs chemins changent : un `push` sur `main` qui touche `deploy/` ou le workflow de déploiement déclenche
   donc aussi le workflow, sans quoi un changement de la seule configuration de déploiement ne partirait jamais en
   ligne. S'il touche aussi les chemins d'une CI, il laisse le déploiement à la réussite de celle-ci, comme
-  `mirror.yml`. Un seul déploiement à la fois (`concurrency` sans annulation). Le workflow ne tourne que sur
-  `Semedo19/Area`, jamais sur le miroir Epitech.
+  `mirror.yml`. Un seul déploiement à la fois (`concurrency` sans annulation). Le filtre `branches: [main]` laisse
+  passer une PR venue d'un fork depuis une branche nommée `main`, et le secret est cette fois une clé vers la
+  production : le job porte donc ces deux conditions telles quelles, `github.repository == 'Semedo19/Area'` (jamais
+  le miroir Epitech) et, sur `workflow_run`, `github.event.workflow_run.event == 'push'`.
 - **SSH.** La clé de déploiement ne sert qu'à ça : dans `authorized_keys` de la VM, une commande forcée la limite à
   deux opérations, « déployer le commit `<sha>` » et « recevoir l'APK ». Le script refuse tout argument qui n'est
-  pas un SHA de commit bien formé, et ne tire que des images `ghcr.io/semedo19/area-*`, que seule la CI du dépôt
-  peut publier. La clé publique de la VM est épinglée dans un secret GitHub, pas lue par `ssh-keyscan` au moment du
-  job. Le serveur SSH de la VM n'accepte que des clés, jamais de mot de passe.
+  pas un SHA de commit bien formé, puis tout commit qui n'est pas dans `main` (voir « Fichiers du commit sur la
+  VM »), et ne tire que des images `ghcr.io/semedo19/area-*`, que seule la CI du dépôt peut publier. La clé publique
+  de la VM est épinglée dans un secret GitHub, pas lue par `ssh-keyscan` au moment du job. Le serveur SSH de la VM
+  n'accepte que des clés, jamais de mot de passe.
+- **Secrets de production.** Le `.env` de la VM est écrit une fois à la main par la personne qui administre la VM,
+  et ne passe jamais par GitHub. Les secrets GitHub ne portent que la clé SSH de déploiement, puis plus tard la clé
+  de signature de l'APK. Si le workflow envoyait les secrets, la commande forcée aurait besoin d'une troisième
+  opération, et tous les secrets de production vivraient aussi dans GitHub. Une rotation se fait donc à la main sur
+  la VM : une étape manuelle, mais hors du déploiement, et rare. Proposé par Lucas (SYS-SECRETS).
 - **Vérification.** Le job échoue, et le montre sur GitHub, si `up --wait` échoue ou si `GET /api/health` (ADR 0026),
-  appelé par l'URL publique, ne répond pas `200` après le déploiement.
-- **Retour arrière, à la main.** Un `workflow_dispatch` prend un SHA et redéploie ses images, toujours présentes sur
-  GHCR. Pas de retour automatique : c'est SYS-RELEASE.
+  appelé par l'URL publique, ne répond pas `200` après le déploiement. Un seul appel ferait échouer de bons
+  déploiements : `hooks` demande un bail River valide, que le nouveau worker peut attendre jusqu'à 15 s après un
+  arrêt brutal de l'ancien, et le résultat est gardé 2 s. Le job réessaie donc pendant environ 30 s avant de
+  conclure.
+- **Retour arrière, à la main.** Un `workflow_dispatch` prend un SHA de `main` et redéploie ses images, toujours
+  présentes sur GHCR. Pas de retour automatique : c'est SYS-RELEASE. Le schéma de la base, lui, ne revient pas en
+  arrière : aucune de nos migrations n'a de section `Down`. Un ancien code peut donc tourner sur un schéma plus
+  récent qui le refuse : avant #264, les connecteurs écrivaient les jetons en clair, ce que les contraintes de
+  `00018` refusent désormais. Règle : le retour arrière n'est sûr que si aucune migration n'a été ajoutée entre les
+  deux commits ; sinon, on corrige par un nouveau commit.
 
 ### Recoupement avec SYS-RELEASE
 
@@ -167,10 +196,10 @@ le changelog, version affichée par le produit, retour arrière automatique) res
 
   Avec Caddy, seuls `443`, `80` (redirection et certificat) et `22` (déploiement) restent ouverts. Aujourd'hui le
   compose publie `8080` et `4200` sur toutes les interfaces : la surcharge de `deploy/` doit les retirer, sans quoi
-  on pourrait contourner HTTPS.
-- **La source des secrets de production** (`.env` de la VM : mots de passe de la base, jetons internes, clé de
-  chiffrement des jetons délégués de l'ADR 0027, clés OAuth et du bot Discord) et leur mise à jour, ainsi qu'une
-  clé de signature de l'APK pour la CI. À voir avec SYS-SECRETS (Lucas).
+  on pourrait contourner HTTPS. Compose fusionne les listes `ports` au lieu de les remplacer : `ports: []` laisse
+  `8080` publié, il faut `ports: !reset []` (vérifié avec `docker compose config`).
+- **La source des secrets de production** : la proposition de Lucas est retenue dans ce document (voir « Secrets
+  de production »), à confirmer par l'équipe. Reste à trouver une clé de signature de l'APK pour la CI.
 
 ## Conséquences
 
@@ -179,7 +208,8 @@ le changelog, version affichée par le produit, retour arrière automatique) res
     commit ;
   - une URL publique stable pour la démo : retours OAuth déclarés une fois chez GitHub, Discord et Google, mobile
     en HTTPS sans exception locale ;
-  - l'image en ligne se rattache à un commit par son tag, et un ancien commit se redéploie sans rien recompiler ;
+  - l'image en ligne se rattache à un commit par son tag, et un ancien commit se redéploie sans rien recompiler,
+    tant qu'aucune migration n'a été ajoutée depuis (voir les conséquences négatives) ;
   - l'app Android s'installe depuis le produit déployé, sans compte GitHub ni compilation.
 - **Négatives :**
   - **une machine à administrer par l'équipe** : mises à jour du système et de Docker, pare-feu, disque (images
@@ -194,14 +224,25 @@ le changelog, version affichée par le produit, retour arrière automatique) res
     *Won't*). Les jetons délégués des comptes de l'équipe vivent sur la VM, chiffrés (ADR 0027). Nous l'acceptons
     pour la même durée bornée : SSH par clé seulement, et VM éteinte après la soutenance.
   - **une clé SSH vers la VM dans les secrets GitHub.** Qui obtient un accès en écriture aux workflows du dépôt
-    peut déployer n'importe quel commit. La commande forcée l'empêche d'obtenir un shell, pas de déployer.
+    peut redéployer n'importe quel commit de `main`, y compris un ancien. La commande forcée l'empêche d'obtenir un
+    shell, ou de déployer un commit hors de `main`, pas de redéployer.
   - **les tests ne portent pas sur les images poussées** : la CI teste le code, le workflow de déploiement construit
     les images du même commit. Un écart ne viendrait que d'un Dockerfile. Le job `images` construit déjà ceux
     du serveur sur chaque PR qui le touche ; celui du web n'a pas encore d'équivalent.
+  - **le retour arrière ne ramène pas la base en arrière.** Aucune migration n'a de section `Down` : redéployer un
+    commit antérieur à une migration fait tourner un ancien code sur un schéma qui peut le refuser. Nous
+    l'acceptons : écrire et tester une migration inverse pour chaque migration coûterait plus que de corriger par un
+    nouveau commit, et aucun vrai utilisateur ne dépend de l'instance avant la soutenance.
   - **une instance unique** : un déploiement redémarre les services, et la base n'a pas de réplique. Les sauvegardes
     relèvent de SYS-BACKUP (Lucas).
+  - **la clé de chiffrement des jetons vit sur la VM.** Si la VM est perdue (hébergeur, disque),
+    `TOKEN_ENCRYPTION_KEY` l'est aussi : plus aucun jeton délégué stocké ne se relit, et chaque compte doit relier
+    ses services (ADR 0027). Pour SYS-BACKUP, la clé est gardée à part des sauvegardes de la base, jamais avec
+    elles, comme le dit `.env.example`.
+  - **les secrets de production se changent à la main sur la VM**, puisqu'ils ne passent pas par GitHub.
   - **l'APK servi est signé par une clé jetable** tant que la CI n'a pas de clé de signature : installer une
-    nouvelle version oblige à désinstaller la précédente, et à reconfigurer l'adresse du serveur.
+    nouvelle version oblige à désinstaller la précédente, et à reconfigurer l'adresse du serveur. À éviter juste
+    avant la démo, ou à régler avec la clé de signature.
 - **Neutres :**
   - le compose local produit toujours son propre APK (`artifacts/area.apk`), comme l'exige le sujet ; celui du site
     déployé est celui de la CI mobile.
