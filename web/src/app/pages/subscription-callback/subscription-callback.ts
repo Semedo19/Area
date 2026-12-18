@@ -104,9 +104,16 @@ export class SubscriptionCallback implements OnInit {
     if (!state || !code) {
       return this.fail('errors.unexpected');
     }
-    const user = await this.session.refresh().catch(() => null);
+    // refresh() answers null on a 401 only, and fails on any other error: the user may well be
+    // signed in then, so the page says what went wrong instead of asking to sign in (#260).
+    // Either way, state and code are not kept (contract).
+    let user;
+    try {
+      user = await this.session.refresh();
+    } catch (failure: unknown) {
+      return this.fail(toUiError(failure).key);
+    }
     if (!user) {
-      // No session: give up, without keeping state or code (contract).
       this.state.set('signedOut');
       return;
     }

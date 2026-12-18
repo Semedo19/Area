@@ -1,5 +1,9 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -119,6 +123,49 @@ describe('Subscription callback page', () => {
       '/login?returnUrl=%2Fservices',
     );
   });
+
+  // #260: only a 401 means signed out. Any other failure of /me says what went wrong, and sends
+  // back to the services, since the user may well be signed in.
+  for (const { name, fail, message } of [
+    {
+      name: 'a network error',
+      fail: (req: TestRequest) =>
+        req.error(new ProgressEvent('error'), { status: 0, statusText: '' }),
+      message: 'Le serveur est injoignable.',
+    },
+    {
+      name: 'a gateway error',
+      fail: (req: TestRequest) =>
+        req.flush('<html>Bad Gateway</html>', { status: 502, statusText: 'Bad Gateway' }),
+      message: 'Le serveur est injoignable.',
+    },
+    {
+      name: 'a 500 of the API',
+      fail: (req: TestRequest) =>
+        req.flush(
+          { code: 'internal_error', message: 'x' },
+          { status: 500, statusText: 'Internal Server Error' },
+        ),
+      message: 'Le serveur a rencontré une erreur.',
+    },
+    {
+      name: 'a 500 without a code of the contract',
+      fail: (req: TestRequest) =>
+        req.flush('boom', { status: 500, statusText: 'Internal Server Error' }),
+      message: 'Une erreur inattendue est survenue.',
+    },
+  ]) {
+    it(`reports ${name} from /me as such, not as signed out`, async () => {
+      const page = await open('service=github&state=s1&code=c1');
+      page.backend.expectOne('/api/about.json').flush(about);
+      fail(page.backend.expectOne('/api/me'));
+      await page.settle();
+      page.backend.expectNone('/api/subscriptions/github/complete');
+      expect(page.root().textContent).toContain(message);
+      expect(page.root().textContent).not.toContain("Vous n'êtes pas connecté");
+      expect(page.root().querySelector('a')?.getAttribute('href')).toBe('/services');
+    });
+  }
 
   it('sends a code holding + & = and % exactly as the provider gave it', async () => {
     const page = await open('service=github&state=s1&code=a%2Bb%26c%3Dd%2541');
