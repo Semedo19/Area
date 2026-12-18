@@ -46,22 +46,23 @@ func (s *Server) PollAction(ctx context.Context, request connectorsapi.PollActio
 }
 
 // poll runs an Action for userID, with the client and the account of the
-// Subscription of userID to its service (nodeCall), and pauses that
-// Subscription when the service refuses its token, as execute does. Its
+// Subscription of userID to its service (nodeCall), renews its token or
+// pauses that Subscription when the service refuses it, as execute does. Its
 // error is the failure of the node, or wraps errStore.
 func (s *Server) poll(ctx context.Context, userID uuid.UUID, typeID string, params map[string]any, since time.Time, attrs []any) (node.PollResult, error) {
 	// An unknown type reads no Subscription: Poll answers unknown_node_type.
 	if _, known := s.registry.Lookup(node.KindAction, typeID); !known {
 		return s.registry.Poll(ctx, typeID, params, since, node.Call{HTTP: s.client})
 	}
-	call, sub, err := s.nodeCall(ctx, userID, typeID, attrs)
-	if err == nil {
-		var result node.PollResult
-		if result, err = s.registry.Poll(ctx, typeID, params, since, call); err == nil {
-			return result, nil
-		}
+	var result node.PollResult
+	err := s.callNode(ctx, userID, typeID, attrs, func(call node.Call) (err error) {
+		result, err = s.registry.Poll(ctx, typeID, params, since, call)
+		return err
+	})
+	if err != nil {
+		return node.PollResult{}, err
 	}
-	return node.PollResult{}, s.pauseOnRejectedToken(ctx, userID, typeID, sub, err, attrs)
+	return result, nil
 }
 
 // pollResult turns what Registry.Poll found into the answer of the contract.

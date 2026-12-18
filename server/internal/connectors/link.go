@@ -62,10 +62,12 @@ func (s *Server) LinkSubscription(ctx context.Context, request connectorsapi.Lin
 
 	tokens, err := provider.exchange(ctx, s.client, body.Code, body.CodeVerifier, body.RedirectUri, s.now())
 	switch {
-	case errors.Is(err, errCodeRejected):
+	case errors.Is(err, errCodeRejected), errors.Is(err, errRequestRejected):
+		// A request refused at the link is answered as before #82: the user
+		// may try again, and nothing is stored.
 		return connectorsapi.LinkSubscription400JSONResponse(failure(connectorsapi.InternalErrorCodeCodeRejected,
 			"the service refuses the code")), nil
-	case errors.Is(err, errProviderUnavailable):
+	case errors.Is(err, errProviderUnavailable), errors.Is(err, errRateLimited):
 		s.logger.WarnContext(ctx, "link: the service did not answer the exchange",
 			slog.String("service", request.Service), slog.Any("error", err))
 		return connectorsapi.LinkSubscription502JSONResponse(failure(connectorsapi.InternalErrorCodeProviderUnavailable,
