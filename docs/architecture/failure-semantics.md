@@ -79,11 +79,16 @@ Mise en œuvre (#82), dans les connecteurs, pour l'exécution d'une REAction com
 - les nouveaux jetons sont chiffrés comme à la liaison (ADR 0027). Un refresh token absent de la réponse garde
   l'ancien (Google), un nouveau le remplace (refresh token à usage unique). Un refresh token altéré en base n'est
   jamais présenté : `token_rejected`, et la Subscription est mise en pause ;
-- échec du renouvellement : `invalid_grant` (ou toute erreur OAuth2 qui ne vise pas le client) donne `token_rejected`,
-  et la Subscription passe à reconnecter. Un service qui ne répond pas, une réponse en `5xx` ou illisible donnent
-  `service_unavailable` (`timeout` si le délai est dépassé), temporaires. Un client de ce serveur refusé
-  (`invalid_client`…) donne `forbidden`, définitif et journalisé en erreur, sans pause : relier le service ne
-  servirait à rien tant que la configuration du serveur est fausse ;
+- échec du renouvellement : `invalid_grant` ou `invalid_scope`, qu'une nouvelle liaison peut corriger, donnent
+  `token_rejected`, et la Subscription passe à reconnecter. Un service qui ne répond pas, une réponse en `5xx` ou
+  illisible donnent `service_unavailable` (`timeout` si le délai est dépassé), temporaires. Un `429` donne
+  `rate_limited`, temporaire, même si son corps porte une erreur OAuth2 : une limite n'est pas un refus. Un client de
+  ce serveur refusé (`invalid_client`…) ou une requête qu'il a mal formée (`invalid_request`,
+  `unsupported_grant_type`) donnent `forbidden`, définitif et journalisé en erreur, sans pause : relier le service ne
+  servirait à rien tant que le serveur est faux ;
+- une fois que le fournisseur a répondu, les nouveaux jetons sont écrits et la transaction validée même si le délai de
+  l'opération expire ou si le run est annulé entre-temps (5 s au plus pour cette écriture). Sans cela, un refresh token
+  à usage unique serait perdu, et la Subscription finirait à reconnecter ;
 - le journal note chaque renouvellement (`access token renewed`, service et nouvelle expiration), jamais un jeton ni
   le secret du client.
 
