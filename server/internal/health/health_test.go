@@ -23,9 +23,13 @@ func failing(err error) health.Probe {
 	return func(context.Context) error { return err }
 }
 
-// stuck never answers and ignores its context, like a dependency that
-// accepts the connection and then says nothing.
-func stuck(context.Context) error { select {} }
+// stuck answers long after its context is done, as a probe that ignores it
+// would, but ends: no goroutine outlives the tests.
+func stuck(ctx context.Context) error {
+	<-ctx.Done()
+	time.Sleep(2 * health.CheckTimeout)
+	return nil
+}
 
 func TestRunReportsEveryDependencyInTheOrderOfTheChecks(t *testing.T) {
 	checker := health.NewChecker(quiet,

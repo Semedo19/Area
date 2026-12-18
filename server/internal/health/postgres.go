@@ -14,6 +14,11 @@ type Rower interface {
 }
 
 // DatabaseProbe checks that the database answers a trivial query.
+//
+// In the service, db is the pool of the API's own requests. When they hold
+// all its connections, the probe waits for one and may time out while
+// PostgreSQL is fine: the API cannot serve then either. The same goes for
+// HooksProbe.
 func DatabaseProbe(db Rower) Probe {
 	return func(ctx context.Context) error {
 		var one int

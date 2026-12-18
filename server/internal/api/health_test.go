@@ -112,6 +112,9 @@ func TestHealthNamesTheStoppedDatabaseWithoutItsError(t *testing.T) {
 		t.Fatalf("status = %d, want 503", recorder.Code)
 	}
 	body := decodeHealth(t, recorder)
+	if len(body.Dependencies) != 4 {
+		t.Fatalf("got %d dependencies, want the four of the contract: %s", len(body.Dependencies), recorder.Body)
+	}
 	database := body.Dependencies[0]
 	if database.Name != "database" || database.State != "failing" || database.Failure != "unreachable" || !database.Required {
 		t.Fatalf("database = %+v, want failing, unreachable, required", database)

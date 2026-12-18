@@ -9,7 +9,7 @@ import (
 
 // TestHealthProbesAsTheAPI runs the probes of GET /health as area_api, on the
 // migrated schema: the API reaches the database, and reads the lease of the
-// River leader with the grant of 00017 (ADR 0026).
+// River leader with the grant of 00019 (ADR 0026).
 func TestHealthProbesAsTheAPI(t *testing.T) {
 	ctx, migratorConfig, migrator := migratedSchema(t)
 	api := rolePool(t, ctx, migrator, migratorConfig, envAPIURL, "area_api")

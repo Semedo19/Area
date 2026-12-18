@@ -44,6 +44,9 @@ const (
 type Failure string
 
 const (
+	// FailureUnreachable: the dependency could not be reached, or it answered
+	// with an error. A token of the API that the connectors refuse is one of
+	// these: the logs tell them apart.
 	FailureUnreachable Failure = "unreachable"
 	FailureTimeout     Failure = "timeout"
 	FailureNoWorker    Failure = "no_worker"
@@ -53,6 +56,10 @@ const (
 var ErrNoWorker = errors.New("no worker holds a valid River leader lease")
 
 // Probe checks one dependency. It returns nil when the dependency is fine.
+//
+// A probe must return soon after ctx is done. The Checker answers at the
+// timeout either way, but nothing stops a probe that ignores its context: it
+// would leave one more goroutine behind at each round.
 type Probe func(ctx context.Context) error
 
 // Check is a dependency and how to check it. A nil Probe means that the
