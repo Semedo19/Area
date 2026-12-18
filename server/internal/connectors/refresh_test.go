@@ -62,9 +62,22 @@ func newTokenEndpoint(t *testing.T) *tokenEndpoint {
 		case "rt-revoked":
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"error":"invalid_grant","error_description":"Token has been expired or revoked."}`)
+		case "rt-bad-scope":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_scope"}`)
 		case "rt-bad-client":
 			w.WriteHeader(http.StatusUnauthorized)
 			_, _ = io.WriteString(w, `{"error":"invalid_client"}`)
+		case "rt-bad-request":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_request"}`)
+		case "rt-bad-grant-type":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"unsupported_grant_type"}`)
+		case "rt-limited":
+			// An OAuth2 error in the body of a 429 is still a limit.
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"rate_limit_exceeded"}`)
 		case "rt-down":
 			w.WriteHeader(http.StatusServiceUnavailable)
 		}
@@ -254,17 +267,22 @@ func TestExecuteReactionPausesATokenRefusedAfterItsRenewal(t *testing.T) {
 	}
 }
 
-// A refresh token that the service refuses for good, invalid_grant, pauses
+// A refresh token that the service refuses for good, invalid_grant or
+// invalid_scope, pauses
 // the Subscription, without any other call to the service (ADR 0013).
 func TestExecuteReactionPausesARefusedRefreshToken(t *testing.T) {
-	for name, expiresAt := range map[string]time.Time{
-		"before the call": time.Now().Add(-time.Minute),
-		"after a 401":     time.Now().Add(time.Hour),
+	for _, tc := range []struct {
+		name, refresh string
+		expiresAt     time.Time
+	}{
+		{"before the call", "rt-revoked", time.Now().Add(-time.Minute)},
+		{"after a 401", "rt-revoked", time.Now().Add(time.Hour)},
+		{"invalid_scope, which a new link sets right", "rt-bad-scope", time.Now().Add(-time.Minute)},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			api, calls := chatService(t)
 			endpoint := newTokenEndpoint(t)
-			store := refreshable("expired", expiresAt, "rt-revoked")
+			store := refreshable("expired", tc.expiresAt, tc.refresh)
 			router, logs := refreshRouter(t, api.URL, endpoint.URL, store)
 
 			wantFailure(t, executeAs(t, router, owner, "chat.whoami"), connectorsapi.ReactionErrorCodeTokenRejected)
@@ -279,41 +297,61 @@ func TestExecuteReactionPausesARefusedRefreshToken(t *testing.T) {
 	}
 }
 
-// A service that does not renew the token is worth another try: the run is
-// retried later, and nothing is paused.
-func TestExecuteReactionRetriesARefreshThatTheServiceDidNotAnswer(t *testing.T) {
-	api, calls := chatService(t)
-	endpoint := newTokenEndpoint(t)
-	store := refreshable("at-old", time.Now().Add(-time.Minute), "rt-down")
-	router, logs := refreshRouter(t, api.URL, endpoint.URL, store)
+// A service that does not renew the token, or limits the calls of this
+// server, is worth another try: the run is retried later, and nothing is
+// paused, even when the 429 carries an OAuth2 error.
+func TestExecuteReactionRetriesARefreshThatTheServiceDidNotGive(t *testing.T) {
+	for _, tc := range []struct {
+		refresh string
+		want    connectorsapi.ReactionErrorCode
+	}{
+		{"rt-down", connectorsapi.ReactionErrorCodeServiceUnavailable},
+		{"rt-limited", connectorsapi.ReactionErrorCodeRateLimited},
+	} {
+		t.Run(tc.refresh, func(t *testing.T) {
+			api, calls := chatService(t)
+			endpoint := newTokenEndpoint(t)
+			store := refreshable("at-old", time.Now().Add(-time.Minute), tc.refresh)
+			router, logs := refreshRouter(t, api.URL, endpoint.URL, store)
 
-	rec := executeAs(t, router, owner, "chat.whoami")
-	wantFailure(t, rec, connectorsapi.ReactionErrorCodeServiceUnavailable)
-	var failure connectorsapi.ReactionFailure
-	_ = json.Unmarshal(rec.Body.Bytes(), &failure)
-	if !failure.Retryable || calls.Load() != 0 || len(store.paused) != 0 || store.renewed != 0 {
-		t.Errorf("retryable %t, %d calls, paused %v, renewed %d; want a retry, nothing else",
-			failure.Retryable, calls.Load(), store.paused, store.renewed)
+			rec := executeAs(t, router, owner, "chat.whoami")
+			wantFailure(t, rec, tc.want)
+			var failure connectorsapi.ReactionFailure
+			_ = json.Unmarshal(rec.Body.Bytes(), &failure)
+			if !failure.Retryable || calls.Load() != 0 || len(store.paused) != 0 || store.renewed != 0 {
+				t.Errorf("retryable %t, %d calls, paused %v, renewed %d; want a retry, nothing else",
+					failure.Retryable, calls.Load(), store.paused, store.renewed)
+			}
+			wantNoSecret(t, logs)
+		})
 	}
-	wantNoSecret(t, logs)
 }
 
-// A client of this server that the service refuses fails for good, logged
-// as an error: linking again would not help, so nothing is paused.
-func TestExecuteReactionFailsWhenTheServiceRefusesTheClient(t *testing.T) {
-	api, _ := chatService(t)
-	endpoint := newTokenEndpoint(t)
-	store := refreshable("at-old", time.Now().Add(-time.Minute), "rt-bad-client")
-	router, logs := refreshRouter(t, api.URL, endpoint.URL, store)
+// A client or a request of this server that the service refuses fails for
+// good, logged as an error: linking again would not help, so nothing is
+// paused.
+func TestExecuteReactionFailsWhenTheServiceRefusesThisServer(t *testing.T) {
+	for refresh, oauthError := range map[string]string{
+		"rt-bad-client":     "invalid_client",
+		"rt-bad-request":    "invalid_request",
+		"rt-bad-grant-type": "unsupported_grant_type",
+	} {
+		t.Run(oauthError, func(t *testing.T) {
+			api, _ := chatService(t)
+			endpoint := newTokenEndpoint(t)
+			store := refreshable("at-old", time.Now().Add(-time.Minute), refresh)
+			router, logs := refreshRouter(t, api.URL, endpoint.URL, store)
 
-	wantFailure(t, executeAs(t, router, owner, "chat.whoami"), connectorsapi.ReactionErrorCodeForbidden)
-	if len(store.paused) != 0 {
-		t.Errorf("paused %v, want nothing", store.paused)
+			wantFailure(t, executeAs(t, router, owner, "chat.whoami"), connectorsapi.ReactionErrorCodeForbidden)
+			if len(store.paused) != 0 {
+				t.Errorf("paused %v, want nothing", store.paused)
+			}
+			if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), oauthError) {
+				t.Errorf("logs %s, want an error naming %s", logs, oauthError)
+			}
+			wantNoSecret(t, logs)
+		})
 	}
-	if !strings.Contains(logs.String(), `"level":"ERROR"`) || !strings.Contains(logs.String(), "invalid_client") {
-		t.Errorf("logs %s, want an error naming invalid_client", logs)
-	}
-	wantNoSecret(t, logs)
 }
 
 // A token without a refresh token, such as GitHub's, is never renewed: the

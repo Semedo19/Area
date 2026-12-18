@@ -153,17 +153,22 @@ func (s *Server) renew(ctx context.Context, userID uuid.UUID, service string, se
 }
 
 // refreshFailure classifies err, a refresh that failed (ADR 0008, ADR 0013):
-// a refresh token refused, invalid_grant, is token_rejected, which pauses the
-// Subscription; a client of this server that the service refuses fails for
-// good, until the server is set right; a service that does not answer is
-// worth another try. The log never quotes a token: err does not hold one.
+// a refresh token refused, invalid_grant or invalid_scope, is token_rejected,
+// which pauses the Subscription; a client or a request of this server that the
+// service refuses fails for good, until the server is set right, without a
+// pause; a limit of the service or a service that does not answer is worth
+// another try. The log never quotes a token: err does not hold one.
 func (s *Server) refreshFailure(ctx context.Context, service string, err error, attrs []any) error {
 	switch {
+	case errors.Is(err, errRateLimited):
+		s.logger.WarnContext(ctx, "refresh: the service limits the calls", append(attrs, slog.Any("error", err))...)
+		return node.Temporary(node.CodeRateLimited, "the service limits the renewal of the token")
 	case errors.Is(err, errCodeRejected):
 		return node.Permanent(node.CodeTokenRejected, "the service refuses the refresh token: link "+service+" again")
-	case errors.Is(err, errClientRejected):
-		s.logger.ErrorContext(ctx, "refresh: the service refuses the client of this server", append(attrs, slog.Any("error", err))...)
-		return node.Permanent(node.CodeForbidden, "the service refuses the client of this server")
+	case errors.Is(err, errClientRejected), errors.Is(err, errRequestRejected):
+		s.logger.ErrorContext(ctx, "refresh: the service refuses the client or the request of this server",
+			append(attrs, slog.Any("error", err))...)
+		return node.Permanent(node.CodeForbidden, "the service refuses the client or the request of this server")
 	case errors.Is(err, context.DeadlineExceeded):
 		return node.Temporary(node.CodeTimeout, "the service did not renew the token in time")
 	default:

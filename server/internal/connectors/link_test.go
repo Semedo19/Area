@@ -55,6 +55,12 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 			_, _ = io.WriteString(w, `{"error":"invalid_client"}`)
 		case "down":
 			w.WriteHeader(http.StatusServiceUnavailable)
+		case "limited":
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":"rate_limit_exceeded"}`)
+		case "malformed":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":"invalid_request"}`)
 		case "html":
 			_, _ = io.WriteString(w, "<html>maintenance</html>")
 		case "empty":
@@ -295,6 +301,8 @@ func TestLinkSubscriptionAnswersWhatTheServiceSays(t *testing.T) {
 		{"expired", http.StatusBadRequest, connectorsapi.InternalErrorCodeCodeRejected},
 		{"bad-secret", http.StatusServiceUnavailable, connectorsapi.InternalErrorCodeServiceNotConfigured},
 		{"down", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
+		{"limited", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
+		{"malformed", http.StatusBadRequest, connectorsapi.InternalErrorCodeCodeRejected},
 		{"html", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
 		{"empty", http.StatusBadGateway, connectorsapi.InternalErrorCodeProviderUnavailable},
 	}

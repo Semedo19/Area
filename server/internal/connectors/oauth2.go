@@ -87,6 +87,13 @@ var (
 	// errClientRejected: the service refuses the client of this server, its
 	// id, its secret or its callback address (503 service_not_configured).
 	errClientRejected = errors.New("the service refuses the client of this server")
+	// errRequestRejected: the service finds the request of this server
+	// malformed, invalid_request or unsupported_grant_type. Linking again
+	// would not help.
+	errRequestRejected = errors.New("the service refuses the request of this server")
+	// errRateLimited: the service limits the calls of this server, 429. The
+	// grant is not refused: a later try may succeed.
+	errRateLimited = errors.New("the service limits the calls of this server")
 )
 
 // clientErrors are the OAuth2 error codes that blame the client of this
@@ -94,6 +101,10 @@ var (
 var clientErrors = []string{
 	"invalid_client", "unauthorized_client", "incorrect_client_credentials", "redirect_uri_mismatch",
 }
+
+// requestErrors are the OAuth2 error codes that blame the request that this
+// server built, not the grant it carries (RFC 6749, section 5.2).
+var requestErrors = []string{"invalid_request", "unsupported_grant_type"}
 
 // tokenAnswer is the answer of a token endpoint (RFC 6749, sections 5.1 and
 // 5.2). GitHub gives its errors with a 200 status, in the same object.
@@ -143,7 +154,8 @@ func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code,
 // refresh token, which replaces the old one: a GitHub App gives one at each
 // refresh, and the old one stops working. Google gives none, and the old one
 // stays. Its errors wrap the ones above: errCodeRejected is a refresh token
-// that the service refuses for good, invalid_grant (ADR 0008).
+// that the service refuses for good, invalid_grant or invalid_scope, which a
+// new link may set right (ADR 0008).
 func (p OAuth2Provider) refresh(ctx context.Context, client *http.Client, refreshToken secret.Value, now time.Time) (Tokens, error) {
 	answer, err := p.postToken(ctx, client, url.Values{
 		"grant_type":    {"refresh_token"},
@@ -184,10 +196,15 @@ func (p OAuth2Provider) postToken(ctx context.Context, client *http.Client, form
 	switch {
 	case response.StatusCode >= http.StatusInternalServerError:
 		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d", errProviderUnavailable, response.StatusCode)
+	case response.StatusCode == http.StatusTooManyRequests:
+		// Before the OAuth2 error of the body: a limit is not a refusal.
+		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d %s", errRateLimited, response.StatusCode, answer.Error)
 	case decodeErr != nil:
 		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d, not JSON", errProviderUnavailable, response.StatusCode)
 	case slices.Contains(clientErrors, answer.Error):
 		return tokenAnswer{}, fmt.Errorf("%w: %s", errClientRejected, answer.Error)
+	case slices.Contains(requestErrors, answer.Error):
+		return tokenAnswer{}, fmt.Errorf("%w: %s", errRequestRejected, answer.Error)
 	case answer.Error != "" || response.StatusCode >= http.StatusBadRequest:
 		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
 	}
