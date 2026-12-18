@@ -1,0 +1,168 @@
+<section class="runs">
+  @if (run(); as run) {
+    <a mat-button [routerLink]="['/workflows', run.workflow_id, 'runs']">
+      {{ 'runs.toHistory' | transloco }}
+    </a>
+  } @else {
+    <a mat-button routerLink="/workflows">{{ 'runs.back' | transloco }}</a>
+  }
+
+  <div class="heading">
+    <h1>
+      @if (run(); as run) {
+        {{ 'runs.detailTitle' | transloco: { name: run.workflow_name } }}
+      } @else {
+        {{ 'title.run' | transloco }}
+      }
+    </h1>
+    <button
+      mat-stroked-button
+      type="button"
+      disabledInteractive
+      [disabled]="load() === 'loading'"
+      (click)="refresh()"
+    >
+      {{ 'runs.refresh' | transloco }}
+    </button>
+  </div>
+
+  @switch (load()) {
+    @case ('loading') {
+      <mat-progress-bar mode="indeterminate" [attr.aria-label]="'runs.loading' | transloco" />
+    }
+    @case ('failed') {
+      <p class="form-error" role="alert">{{ errorKey() | transloco }}</p>
+    }
+    @case ('ready') {
+      @if (run(); as run) {
+        <app-status-badge kind="status" [status]="run.status" />
+        <p class="muted">{{ 'runs.started' | transloco: { date: date(run.created_at) } }}</p>
+        <p class="muted">
+          @if (run.finished_at; as finished) {
+            {{ 'runs.finished' | transloco: { date: date(finished) } }}
+          } @else {
+            {{ 'runs.notFinished' | transloco }}
+          }
+        </p>
+        @if (run.status === 'held') {
+          <p>
+            {{ 'runs.heldNotice' | transloco }}
+            <a routerLink="/services">{{ 'runs.toServices' | transloco }}</a>
+          </p>
+        }
+
+        <h2>{{ 'runs.steps' | transloco }}</h2>
+        <ol class="list">
+          <li>
+            <mat-card appearance="outlined">
+              <mat-card-content>
+                <div class="item">
+                  <div>
+                    <p class="muted">{{ 'runs.trigger' | transloco }}</p>
+                    <h3>{{ catalogue.name(run.trigger_type) }}</h3>
+                  </div>
+                  <span class="muted">{{ 'runs.triggered' | transloco }}</span>
+                </div>
+                <ng-container
+                  [ngTemplateOutlet]="data"
+                  [ngTemplateOutletContext]="{
+                    $implicit: values(run.trigger_type, run.trigger_outputs),
+                    of: catalogue.name(run.trigger_type),
+                  }"
+                />
+              </mat-card-content>
+            </mat-card>
+          </li>
+          @for (step of run.steps; track step.node_id) {
+            <li>
+              <mat-card appearance="outlined">
+                <mat-card-content>
+                  <div class="item">
+                    <div>
+                      @if (step.kind === 'condition') {
+                        <p class="muted">{{ step.node_id }}</p>
+                        <h3>{{ 'runs.condition' | transloco }}</h3>
+                      } @else {
+                        <p class="muted">{{ 'runs.reaction' | transloco }} · {{ step.node_id }}</p>
+                        <h3>{{ catalogue.name(step.node_type ?? step.node_id) }}</h3>
+                      }
+                    </div>
+                    <app-status-badge kind="step" [status]="step.status" />
+                  </div>
+                  @if (step.status === 'skipped') {
+                    <p class="muted">{{ 'runs.skippedHint' | transloco }}</p>
+                  } @else {
+                    <p class="muted">
+                      {{ attemptsKey(step.attempts) | transloco: { count: step.attempts } }}
+                      @if (step.finished_at; as finished) {
+                        · {{ 'runs.finished' | transloco: { date: date(finished) } }}
+                      }
+                    </p>
+                  }
+                  @if (step.branch; as branch) {
+                    <p>{{ 'runs.branch.' + branch | transloco }}</p>
+                  }
+                  @if (step.left_missing) {
+                    <p class="muted">{{ 'runs.leftMissing' | transloco }}</p>
+                  }
+                  @if (step.missing_values?.length) {
+                    <p class="muted">
+                      {{
+                        'runs.missingValues'
+                          | transloco: { names: step.missing_values?.join(', ') ?? '' }
+                      }}
+                    </p>
+                  }
+                  @if (step.error; as error) {
+                    <div class="form-error">
+                      <p>{{ 'runs.errors.' + error.code | transloco }}</p>
+                      @if (error.code === 'token_rejected') {
+                        <p>
+                          <a class="on-error" routerLink="/services">
+                            {{ 'runs.toServices' | transloco }}
+                          </a>
+                        </p>
+                      }
+                      <!-- The message of the API is in English, never translated (contract). -->
+                      <details>
+                        <summary>{{ 'runs.technical' | transloco }}</summary>
+                        <code lang="en">{{ error.code }}: {{ error.message }}</code>
+                      </details>
+                    </div>
+                  }
+                  <ng-container
+                    [ngTemplateOutlet]="data"
+                    [ngTemplateOutletContext]="{
+                      $implicit: values(step.node_type, step.outputs),
+                      of: step.node_id,
+                    }"
+                  />
+                </mat-card-content>
+              </mat-card>
+            </li>
+          }
+        </ol>
+        @if (run.steps.length === 0) {
+          <p class="muted">{{ 'runs.noSteps' | transloco }}</p>
+        }
+      }
+    }
+  }
+</section>
+
+<ng-template #data let-values let-of="of">
+  @if (values.length > 0) {
+    <details>
+      <summary>
+        {{ 'runs.data' | transloco }} ({{ values.length }})
+        <span class="visually-hidden">{{ of }}</span>
+      </summary>
+      <dl>
+        @for (value of values; track value.id) {
+          <dt>{{ value.name }}</dt>
+          <dd>{{ show(value) }}</dd>
+        }
+      </dl>
+    </details>
+  }
+</ng-template>
