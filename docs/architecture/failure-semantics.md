@@ -67,6 +67,26 @@ une fois (ADR 0008). Il conclut à un jeton refusé (`token_rejected`) sur :
   chaque workflow GitHub, sans que l'utilisateur soit jamais invité à reconnecter le service ;
 - une Subscription déjà à reconnecter, sans appel au fournisseur.
 
+Mise en œuvre (#82), dans les connecteurs, pour l'exécution d'une REAction comme pour l'interrogation d'une Action :
+- un jeton d'accès qui expire dans moins d'une minute est renouvelé avant l'appel. Après un `401`, le jeton est
+  renouvelé, puis l'appel est refait une fois. Un `401` ne prouve rien d'autre qu'un refus : le service n'a rien fait,
+  et refaire l'appel ne double pas la REAction ;
+- le renouvellement tient le verrou de la ligne `subscription` (`SELECT … FOR UPDATE`), de la lecture à l'écriture. Il
+  ne présente le refresh token que si la ligne est encore celle lue avant l'appel (même `xmin`, comme pour la mise en
+  pause). Sinon, un autre appel l'a déjà renouvelée, ou l'utilisateur a relié le service entre-temps : le nouveau
+  jeton est utilisé tel quel. Le verrou reste tenu pendant l'appel au fournisseur, dans le délai de 12 s de
+  l'opération ;
+- les nouveaux jetons sont chiffrés comme à la liaison (ADR 0027). Un refresh token absent de la réponse garde
+  l'ancien (Google), un nouveau le remplace (refresh token à usage unique). Un refresh token altéré en base n'est
+  jamais présenté : `token_rejected`, et la Subscription est mise en pause ;
+- échec du renouvellement : `invalid_grant` (ou toute erreur OAuth2 qui ne vise pas le client) donne `token_rejected`,
+  et la Subscription passe à reconnecter. Un service qui ne répond pas, une réponse en `5xx` ou illisible donnent
+  `service_unavailable` (`timeout` si le délai est dépassé), temporaires. Un client de ce serveur refusé
+  (`invalid_client`…) donne `forbidden`, définitif et journalisé en erreur, sans pause : relier le service ne
+  servirait à rien tant que la configuration du serveur est fausse ;
+- le journal note chaque renouvellement (`access token renewed`, service et nouvelle expiration), jamais un jeton ni
+  le secret du client.
+
 ## 4. Déroulé d'un run
 
 1. Le planificateur crée le run `queued` et sa tâche River, dans la transaction qui enregistre l'occurrence
