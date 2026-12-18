@@ -172,7 +172,8 @@ func TestPollRunsReadsEveryPage(t *testing.T) {
 	}
 }
 
-// GitHub returns at most 1000 runs for a filtered list: 10 pages of 100.
+// A poll reads 3 pages at most, the newest runs, to end within its timeout:
+// it succeeds with them, so that the scheduler moves the cursor on.
 func TestPollRunsStopsAfterTheLastAllowedPage(t *testing.T) {
 	const fakePages = 50
 	var calls atomic.Int32
@@ -191,8 +192,8 @@ func TestPollRunsStopsAfterTheLastAllowedPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Poll() error = %v", err)
 	}
-	if calls.Load() != 10 || len(got.Occurrences) != 10 {
-		t.Fatalf("%d requests, %d occurrences, want 10 and 10", calls.Load(), len(got.Occurrences))
+	if calls.Load() != 3 || len(got.Occurrences) != 3 || got.Occurrences[2].ID != "3" {
+		t.Fatalf("%d requests, occurrences %+v, want 3 requests and runs 1 to 3", calls.Load(), got.Occurrences)
 	}
 }
 

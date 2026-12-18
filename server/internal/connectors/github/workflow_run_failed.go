@@ -15,23 +15,34 @@ import (
 // runLookback is how long before the cursor the runs are read again. GitHub
 // lists the runs by creation date, and only filters on it, while a failure
 // is dated by the end of its run (ADR 0010): a run created before the cursor
-// may fail after it. Two runs are never seen, without a trace:
+// may fail after it. Three runs are never seen, without a trace:
 //   - a run that lasts longer than runLookback. A job on a GitHub-hosted
 //     runner stops at 6 h; a workflow of several jobs in a row, or one
 //     waiting for an approval, can last longer;
 //   - a re-run started more than runLookback after its run was created: it
 //     keeps the created_at of the first attempt. As it also keeps its id, it
-//     only matters when the first attempt did not fail.
+//     only matters when the first attempt did not fail;
+//   - a run past the maxRunPages pages of a poll (see below).
 const runLookback = 24 * time.Hour
 
-// runsPerPage and maxRunPages bound one poll to 1000 runs, the most GitHub
-// returns for a list filtered by created or status. Unlike issueOpened, each
-// poll reads the whole lookback window, so pages of 100 rather than 30: about
-// three times fewer requests against the 5000 an hour of the user's token,
-// which all the watches of the user share (#245).
+// runsPerPage and maxRunPages bound one poll to 300 runs, the newest first.
+// The bound is the time a poll is given (config.ReactionTimeout, 12 s), not
+// the 1000 runs GitHub returns at most for a filtered list: a page of 100 runs
+// weighs about 1.4 MB and took 2.7 to 3.3 s on 18/12/2026, so 10 pages would
+// run past the timeout. A poll that times out leaves the cursor in place, and
+// its window then only grows: after a pause of the scheduler, an active
+// repository would never be polled again. Past the bound, the runs created
+// earliest in the window are lost without a trace, and the scheduler moves
+// the cursor on, as for issueOpened (#49).
+//
+// Unlike issueOpened, each poll reads the whole lookback window, so pages of
+// 100 rather than 30: about three times fewer requests against the 5000 an
+// hour of the user's token, which all the watches of the user share (#245).
+// Each poll still downloads that whole window, about 1.4 MB per 100 runs,
+// even when no run failed.
 const (
 	runsPerPage = 100
-	maxRunPages = 10
+	maxRunPages = 3
 )
 
 // failedConclusions are the conclusions of a run that broke on its own: a
@@ -56,6 +67,8 @@ var branchPattern = regexp.MustCompile(`^[^\x00-\x20\x7f~^:?*\[\\]{1,255}$`)
 // its main, and would otherwise pass for a failure of our main. The
 // repositories are compared by id, not by name: after a rename, GitHub still
 // redirects the name the user typed, while full_name gives the new one.
+// Without a branch, every failed run counts, those of forks included: a
+// stranger's pull request that fails starts the workflow.
 type workflowRunFailed struct {
 	apiURL string
 }
@@ -106,6 +119,9 @@ func (workflowRunFailed) Validate(params node.Values) []node.ParamError {
 func (a workflowRunFailed) Poll(ctx context.Context, in node.PollInput) ([]node.Occurrence, error) {
 	repo, _ := in.Params["repo"].(string)
 	branch, _ := in.Params["branch"].(string)
+	// exclude_pull_requests drops the pull_requests field of each run, which
+	// is not read here, and halves a page: 1.4 MB rather than 3.0 MB for 100
+	// runs. It does not leave out the runs of pull requests.
 	query := url.Values{
 		"status":                {"completed"},
 		"created":               {">=" + in.Since.Add(-runLookback).UTC().Format(time.RFC3339)},
