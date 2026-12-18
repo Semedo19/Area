@@ -1,20 +1,24 @@
 #!/bin/sh
 # SYS-SECRETS: checks that no secret appears in the logs of the services of
-# the compose. Run it after a full run, from anywhere:
+# the compose. Run it after a full run, before stopping the stack: it reads
+# the logs of the containers that still exist, and a `docker compose down` or
+# a recreated container deletes what it must check.
 #   deploy/check-secret-logs.sh [EXTRA_FILE]
 #
 # It looks for, in the logs of every service:
 # - the value of each secret of .env: every variable whose name holds
 #   PASSWORD, SECRET, TOKEN or KEY, but the names, ids and versions
-#   (ANDROID_KEY_ALIAS, DISCORD_CLIENT_ID…);
+#   (ANDROID_KEY_ALIAS, DISCORD_CLIENT_ID…). The rule is written at the top
+#   of .env.example: a secret named otherwise is not searched;
 # - the values of EXTRA_FILE, one NAME=value per line, for the secrets that
 #   only exist at run time, such as a user's password or session token;
-# - the shapes of the tokens no file holds: the delegated tokens of GitHub,
-#   a Discord bot token, a bearer header, a JSON token field, a password hash.
+# - the shapes of the tokens no file holds (see SHAPES below).
 #
-# It prints the names of what it found, never a value, and exits with 1 if
-# it found anything. ENV_FILE replaces .env; COMPOSE_PROJECT_NAME picks the
-# stack, as for docker compose.
+# It prints the names of what it found, never a value. ENV_FILE replaces
+# .env; COMPOSE_PROJECT_NAME picks the stack, as for docker compose.
+# Exit codes: 0 nothing found; 1 a secret found, or a value too short to
+# search; 2 nothing could be checked (unreadable file, docker compose that
+# fails, no container or no log line).
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -31,17 +35,31 @@ trap 'rm -rf "$work"' EXIT
 # on exit.
 chmod 700 "$work"
 
-if [ ! -r "$env_file" ]; then
-  echo "Cannot read $env_file" >&2
+cannot_check() {
+  echo "$1" >&2
   exit 2
-fi
+}
+
+[ -r "$env_file" ] || cannot_check "Cannot read $env_file"
 if [ -n "$extra_file" ] && [ ! -r "$extra_file" ]; then
-  echo "Cannot read $extra_file" >&2
-  exit 2
+  cannot_check "Cannot read $extra_file"
 fi
 
-docker compose --project-directory "$root" --env-file "$env_file" \
-  logs --no-color --no-log-prefix >"$work/logs" 2>&1
+compose() {
+  docker compose --project-directory "$root" --env-file "$env_file" "$@"
+}
+
+# The errors of docker compose are kept apart: shown when it fails, and never
+# searched as logs.
+compose ps -a -q >"$work/containers" 2>"$work/errors" ||
+  cannot_check "docker compose ps failed: $(cat "$work/errors")"
+# No container: no stack started, another COMPOSE_PROJECT_NAME, or a stack
+# already stopped by down. Empty logs would prove nothing.
+[ -s "$work/containers" ] ||
+  cannot_check "No container for this stack: start it, and check before docker compose down."
+compose logs --no-color --no-log-prefix >"$work/logs" 2>"$work/errors" ||
+  cannot_check "docker compose logs failed: $(cat "$work/errors")"
+[ -s "$work/logs" ] || cannot_check "The services wrote no log line."
 
 found=0
 skipped=0
@@ -57,10 +75,21 @@ search() {
 }
 
 # Reads NAME=value lines, without running them: the file is data, not a
-# script. Quotes around the value are removed, as docker compose does.
+# script. As docker compose does, quotes around the value are removed, and
+# so is a comment after an unquoted value (a # after a space).
 values() {
-  sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)$/\1 \2/p' "$1" |
-    sed -e "s/ '\(.*\)'$/ \1/" -e 's/ "\(.*\)"$/ \1/'
+  awk '
+    /^[A-Za-z_][A-Za-z0-9_]*=/ {
+      name = $0; sub(/=.*/, "", name)
+      value = $0; sub(/^[^=]*=/, "", value)
+      if (value ~ /^".*"$/ || value ~ /^\047.*\047$/) {
+        value = substr(value, 2, length(value) - 2)
+      } else {
+        sub(/[ \t]+#.*$/, "", value)
+      }
+      print name " " value
+    }
+  ' "$1"
 }
 
 check() {
@@ -89,29 +118,36 @@ if [ -n "$extra_file" ]; then
   check <"$work/extra"
 fi
 
-# Shapes of tokens that no file holds. Extended regular expressions, one per
-# line, after the name reported.
+# SHAPES: tokens that no file holds, as extended regular expressions, one per
+# line after the name reported. A JSON token field set to "[REDACTED]" is
+# what the server writes on purpose (internal/logging), not a leak.
+cat >"$work/shapes" <<'EOF'
+github-token gh[opsur]_[A-Za-z0-9]{30,}
+discord-bot-token [MN][A-Za-z0-9_-]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}
+google-access-token ya29\.[A-Za-z0-9_-]{20,}
+google-refresh-token 1//[A-Za-z0-9_-]{20,}
+jwt eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}
+bearer-header [Bb]earer [A-Za-z0-9._~+/-]{16,}
+token-field "(access_token|refresh_token|id_token|token)" *: *"[^"[][^"]{7,}"
+connection-string-password [a-z][a-z0-9+.-]*://[^:/@ ]+:[^@/ ]+@
+password-hash \$argon2(id|i|d)\$
+EOF
 while read -r name pattern; do
   if grep -qE -- "$pattern" "$work/logs"; then
     echo "FOUND in the logs: $name"
     found=1
   fi
-done <<'EOF'
-github-token gh[opsur]_[A-Za-z0-9]{30,}
-discord-bot-token [MN][A-Za-z0-9_-]{23,}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,}
-bearer-header [Bb]earer [A-Za-z0-9._~+/-]{16,}
-token-field "(access_token|refresh_token|token)" *: *"[^"]{8,}"
-password-hash \$argon2(id|i|d)\$
-EOF
+done <"$work/shapes"
 
+shapes=$(wc -l <"$work/shapes")
 lines=$(wc -l <"$work/logs")
-searched="$searched values and 5 token shapes searched in $lines lines of logs"
+summary="$searched values and $shapes token shapes searched in $lines lines of logs"
 if [ "$found" -ne 0 ]; then
-  echo "Secrets found: $searched."
+  echo "Secrets found: $summary."
   exit 1
 fi
 if [ "$skipped" -ne 0 ]; then
-  echo "No secret found ($searched), but some values were too short to search."
+  echo "No secret found ($summary), but some values were too short to search."
   exit 1
 fi
-echo "No secret found: $searched."
+echo "No secret found: $summary."

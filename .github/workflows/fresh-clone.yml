@@ -58,40 +58,82 @@ jobs:
       # and Mobile CI builds it already. --wait returns once each service is
       # running, or healthy when it has a healthcheck.
       - name: Start the stack
+        id: start
         run: docker compose up -d --build --wait api connectors scheduler worker web
 
-      # A running product: an account is created and opens a session, which
-      # reads the workflows and the catalogue. The password and the session
-      # token are masked in the CI log, and kept in a file readable by the
-      # runner only, for the log checker.
+      # A running product, on its success and failure paths, where secrets
+      # leak most often: an account is created, a wrong password is refused,
+      # a session is opened and reads the workflows, the catalogue and the
+      # web page, a wrong token is refused, then the session is closed.
+      # The password, the token and the wrong values are masked in the CI
+      # log, and kept in a file readable by the runner only, for the log
+      # checker. The credentials go to curl through files, never on its
+      # command line.
       - name: Use the product
+        id: use
         run: |
           secrets="$RUNNER_TEMP/run-secrets"
           install -m 600 /dev/null "$secrets"
           password="$(openssl rand -hex 16)"
-          echo "::add-mask::$password"
+          wrong_password="$(openssl rand -hex 16)"
+          wrong_token="$(openssl rand -hex 32)"
+          for value in "$password" "$wrong_password" "$wrong_token"; do
+            echo "::add-mask::$value"
+          done
           email="fresh-clone-$GITHUB_RUN_ID@example.com"
-          body="{\"email\":\"$email\",\"password\":\"$password\"}"
+          credentials="$RUNNER_TEMP/credentials.json"
+          wrong_credentials="$RUNNER_TEMP/wrong-credentials.json"
+          install -m 600 /dev/null "$credentials"
+          install -m 600 /dev/null "$wrong_credentials"
+          jq -n --arg e "$email" --arg p "$password" '{email: $e, password: $p}' >"$credentials"
+          jq -n --arg e "$email" --arg p "$wrong_password" '{email: $e, password: $p}' >"$wrong_credentials"
 
-          curl --fail-with-body -sS -o /dev/null -H 'Content-Type: application/json' \
-            -d "$body" "$API/auth/register"
-          token="$(curl --fail-with-body -sS -H 'Content-Type: application/json' \
-            -d "$body" "$API/auth/token" | jq -er .token)"
+          # status METHOD URL [CURL ARGS…]: the HTTP status of the call.
+          status() {
+            curl -sS -o /dev/null -w '%{http_code}' -X "$1" "$2" "${@:3}"
+          }
+          expect() {
+            [ "$1" = "$2" ] || { echo "::error::$3: HTTP $1, want $2"; exit 1; }
+          }
+          json=(-H 'Content-Type: application/json')
+
+          expect "$(status POST "$API/auth/register" "${json[@]}" -d "@$credentials")" 201 "register"
+          expect "$(status POST "$API/auth/token" "${json[@]}" -d "@$wrong_credentials")" 401 "wrong password"
+          token="$(curl --fail-with-body -sS "${json[@]}" -d "@$credentials" "$API/auth/token" | jq -er .token)"
           echo "::add-mask::$token"
-          printf 'USER_PASSWORD=%s\nSESSION_TOKEN=%s\n' "$password" "$token" >"$secrets"
+          printf 'USER_PASSWORD=%s\nWRONG_PASSWORD=%s\nSESSION_TOKEN=%s\nWRONG_TOKEN=%s\n' \
+            "$password" "$wrong_password" "$token" "$wrong_token" >"$secrets"
 
-          curl --fail-with-body -sS -o /dev/null -H "Authorization: Bearer $token" "$API/workflows"
-          curl --fail-with-body -sS -o /dev/null "$API/about.json"
-          curl --fail-with-body -sS -o /dev/null http://localhost:4200/
+          # The token goes to curl through a header file, as the password.
+          header="$RUNNER_TEMP/authorization"
+          wrong_header="$RUNNER_TEMP/wrong-authorization"
+          install -m 600 /dev/null "$header"
+          install -m 600 /dev/null "$wrong_header"
+          printf 'Authorization: Bearer %s\n' "$token" >"$header"
+          printf 'Authorization: Bearer %s\n' "$wrong_token" >"$wrong_header"
 
-      # The values of .env, the password and the session token above, and the
-      # shapes of delegated tokens, in the logs of every service. The checker
-      # prints the names of what it finds, never a value.
+          expect "$(status GET "$API/workflows" -H "@$header")" 200 "workflows"
+          expect "$(status GET "$API/about.json")" 200 "catalogue"
+          expect "$(status GET http://localhost:4200/)" 200 "web page"
+          expect "$(status GET "$API/workflows" -H "@$wrong_header")" 401 "wrong token"
+          expect "$(status DELETE "$API/auth/session" -H "@$header")" 204 "sign out"
+          expect "$(status GET "$API/workflows" -H "@$header")" 401 "token after sign-out"
+
+      # The values of .env, the values of the run above, and the shapes of
+      # delegated tokens, in the logs of every service. The checker prints
+      # the names of what it finds, never a value.
       - name: No secret in the logs
         run: deploy/check-secret-logs.sh "$RUNNER_TEMP/run-secrets"
 
-      # Only the state of the services: their logs are never printed here,
-      # since they are what may hold a secret.
+      # When the stack does not start or does not answer, its logs explain
+      # why. They can be shown then: every value of .env is the public
+      # placeholder of .env.example, and the values of the run are masked.
+      # They are never shown when the search above fails, since they hold
+      # what it found.
+      - name: Show the logs of a stack that failed
+        if: failure() && (steps.start.outcome == 'failure' || steps.use.outcome == 'failure')
+        run: docker compose logs --no-color
+
       - name: Show the services
         if: failure()
         run: docker compose ps -a

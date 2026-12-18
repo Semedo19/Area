@@ -41,19 +41,41 @@ Une fois la stack lancée :
 commentées sont facultatives. Une PR qui ajoute une variable au compose l'ajoute aussi à `.env.example`, avec sa
 description ; `deploy/check-env-example.sh` vérifie qu'aucune ne manque.
 
-Après un run, cette commande vérifie qu'aucun secret n'apparaît dans les logs des services (SYS-SECRETS) :
+Après un run, **avant d'arrêter la stack**, cette commande vérifie qu'aucun secret n'apparaît dans les logs des
+services (SYS-SECRETS) :
 
 ```bash
 deploy/check-secret-logs.sh
 ```
 
-Elle cherche dans `docker compose logs` la valeur de chaque secret de `.env` (les variables dont le nom contient
-`PASSWORD`, `SECRET`, `TOKEN` ou `KEY`), ainsi que la forme des jetons qu'aucun fichier ne contient : jeton délégué
-GitHub, jeton de bot Discord, en-tête `Bearer`, champ JSON de jeton, hash de mot de passe. Un fichier en argument,
-une ligne `NOM=valeur` par secret, ajoute ceux qui n'existent qu'à l'exécution, comme un mot de passe d'utilisateur.
-Elle n'affiche que le nom de ce qu'elle trouve, jamais sa valeur, et échoue si elle trouve quelque chose. Le job
-« Fresh clone » de la CI la lance sur chaque PR qui touche un service : il part de `.env.example` inchangé, lance la
-stack sans le service `mobile`, crée un compte et ouvre une session.
+Elle lit les logs des conteneurs qui existent encore : un `docker compose down`, ou un conteneur recréé, efface ce
+qu'elle doit vérifier.
+
+Elle y cherche :
+- la valeur de chaque secret de `.env`, c'est-à-dire chaque variable dont le nom contient `PASSWORD`, `SECRET`,
+  `TOKEN` ou `KEY`. La règle est écrite en tête de `.env.example` : un secret nommé autrement n'est pas cherché ;
+- les secrets qui n'existent qu'à l'exécution, comme un mot de passe d'utilisateur, donnés dans un fichier en
+  argument, une ligne `NOM=valeur` par secret ;
+- la forme des jetons qu'aucun fichier ne contient : jetons GitHub, Discord et Google, JWT, en-tête `Bearer`, champ
+  JSON de jeton (sauf `"[REDACTED]"`, que le serveur écrit exprès), chaîne de connexion avec mot de passe, hash de
+  mot de passe.
+
+Elle n'affiche que le nom de ce qu'elle trouve, jamais sa valeur.
+
+| Code de sortie | Sens |
+|---|---|
+| 0 | aucun secret trouvé |
+| 1 | un secret trouvé, ou une valeur trop courte pour être cherchée (moins de 8 caractères) |
+| 2 | rien n'a pu être vérifié : fichier illisible, `docker compose` en échec, aucun conteneur ou aucune ligne de log |
+
+La preuve vaut pour le niveau de log utilisé. Avec `LOG_LEVEL=debug`, il faut la refaire.
+
+Le job « Fresh clone » de la CI la lance sur chaque PR qui touche un service, le compose, `deploy/` ou
+`.env.example` :
+1. il part de `.env.example` inchangé et lance la stack sans le service `mobile` ;
+2. il crée un compte, se fait refuser un mauvais mot de passe, ouvre une session, se fait refuser un mauvais jeton,
+   puis se déconnecte ;
+3. il lance la commande sur les logs, avec ces mots de passe et ces jetons en plus.
 
 Pour l'instant, le compose lance la base de données, joue les migrations, sert l'API et le client web, lance les
 connecteurs, le planificateur et le worker, et construit l'APK Android du client mobile.
