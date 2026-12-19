@@ -54,6 +54,11 @@ jobs:
         with:
           fetch-depth: 2
 
+      # Before anything else: every job of every CI workflow must be in the
+      # needs of its result, or the ruleset does not require it (#77).
+      - name: Every job required through result
+        run: bash .github/scripts/check-result-needs.sh
+
       - name: Server files changed
         id: diff
         env:
