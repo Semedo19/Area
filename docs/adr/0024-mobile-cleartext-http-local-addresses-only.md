@@ -24,14 +24,15 @@
   en avril 2021 (flutter/engine#25299 et commit `d968304` du SDK Dart, discutés dans flutter/flutter#72723).
 - Le test du 13/12 le confirme sur un vrai téléphone (§ Preuve) : l'APK release du compose s'est connecté en
   `http://`, mot de passe et jeton compris.
-- La cible de déploiement, et donc un serveur en HTTPS, ne sera décidée qu'à M3 (#111).
+- La cible de déploiement, et donc un serveur en HTTPS, n'était pas décidée quand cet ADR a été écrit : c'est
+  l'objet de l'ADR 0028.
 
 ## Options envisagées
 
 | Option | Pour | Contre |
 | ------ | ---- | ------ |
 | **`http://` seulement vers une adresse locale** : `localhost`, boucle locale, réseau privé ; `https://` partout ailleurs | l'APK du compose joint une stack locale, émulateur et téléphone sur le même Wi-Fi compris ; le jeton ne part jamais en clair vers une adresse publique ; une seule règle, testable, dans le code de l'app | le jeton passe en clair sur le réseau local, celui de la soutenance compris ; une liste d'adresses à tenir juste |
-| `https://` obligatoire en release, `http://` en debug et profile | le jeton ne circule jamais en clair hors du développement ; fidèle à l'intention de l'ADR 0004 | l'APK du compose ne joint aucune stack locale tant qu'aucun serveur HTTPS n'existe (#111, M3) ; la démo mobile de M2 passe par `flutter run` ; un certificat de confiance pour une stack locale demande un domaine ou une autorité installée sur chaque téléphone |
+| `https://` obligatoire en release, `http://` en debug et profile | le jeton ne circule jamais en clair hors du développement ; fidèle à l'intention de l'ADR 0004 | l'APK du compose ne joint aucune stack locale tant qu'aucun serveur HTTPS n'existe (ADR 0028) ; la démo mobile de M2 passe par `flutter run` ; un certificat de confiance pour une stack locale demande un domaine ou une autorité installée sur chaque téléphone |
 | `http://` partout, avec un avertissement dans l'app | le plus simple ; marche avec n'importe quelle adresse | le jeton peut passer en clair sur n'importe quel réseau, Internet compris ; un avertissement s'ignore |
 | Laisser les manifestes Android décider (état actuel) | aucun code | ne protège rien : prouvé inopérant pour `dart:io` (§ Preuve) |
 
@@ -65,7 +66,7 @@ Raisons qui ont tranché :
 - **La démo et l'usage local marchent avec l'APK du compose**, ce que le sujet demande, sans attendre le serveur de
   M3.
 - **Le jeton ne part jamais en clair vers une adresse publique**, là où il serait le plus exposé. Pour un vrai
-  déploiement, le serveur sera en HTTPS (#111), et l'app ne l'acceptera pas autrement.
+  déploiement, le serveur sera en HTTPS (ADR 0028), et l'app ne l'acceptera pas autrement.
 - **La règle est dans notre code** : elle se teste comme le reste du validateur, au lieu de reposer sur un réglage
   d'Android qui ne s'applique pas à Dart.
 
@@ -143,7 +144,7 @@ Pour rejouer : mêmes étapes, puis lire `docker compose logs api | grep 'reques
     d'accessibilité automatiques) ; la matrice de M1 (`decision/matrix-mobile.md`) n'est pas renotée, elle reste la
     trace de ce que nous savions alors.
 - **Neutres :**
-  - si l'équipe sert le produit en HTTPS (#111), il suffit de retirer l'exception locale pour passer à l'option
+  - si l'équipe sert le produit en HTTPS (ADR 0028), il suffit de retirer l'exception locale pour passer à l'option
     « `https://` obligatoire ».
 
 ## Sources
