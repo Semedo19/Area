@@ -57,8 +57,10 @@ jobs:
             run=$(gh run list --repo "$GITHUB_REPOSITORY" \
               --workflow "$workflow" --branch main --event push --limit 1 \
               --json status,conclusion,headSha \
-              --jq '.[0] | "\(.status) \(.conclusion) \(.headSha)"')
-            read -r status conclusion sha <<<"$run"
+              --jq '.[0] | "\(.status) \(.headSha) \(.conclusion)"')
+            # conclusion last: it stays empty while the run is not completed,
+            # and read would otherwise shift the SHA into it.
+            read -r status sha conclusion <<<"$run"
             echo "Last $workflow on main: $status $conclusion on $sha"
             if [ "$sha" != "$main" ]; then
               echo "$workflow has no run of $main yet, or a newer one: mirrored once the run of main succeeds"
