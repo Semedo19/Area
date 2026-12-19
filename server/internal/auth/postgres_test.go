@@ -3,25 +3,15 @@ package auth_test
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"area/server/internal/auth"
-	"area/server/internal/database"
-	"area/server/migrations"
+	"area/server/internal/database/databasetest"
 )
 
-// These tests need a real PostgreSQL, such as the one of compose.dev.yaml,
-// with the URLs of internal/database: they are skipped when one is unset.
-// The store runs as area_api, so that they also check its grants.
-const (
-	envMigratorURL = "TEST_DATABASE_URL"
-	envAPIURL      = "TEST_API_DATABASE_URL"
-)
+// These tests need a real PostgreSQL: databasetest skips them without one. The
+// store runs as area_api, so that they also check its grants.
 
 // argonHash is a well-formed hash: the database only accepts Argon2id.
 const argonHash = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g"
@@ -113,59 +103,9 @@ func TestPostgresStoreKeepsTouchesAndDeletesASession(t *testing.T) {
 	}
 }
 
-// postgresStore applies the migrations to an empty schema as area_migrator,
-// and returns a store on it that connects as area_api.
+// postgresStore returns a store on a fresh schema of the test database.
 func postgresStore(t *testing.T) (context.Context, *auth.PostgresStore) {
 	t.Helper()
-	migratorConfig := connConfigFromEnv(t, envMigratorURL)
-	apiConfig := connConfigFromEnv(t, envAPIURL)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	t.Cleanup(cancel)
-
-	schema := pgx.Identifier{fmt.Sprintf("test_auth_%d", time.Now().UnixNano())}.Sanitize()
-	migrator := connect(t, ctx, migratorConfig)
-	for _, sql := range []string{"CREATE SCHEMA " + schema, "GRANT USAGE ON SCHEMA " + schema + " TO area_api"} {
-		if _, err := migrator.Exec(ctx, sql); err != nil {
-			t.Fatalf("%s: %v", sql, err)
-		}
-	}
-	t.Cleanup(func() {
-		// t.Context is already cancelled during cleanup: use a fresh one.
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cleanupCancel()
-		if _, err := migrator.Exec(cleanupCtx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Errorf("drop schema: %v", err)
-		}
-	})
-
-	migratorConfig.RuntimeParams["search_path"] = schema
-	if _, err := database.Migrate(ctx, migratorConfig, migrations.FS); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	apiConfig.RuntimeParams["search_path"] = schema
-	return ctx, auth.NewPostgresStore(connect(t, ctx, apiConfig))
-}
-
-func connConfigFromEnv(t *testing.T, key string) *pgx.ConnConfig {
-	t.Helper()
-	url := os.Getenv(key)
-	if url == "" {
-		t.Skipf("%s is unset: no database to test against", key)
-	}
-	connConfig, err := pgx.ParseConfig(url)
-	if err != nil {
-		t.Fatalf("parse %s: %v", key, err)
-	}
-	return connConfig
-}
-
-// connect opens a connection, closed at the end of the test.
-func connect(t *testing.T, ctx context.Context, connConfig *pgx.ConnConfig) *pgx.Conn {
-	t.Helper()
-	conn, err := pgx.ConnectConfig(ctx, connConfig)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	return conn
+	ctx, api, _ := databasetest.Open(t)
+	return ctx, auth.NewPostgresStore(api)
 }

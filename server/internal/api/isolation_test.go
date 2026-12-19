@@ -9,11 +9,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
@@ -21,25 +19,18 @@ import (
 
 	"area/server/internal/api"
 	"area/server/internal/auth"
-	"area/server/internal/database"
+	"area/server/internal/database/databasetest"
 	"area/server/internal/logging"
 	"area/server/internal/runs"
 	"area/server/internal/subscriptions"
 	"area/server/internal/workflows"
-	"area/server/migrations"
 )
 
 // These tests check that a user never sees nor changes what belongs to
 // another one (#38), from the HTTP request to the rows of PostgreSQL: the
 // stores are those of the service, connected as area_api. Only the connectors
-// are faked.
-
-// The URLs of the test database, as in internal/database: without them, the
-// tests that need it are skipped.
-const (
-	envMigratorURL = "TEST_DATABASE_URL"
-	envAPIURL      = "TEST_API_DATABASE_URL"
-)
+// are faked. Without a database, databasetest skips them; the comparison with
+// the contract still runs.
 
 // isolationChecks proves, for each operation of the contract that needs a
 // session, that it stays within the account of that session.
@@ -298,7 +289,7 @@ type scene struct {
 // what opens a scene on it.
 func isolationScenes(t *testing.T) func(*testing.T) *scene {
 	t.Helper()
-	ctx, conn, migrator := isolationDatabase(t)
+	ctx, conn, migrator := databasetest.Open(t)
 	discard := slog.New(slog.DiscardHandler)
 	linker := &fakeLinker{}
 	server := api.NewServer(
@@ -422,62 +413,4 @@ func (s *scene) authorize(p person) string {
 func (s *scene) complete(p person, state string) *httptest.ResponseRecorder {
 	s.t.Helper()
 	return s.do(http.MethodPost, "/api/subscriptions/chat/complete", `{"state":"`+state+`","code":"the-code"}`, p.session...)
-}
-
-// isolationDatabase migrates a fresh schema of the test database. It returns
-// a connection to it as area_api, the role of the API, and one as the
-// migrator.
-func isolationDatabase(t *testing.T) (ctx context.Context, conn, migrator *pgx.Conn) {
-	t.Helper()
-	migratorConfig := connConfigFromEnv(t, envMigratorURL)
-	apiConfig := connConfigFromEnv(t, envAPIURL)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-	t.Cleanup(cancel)
-
-	schema := pgx.Identifier{fmt.Sprintf("test_isolation_%d", time.Now().UnixNano())}.Sanitize()
-	migrator = connect(t, ctx, migratorConfig)
-	for _, sql := range []string{"CREATE SCHEMA " + schema, "GRANT USAGE ON SCHEMA " + schema + " TO area_api", "SET search_path TO " + schema} {
-		if _, err := migrator.Exec(ctx, sql); err != nil {
-			t.Fatalf("%s: %v", sql, err)
-		}
-	}
-	t.Cleanup(func() {
-		// t.Context is already cancelled during cleanup: use a fresh one.
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cleanupCancel()
-		if _, err := migrator.Exec(cleanupCtx, "DROP SCHEMA "+schema+" CASCADE"); err != nil {
-			t.Errorf("drop schema: %v", err)
-		}
-	})
-
-	migratorConfig.RuntimeParams["search_path"] = schema
-	if _, err := database.Migrate(ctx, migratorConfig, migrations.FS); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-	apiConfig.RuntimeParams["search_path"] = schema
-	return ctx, connect(t, ctx, apiConfig), migrator
-}
-
-func connConfigFromEnv(t *testing.T, key string) *pgx.ConnConfig {
-	t.Helper()
-	url := os.Getenv(key)
-	if url == "" {
-		t.Skipf("%s is unset: no database to test against", key)
-	}
-	connConfig, err := pgx.ParseConfig(url)
-	if err != nil {
-		t.Fatalf("parse %s: %v", key, err)
-	}
-	return connConfig
-}
-
-// connect opens a connection, closed at the end of the test.
-func connect(t *testing.T, ctx context.Context, connConfig *pgx.ConnConfig) *pgx.Conn {
-	t.Helper()
-	conn, err := pgx.ConnectConfig(ctx, connConfig)
-	if err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = conn.Close(context.Background()) })
-	return conn
 }
