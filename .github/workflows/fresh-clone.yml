@@ -1,40 +1,60 @@
 name: Fresh clone
 
 # SYS-SECRETS: a fresh clone configured from .env.example starts a running
-# product, and no secret appears in the logs of its services. Runs when the
-# code of a service, the compose or the example file changes.
+# product, and no secret appears in the logs of its services. Starts on every
+# pull request and every push to main. On a pull request, runs only when the
+# code of a service, the compose or the example file changes (job changes); a
+# push to main runs everything. A paths filter here would leave the required
+# check "Fresh clone: CI" waiting forever on a pull request that does not
+# touch them, which could then never be merged (#77).
 on:
   pull_request:
-    paths:
-      - "server/**"
-      - "web/**"
-      - "contracts/openapi.yaml"
-      - "deploy/**"
-      - "compose.yaml"
-      - ".env.example"
-      - ".github/workflows/fresh-clone.yml"
   push:
     branches: [main]
-    paths:
-      - "server/**"
-      - "web/**"
-      - "contracts/openapi.yaml"
-      - "deploy/**"
-      - "compose.yaml"
-      - ".env.example"
-      - ".github/workflows/fresh-clone.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# On a pull request, a new push cancels the run still in progress. On main, a
+# run in progress is never cancelled; GitHub keeps only one waiting run per
+# group, so a third merge replaces the waiting run of the second. A run on
+# main checks everything, so the run of the third merge covers the second.
 concurrency:
   group: fresh-clone-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Says whether this workflow has work to do (.github/scripts/changed.sh). A
+  # job skipped by its if counts as passed for the ruleset.
+  changes:
+    name: "Fresh clone: changes"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      # Before anything else: every job of every CI workflow must be in the
+      # needs of its result, or the ruleset does not require it (#77).
+      - name: Every job required through result
+        run: bash .github/scripts/check-result-needs.sh
+
+      - name: Service files changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PATHS: '^(server/|web/|contracts/openapi\.yaml$|deploy/|compose\.yaml$|\.env\.example$|\.github/workflows/fresh-clone\.yml$|\.github/scripts/changed\.sh$)'
+        run: bash .github/scripts/changed.sh
+
   fresh-clone:
     name: Start from .env.example, no secret in the logs
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -141,3 +161,26 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  # The only job of this workflow that the ruleset protect-main requires
+  # (#77): every new job goes into its needs, or it is not required.
+  # always(): without it, a job that fails would skip this one, and a skipped
+  # job counts as passed. Fails on any result but success and skipped.
+  result:
+    name: "Fresh clone: CI"
+    needs: [changes, fresh-clone]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
