@@ -2,11 +2,11 @@ name: Fresh clone
 
 # SYS-SECRETS: a fresh clone configured from .env.example starts a running
 # product, and no secret appears in the logs of its services. Starts on every
-# pull request and every push to main, but runs only when the code of a
-# service, the compose or the example file changes (job changes). A paths
-# filter here would leave the required check "Fresh clone: CI" waiting forever
-# on a pull request that does not touch them, which could then never be merged
-# (#77).
+# pull request and every push to main. On a pull request, runs only when the
+# code of a service, the compose or the example file changes (job changes); a
+# push to main runs everything. A paths filter here would leave the required
+# check "Fresh clone: CI" waiting forever on a pull request that does not
+# touch them, which could then never be merged (#77).
 on:
   pull_request:
   push:
@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+# On a pull request, a new push cancels the run still in progress. On main, a
+# run in progress is never cancelled; GitHub keeps only one waiting run per
+# group, so a third merge replaces the waiting run of the second. A run on
+# main checks everything, so the run of the third merge covers the second.
 concurrency:
   group: fresh-clone-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -44,7 +48,6 @@ jobs:
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           PATHS: '^(server/|web/|contracts/openapi\.yaml$|deploy/|compose\.yaml$|\.env\.example$|\.github/workflows/fresh-clone\.yml$|\.github/scripts/changed\.sh$)'
         run: bash .github/scripts/changed.sh
 

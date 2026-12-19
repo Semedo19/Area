@@ -1,8 +1,9 @@
 name: Server CI
 
-# Starts on every pull request and every push to main, but checks only when
-# the server, what it is generated from or tested against, or this workflow
-# changes (job changes): the public contract (go generate), the database init
+# Starts on every pull request and every push to main. On a pull request,
+# checks only when the server, what it is generated from or tested against,
+# or this workflow changes (job changes); a push to main runs everything. The
+# files that count: the public contract (go generate), the database init
 # and the compose that starts it for the tests, and .env.example, which gives
 # the tests their placeholder passwords. A paths filter here would leave the
 # required check "Server: CI" waiting forever on a pull request that does not
@@ -23,8 +24,8 @@ permissions:
 # On a pull request, a new push cancels the run still in progress. On main, a
 # run in progress is never cancelled; GitHub keeps only one waiting run per
 # group, so a third merge replaces the waiting run of the second. The latest
-# merge always gets its run, which is the one the mirror reads. The weekly
-# run has its own group.
+# merge always gets its run, which is the one the mirror reads: it checks
+# everything, so it covers the replaced one. The weekly run has its own group.
 concurrency:
   group: server-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -37,8 +38,8 @@ defaults:
 
 jobs:
   # Says whether this workflow has work to do (.github/scripts/changed.sh);
-  # the weekly run always has. A job skipped by its if counts as passed for
-  # the ruleset.
+  # a push to main and the weekly run always have. A job skipped by its if
+  # counts as passed for the ruleset.
   changes:
     name: "Server: changes"
     runs-on: ubuntu-24.04
@@ -63,7 +64,6 @@ jobs:
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           PATHS: '^(server/|contracts/openapi\.yaml$|deploy/postgres/|compose\.yaml$|compose\.dev\.yaml$|\.env\.example$|\.github/workflows/server\.yml$|\.github/scripts/changed\.sh$)'
         run: bash .github/scripts/changed.sh
 

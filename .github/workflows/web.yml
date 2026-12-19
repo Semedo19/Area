@@ -1,10 +1,11 @@
 name: Web CI
 
-# Starts on every pull request and every push to main, but checks only when
-# the web client, the public contract it is generated from, or this workflow
-# changes (job changes). A paths filter here would leave the required check
-# "Web: CI" waiting forever on a pull request that does not touch web/, which
-# could then never be merged (#77).
+# Starts on every pull request and every push to main. On a pull request,
+# checks only when the web client, the public contract it is generated from,
+# or this workflow changes (job changes); a push to main runs everything. A
+# paths filter here would leave the required check "Web: CI" waiting forever
+# on a pull request that does not touch web/, which could then never be
+# merged (#77).
 on:
   pull_request:
   push:
@@ -14,8 +15,10 @@ on:
 permissions:
   contents: read
 
-# On a pull request, a new push cancels the run still in progress. On main,
-# every merge gets its own complete run.
+# On a pull request, a new push cancels the run still in progress. On main, a
+# run in progress is never cancelled; GitHub keeps only one waiting run per
+# group, so a third merge replaces the waiting run of the second. A run on
+# main checks everything, so the run of the third merge covers the second.
 concurrency:
   group: web-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -51,7 +54,6 @@ jobs:
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           PATHS: '^(web/|contracts/openapi\.yaml$|\.github/workflows/web\.yml$|\.github/scripts/changed\.sh$)'
         run: bash .github/scripts/changed.sh
 

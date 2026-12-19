@@ -144,7 +144,7 @@ Le ruleset `protect-main` est actif sur la branche par défaut depuis le 03/12/2
 | Approbation annulée à chaque nouveau push | un changement poussé après la revue doit être relu |
 | Push forcé interdit | l'historique de `main` ne se réécrit pas |
 | Suppression interdite | `main` ne peut pas être supprimée |
-| 6 checks CI obligatoires, ajoutés avec #77 | une PR dont la CI échoue ne peut pas être mergée |
+| 6 checks CI obligatoires (#77), ajoutés au ruleset juste après le merge de #274 | une PR dont la CI échoue ne peut pas être mergée |
 
 Décidé en équipe le 07/12/2026 (issue #16) : on garde ce ruleset tel quel. Seul ajout prévu, les checks CI obligatoires dès que la CI de chaque zone existe : #77, après #35, #55 et #65.
 
@@ -159,11 +159,15 @@ Le ruleset et les réglages du dépôt ne se modifient qu'avec les droits d'admi
 
 ### Les checks CI obligatoires
 
-Le ruleset exige un seul check par workflow de CI, émis par l'application GitHub Actions : `Server: CI`, `Web: CI`, `Mobile: CI`, `Contracts: CI`, `Fresh clone: CI` et `Secrets: CI`. Chacun est le dernier job de son workflow (`result`). Il attend tous les autres jobs et échoue si l'un d'eux a échoué ou a été annulé. Un job sauté compte comme réussi.
+Une fois #274 mergée, le ruleset exige un seul check par workflow de CI, émis par l'application GitHub Actions : `Server: CI`, `Web: CI`, `Mobile: CI`, `Contracts: CI`, `Fresh clone: CI` et `Secrets: CI`. Chacun est le dernier job de son workflow (`result`). Il attend tous les autres jobs et échoue si l'un d'eux a échoué ou a été annulé. Un job sauté compte comme réussi.
 
 **Pourquoi pas de filtre `paths`.** Un check obligatoire attend le résultat d'un job. Quand un filtre `paths` dans `on:` empêche le workflow de démarrer, ce résultat n'arrive jamais : le check reste en « Expected — Waiting for status to be reported » et la PR ne peut pas être mergée. Une PR de doc serait bloquée par toutes les CI de zone, et aucune PR ne touche toutes les zones à la fois. Le problème a été soulevé par Orion et Lucas dans #77, en revue de la CI mobile (#153).
 
-Chaque workflow démarre donc sur toutes les PR et sur chaque push vers `main`. Son premier job, `changes`, lance `.github/scripts/changed.sh`, qui liste les fichiers modifiés et dit si le workflow a du travail. Les autres jobs portent un `if:` et sont sautés sinon. `Secrets scan` n'a pas de job `changes` : il analyse tout l'historique à chaque contribution, puisqu'un secret peut arriver dans n'importe quel fichier.
+Chaque workflow démarre donc sur toutes les PR et sur chaque push vers `main`. Son premier job, `changes`, lance `.github/scripts/changed.sh`. Sur une PR, le script liste les fichiers modifiés et dit si le workflow a du travail. Les autres jobs portent un `if:` et sont sautés sinon.
+
+**Sur `main`, tout tourne.** Un push vers `main` lance tous les jobs de chaque workflow, sans détection. Le miroir vers le dépôt de rendu attend que les dernières CI mobile et serveur de `main` soient vertes. Avec la détection, une CI sautée serait verte sans rien tester : un merge A qui casse le mobile, suivi d'un merge B qui ne touche que la doc, partirait au rendu. Et comme GitHub ne garde qu'un run en attente par groupe de `concurrency`, un merge de doc pourrait remplacer le run en attente d'un merge mobile, qui ne serait alors jamais testé. Quand chaque run de `main` teste tout, le dernier couvre aussi ceux qu'il a remplacés. Signalé par Orion en revue de #274.
+
+`Secrets scan` n'a pas de job `changes` : il analyse tout l'historique à chaque contribution, puisqu'un secret peut arriver dans n'importe quel fichier.
 
 | | Retenu : `changes` + `result` par workflow | `changes` seul, chaque job obligatoire | Un seul workflow pour toute la CI | Aucun filtre |
 |---|---|---|---|---|
@@ -173,13 +177,15 @@ Chaque workflow démarre donc sur toutes les PR et sur chaque push vers `main`. 
 
 **Le piège de `if: always()`.** Sans lui, un job qui échoue fait sauter `result`, et un job sauté compte comme réussi : la PR rouge deviendrait mergeable. Avec `always()`, `result` tourne dans tous les cas.
 
-**Le script de détection se teste avec tout le reste.** Chaque `PATHS` liste aussi `.github/scripts/changed.sh` : une PR qui le modifie lance toutes les CI en entier. Sinon, un script cassé qui répondrait toujours « rien à faire » laisserait tous les checks verts.
+**Le script de détection se teste avec tout le reste.** Chaque `PATHS` liste aussi `.github/scripts/changed.sh` : une PR qui le modifie lance toutes les CI en entier. Sinon, un script cassé qui répondrait toujours « rien à faire » laisserait tous les checks verts. Pour la même raison, une expression `PATHS` invalide fait échouer le job au lieu de répondre « rien à faire », et un fichier déplacé hors d'une zone compte pour la zone qu'il quitte (`git diff --no-renames`).
 
 **Un job oublié dans les `needs:` de `result` bloque la PR.** Ce job ne serait plus obligatoire : il pourrait échouer sans empêcher le merge. `.github/scripts/check-result-needs.sh` vérifie, pour chaque workflow lancé par une PR, qu'il a un job `result` en `if: always()` et que tous ses autres jobs sont dans les `needs:` de `result`. Il tourne en premier dans chaque workflow : première étape du job `changes`, ou job `required` dans `Secrets scan`, que tous les autres jobs attendent. S'il échoue, le reste du workflow est sauté et `result` échoue. Il ne voit pas le ruleset : un nouveau workflow de CI doit toujours y être ajouté à la main.
 
 **Conséquences acceptées** :
 
-- chaque PR lance les six workflows, même sans travail : deux jobs de quelques secondes par workflow, sur des runners gratuits pour un dépôt public ;
+- chaque PR lance les six workflows, même sans travail : deux jobs de quelques secondes par workflow, sur des runners gratuits pour ce dépôt, qui est public ;
+- chaque merge lance toutes les CI en entier sur `main`, et le miroir attend le build de l'APK (environ 5 min) avant de partir ;
+- le dépôt de rendu, privé, exécute aussi ces workflows à chaque miroir, et ses minutes ne sont pas gratuites. Ses jobs ne démarrent déjà plus, pour un problème de facturation ou de limite de dépenses : à traiter dans une tâche à part ;
 - la liste des fichiers de chaque zone vit dans une expression régulière (`PATHS` du job `changes`), plus longue à relire que `paths:` ;
 - la vérification des `needs:` tourne six fois par PR, une par workflow, pour le même résultat, et retarde de quelques secondes le scan des secrets ;
 - elle lit les workflows avec `yq`, installé sur les runners GitHub mais pas figé par nous : une nouvelle version de l'image peut le changer.

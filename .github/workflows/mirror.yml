@@ -1,8 +1,9 @@
 name: Push mirror to epitech
 
 # main reaches the Epitech repository only while the mobile and server CIs are
-# green on it. Both start on every push to main, even when their checks are
-# skipped (#77): each push is mirrored once they succeed (workflow_run).
+# green on it. Both run every job on each push to main, with no detection of
+# the files changed (#77): a green run there is always a tested main, and each
+# push is mirrored once they succeed (workflow_run).
 on:
   workflow_run:
     workflows: ["Mobile CI", "Server CI"]
