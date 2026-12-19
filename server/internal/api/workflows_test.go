@@ -143,6 +143,14 @@ const mvpBody = `{
 		"else_reactions": [{"id": "node_4", "type": "chat.post", "params": {"text": "not a bug"}}]}
 }`
 
+// mvpServicesNotLinked are the errors of the activation of mvpBody by a user
+// who linked no service: one for each of its nodes but the condition, which
+// uses none.
+var mvpServicesNotLinked = []string{
+	"service_not_linked@trigger.type", "service_not_linked@node_2.type",
+	"service_not_linked@node_3.type", "service_not_linked@node_4.type",
+}
+
 func TestAWorkflowFromCreationToDeletion(t *testing.T) {
 	store := workflowstest.NewStore()
 	c := workflowClient(t, store, &fakeCatalogue{})
@@ -163,8 +171,7 @@ func TestAWorkflowFromCreationToDeletion(t *testing.T) {
 
 	// Activation needs every service of the workflow linked.
 	codes := validationCodes(t, c.do(http.MethodPost, path+"/activate", "", session...))
-	if !slices.Equal(codes, []string{"service_not_linked@trigger.type", "service_not_linked@node_2.type",
-		"service_not_linked@node_3.type", "service_not_linked@node_4.type"}) {
+	if !slices.Equal(codes, mvpServicesNotLinked) {
 		t.Fatalf("activate without subscriptions: %v", codes)
 	}
 	user := c.userID(session)

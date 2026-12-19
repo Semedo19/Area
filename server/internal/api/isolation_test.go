@@ -179,8 +179,8 @@ func checkActivateWorkflow(s *scene, op operation) {
 
 	codes := validationCodes(s.t, s.do(op.method, op.at(ofBob, uuid.Nil), "", s.bob.session...))
 
-	if len(codes) != 4 || slices.ContainsFunc(codes, func(code string) bool { return !strings.HasPrefix(code, "service_not_linked@") }) {
-		s.t.Fatalf("activation by bob, who linked no service: errors = %v, want service_not_linked on the 4 nodes", codes)
+	if !slices.Equal(codes, mvpServicesNotLinked) {
+		s.t.Fatalf("activation by bob, who linked no service: errors = %v, want %v", codes, mvpServicesNotLinked)
 	}
 }
 
