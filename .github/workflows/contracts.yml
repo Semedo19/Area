@@ -1,22 +1,14 @@
 name: Contracts CI
 
-# Runs only when a contract, the lint configuration or this workflow changes.
+# Starts on every pull request and every push to main, but lints only when a
+# contract, the lint configuration or this workflow changes (job changes). A
+# paths filter here would leave the required check "Contracts: CI" waiting
+# forever on a pull request that does not touch them, which could then never
+# be merged (#77).
 on:
   pull_request:
-    paths:
-      - "contracts/**"
-      - "server/contracts/**"
-      - "redocly.yaml"
-      - ".redocly.lint-ignore.yaml"
-      - ".github/workflows/contracts.yml"
   push:
     branches: [main]
-    paths:
-      - "contracts/**"
-      - "server/contracts/**"
-      - "redocly.yaml"
-      - ".redocly.lint-ignore.yaml"
-      - ".github/workflows/contracts.yml"
   workflow_dispatch:
 
 permissions:
@@ -29,8 +21,32 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Says whether this workflow has work to do (.github/scripts/changed.sh). A
+  # job skipped by its if counts as passed for the ruleset.
+  changes:
+    name: "Contracts: changes"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Contract files changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PATHS: '^(contracts/|server/contracts/|redocly\.yaml$|\.redocly\.lint-ignore\.yaml$|\.github/workflows/contracts\.yml$|\.github/scripts/changed\.sh$)'
+        run: bash .github/scripts/changed.sh
+
   lint:
     name: Lint OpenAPI contracts
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -58,3 +74,26 @@ jobs:
       # Dependabot does not see this version either (#158).
       - name: Lint
         run: npx -y @redocly/cli@2.44.0 lint --lint-config=error --format=github-actions
+
+  # The only job of this workflow that the ruleset protect-main requires
+  # (#77): every new job goes into its needs, or it is not required.
+  # always(): without it, a job that fails would skip this one, and a skipped
+  # job counts as passed. Fails on any result but success and skipped.
+  result:
+    name: "Contracts: CI"
+    needs: [changes, lint]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
