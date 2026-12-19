@@ -77,9 +77,9 @@ func TestPostgresStoreKeepsTheWorkflowsOfEachUser(t *testing.T) {
 		if err := call(); !errors.Is(err, workflows.ErrNotFound) {
 			t.Errorf("%s on the workflow of another user: got %v, want ErrNotFound", name, err)
 		}
-	}
-	if got, err := store.Get(ctx, bob, id); err != nil || got.Name != "theirs" || got.Version != 1 {
-		t.Fatalf("the workflow of bob = %+v, %v, want it untouched", got, err)
+		if got, err := store.Get(ctx, bob, id); err != nil || !reflect.DeepEqual(got, theirs) {
+			t.Fatalf("after %s by alice, the workflow of bob = %+v, %v, want it untouched", name, got, err)
+		}
 	}
 }
 
