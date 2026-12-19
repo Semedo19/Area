@@ -41,17 +41,30 @@ jobs:
       # run: the other one must be green too. Both run for each push: the
       # first to succeed finds the other running and skips; the second
       # mirrors.
+      #
+      # Each must be the run of the commit fetched above. Otherwise either
+      # GitHub has not created it yet, and a green run of the commit before
+      # would let an untested merge through, or a newer merge has its own run.
+      # Both cases skip: the completion of that run starts the mirror again.
       - name: Require green mobile and server CIs on main
         id: ci
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          main=$(git rev-parse refs/remotes/origin/main)
+          echo "main fetched at $main"
           for workflow in mobile.yml server.yml; do
             run=$(gh run list --repo "$GITHUB_REPOSITORY" \
               --workflow "$workflow" --branch main --event push --limit 1 \
-              --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
-            read -r status conclusion <<<"$run"
-            echo "Last $workflow on main: $status $conclusion"
+              --json status,conclusion,headSha \
+              --jq '.[0] | "\(.status) \(.conclusion) \(.headSha)"')
+            read -r status conclusion sha <<<"$run"
+            echo "Last $workflow on main: $status $conclusion on $sha"
+            if [ "$sha" != "$main" ]; then
+              echo "$workflow has no run of $main yet, or a newer one: mirrored once the run of main succeeds"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             case "$status" in
               completed)
                 test "$conclusion" = "success" ;;
