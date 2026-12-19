@@ -133,6 +133,10 @@ type Announcement = 'workflows.deleted' | 'workflows.vanished';
                     </mat-card-content>
                     <mat-card-actions class="card-actions">
                       <!-- Each action names its workflow for screen readers. -->
+                      <a mat-button [routerLink]="['/workflows', workflow.id, 'runs']">
+                        {{ 'workflows.runs' | transloco }}
+                        <span class="visually-hidden">{{ workflow.name }}</span>
+                      </a>
                       <a mat-button [routerLink]="['/workflows', workflow.id, 'edit']">
                         {{ 'workflows.edit' | transloco }}
                         <span class="visually-hidden">{{ workflow.name }}</span>
