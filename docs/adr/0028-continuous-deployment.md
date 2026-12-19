@@ -25,10 +25,10 @@
   partie de SYS-RELEASE : voir « Recoupement avec SYS-RELEASE ».
 - La CI construit déjà les images du serveur (job `images` de `server.yml`) mais ne les pousse nulle part. Le web
   est construit par `npm run build`, son image seulement par le compose. Aucun workflow ne déploie.
-- La CI mobile construit l'APK de release à chaque push sur `main` qui touche `mobile/`, et le dépose comme artefact
-  `area-mobile-apk` : conservé 7 jours, téléchargeable seulement avec un compte GitHub, dans une archive zip. Aucune
-  clé de signature ne lui est fournie : l'APK est signé par la clé de debug du runner, qui n'est pas conservée d'une
-  exécution à l'autre.
+- La CI mobile construit l'APK de release sur `main` (à chaque push qui touche `mobile/`, puis à chaque push avec
+  #274), et le dépose comme artefact `area-mobile-apk` : conservé 7 jours, téléchargeable seulement avec un compte
+  GitHub, dans une archive zip. Aucune clé de signature ne lui est fournie : l'APK est signé par la clé de debug du
+  runner, qui n'est pas conservée d'une exécution à l'autre.
 - Les retours OAuth arrivent sur `<API_PUBLIC_URL>/api/subscriptions/<service>/callback` (ADR 0016), une adresse à
   déclarer chez GitHub, Discord et Google. Google, pour Gmail et Google Calendar, refuse une adresse de retour en
   `http://` ou sur une IP brute, hors `localhost`. Le mobile refuse `http://` vers une adresse publique (ADR 0024).
@@ -118,11 +118,14 @@ Options écartées, pour ce projet :
   (`git merge-base --is-ancestor <sha> origin/main`), puis se place sur ce commit. Un commit qui n'est pas dans
   `main`, comme celui d'une PR jamais relue, est refusé : sans cette vérification, son compose tournerait sur la VM.
 - **Compose.** Un fichier de surcharge dans `deploy/` désigne ces images. La VM lance `docker compose pull`, puis
-  **`migrate` seul** (`docker compose run --rm migrate`). Tant qu'il n'a pas réussi, rien d'autre ne change et
-  l'ancienne version reste en ligne. Lancer directement `up` ne suffit pas : Compose remplace les anciens conteneurs
-  avant que `migrate` ait réussi, et une migration en échec arrêterait le produit (reproduit par Orion : `up --wait`
-  sort en erreur, l'ancienne API a disparu et la nouvelle reste à l'état `Created`). goose applique chaque migration
-  dans sa transaction (ADR 0017) : après un échec, la base garde les migrations passées avant, et le job échoue.
+  **`migrate` seul** (`docker compose run --rm migrate`). Tant qu'il n'a pas réussi, l'ancienne version reste en
+  ligne. Seule exception : si la configuration de `db` a changé, `run` recrée aussi le conteneur de la base, et
+  l'ancienne version la perd le temps du redémarrage. Le script s'arrête dès qu'une commande échoue, `pull`
+  compris : le compose garde ses `build:`, et un `run` après un `pull` raté construirait l'image sur la VM. Lancer
+  directement `up` ne suffit pas : Compose remplace les anciens conteneurs avant que `migrate` ait réussi, et une
+  migration en échec arrêterait le produit (reproduit par Orion : `up --wait` sort en erreur, l'ancienne API a
+  disparu et la nouvelle reste à l'état `Created`). goose applique chaque migration dans sa transaction
+  (ADR 0017) : après un échec, la base garde les migrations passées avant, et le job échoue.
   Si `migrate` réussit, la VM lance `docker compose up -d --wait --no-build` sur les services du serveur, le web et
   la base, **sans** le service `mobile` : la chaîne Android pèse plusieurs Go, et l'APK arrive déjà construit (voir
   « APK »). Les services attendent toujours `migrate`, qui n'a alors plus rien à appliquer. La surcharge retire les
@@ -145,11 +148,13 @@ Options écartées, pour ce projet :
   CI tournent en entier à chaque push sur `main`, même quand il ne touche que `deploy/` ou le workflow de
   déploiement : aucun déclencheur `push` n'est nécessaire.
 - **Commit déployé : la tête de `main`.** Le job lit la tête de `main` avant de vérifier les CI, comme
-  `mirror.yml`. Il vérifie ensuite que la dernière exécution de chacune des quatre CI sur `main` porte sur ce commit
-  et qu'elle est verte. Sinon, il s'arrête sans rien déployer, et la fin de l'exécution attendue le relance. Le
-  commit de la CI qui a déclenché le job n'est pas celui qu'on déploie : si la *Server CI* d'un merge A finissait
-  après la *Web CI* d'un merge B, A remplacerait B en ligne. Un seul déploiement à la fois (`concurrency` sans
-  annulation).
+  `mirror.yml`. Il vérifie ensuite que la dernière exécution **lancée par un `push`** de chacune des quatre CI sur
+  `main` porte sur ce commit et qu'elle est verte, comme le `--event push` de `mirror.yml`. Le run hebdomadaire de
+  *Server CI*, qui ne fait que l'audit des vulnérabilités, ne compte donc pas : vert, il masquerait un push rouge
+  sur le même commit. S'il manque un run vert de ce commit, le job s'arrête sans rien déployer, et la fin de
+  l'exécution attendue le relance. Le commit de la CI qui a déclenché le job n'est pas celui qu'on déploie : si la
+  *Server CI* d'un merge A finissait après la *Web CI* d'un merge B, A remplacerait B en ligne. Un seul déploiement
+  à la fois (`concurrency` sans annulation).
 - **Garde-fous du job.** Le filtre `branches: [main]` laisse passer une PR venue d'un fork depuis une branche nommée
   `main`, et le secret est cette fois une clé vers la production : le job porte donc ces deux conditions telles
   quelles, `github.repository == 'Semedo19/Area'` (jamais le miroir Epitech) et, sur `workflow_run`,
@@ -190,7 +195,10 @@ Options écartées, pour ce projet :
   revient pas en arrière : aucune de nos migrations n'a de section `Down`. Un ancien code peut donc tourner sur un
   schéma plus récent qui le refuse : avant #264, les connecteurs écrivaient les jetons en clair, ce que les
   contraintes de `00018` refusent désormais. Règle : le retour arrière n'est sûr que si aucune migration n'a été
-  ajoutée entre les deux commits ; sinon, on corrige par un nouveau commit.
+  ajoutée entre les deux commits ; sinon, on corrige par un nouveau commit. Un retour arrière ne renvoie pas
+  d'APK : sur un `workflow_dispatch`, l'étape « APK » est sautée, sinon elle enverrait le plus récent à côté d'un
+  serveur plus ancien. La VM garde l'APK qu'elle a, qui peut lui aussi être plus récent que le serveur : un écran
+  qui appelle un endpoint absent de l'ancien serveur reçoit alors une erreur.
 
 ### Recoupement avec SYS-RELEASE
 
@@ -266,9 +274,11 @@ ligne publique, sont suivis dans #113 (mise en œuvre, prévue le 28/12).
     workflow poussé sur une autre branche ne la lit pas. Mais qui fait merger un workflow sur `main` peut redéployer
     n'importe quel commit déjà déployé, y compris un ancien. `restrict` et la commande forcée l'empêchent d'obtenir
     un shell, d'ouvrir un tunnel ou de déployer un commit hors de `main`, pas de redéployer.
-  - **pendant un déploiement, l'ancienne version tourne quelques instants sur le nouveau schéma**, entre la réussite
-    de `migrate` et le remplacement des conteneurs. Une migration qui casse l'ancien code le ferait échouer pendant
-    ce temps. Nous l'acceptons : c'est le prix pour qu'une migration en échec n'arrête pas le produit.
+  - **l'ancienne version peut tourner sur un schéma plus récent.** Quand `migrate` réussit, c'est quelques instants,
+    entre sa fin et le remplacement des conteneurs. Quand il échoue, c'est jusqu'au correctif : si un déploiement
+    apporte deux migrations et que la seconde échoue, la première reste appliquée (voir « Compose »). Une migration
+    qui casse l'ancien code le ferait échouer pendant ce temps. Nous l'acceptons : c'est le prix pour qu'une
+    migration en échec n'arrête pas le produit.
   - **les tests ne portent pas sur les images poussées** : la CI teste le code, le workflow de déploiement construit
     les images du même commit. Un écart ne viendrait que d'un Dockerfile. Le job `images` construit ceux du serveur,
     et *Fresh clone* construit celui du web puis démarre toute la stack sauf `mobile` (#269), sur chaque PR qui
