@@ -17,13 +17,11 @@ import (
 func serve(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), newServer())
-	recorder := httptest.NewRecorder()
 	request := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	router.ServeHTTP(recorder, request)
-	return recorder
+	return serveChecked(t, router, request)
 }
 
 // apiError decodes an ApiError answer, the error format of the contract.
@@ -129,7 +127,8 @@ func TestRequestLogKeepsTheRoute(t *testing.T) {
 	var logs strings.Builder
 	router := api.NewRouter(logging.New(&logs, slog.LevelInfo), newServer())
 
-	router.ServeHTTP(httptest.NewRecorder(),
+	// Through serveChecked, as every answer of an operation of the contract.
+	serveChecked(t, router,
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/workflows/not-a-uuid", nil))
 
 	if !strings.Contains(logs.String(), `"route":"GET /api/workflows/{workflow_id}"`) {

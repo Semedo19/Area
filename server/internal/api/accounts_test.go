@@ -88,9 +88,7 @@ func (c *client) do(method, path, body string, headers ...string) *httptest.Resp
 	for i := 0; i+1 < len(headers); i += 2 {
 		request.Header.Set(headers[i], headers[i+1])
 	}
-	recorder := httptest.NewRecorder()
-	c.router.ServeHTTP(recorder, request)
-	return recorder
+	return serveChecked(c.t, c.router, request)
 }
 
 func credentials(email, password string) string {

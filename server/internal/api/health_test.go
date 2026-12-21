@@ -42,9 +42,7 @@ func serveHealth(t *testing.T, checker api.Health) *httptest.ResponseRecorder {
 	flows := workflows.NewService(workflowstest.NewStore(), &fakeCatalogue{}, discard)
 	server := api.NewServer(accounts, links, flows, runs.NewService(runstest.NewStore()), &fakeAbout{}, checker, webOrigin, discard)
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server)
-	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/health", nil))
-	return recorder
+	return serveChecked(t, router, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/health", nil))
 }
 
 type healthBody struct {
