@@ -1,6 +1,7 @@
 # 0016. Liaison OAuth2 d'un service terminée par le client, avec sa session
 
-- **Statut :** Proposé ; précisé par l'ADR 0019 : une Subscription Discord ne garde aucun jeton
+- **Statut :** Proposé ; précisé par l'ADR 0019 : une Subscription Discord ne garde aucun jeton ; repris par
+  l'ADR 0029 pour la connexion OIDC, avec un secret qui lie le `state` au client, faute de session à présenter
 - **Date :** 2026-12-07
 - **Décideurs :** Lucas (proposition, contrat v0), à valider par Orion (ADR 0008, serveur), Guillaume (client web) et
   Thiago (connecteurs)
@@ -121,5 +122,5 @@ Option écartée, pour ce projet :
     `state` expire. Il doit relancer la liaison.
 - **Neutres :**
   - durée de vie du `state` et adresses de retour des clients : configuration du serveur ;
-  - la connexion OIDC (#80) a le même problème si elle se termine au callback ; son ticket choisit le même modèle ou
-    un autre, par un ADR.
+  - la connexion OIDC a le même problème si elle se termine au callback : l'ADR 0029 reprend ce modèle, et lie en
+    plus le `state` au client qui a lancé le flux, puisqu'une connexion n'a pas de session à présenter.

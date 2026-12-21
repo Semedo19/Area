@@ -4,7 +4,9 @@
   client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019 ; complété par
   l'ADR 0013 : un `401` après le renouvellement, ou sur un jeton qu'on ne peut pas renouveler, met aussi la
   Subscription « à reconnecter » ; algorithme de hachage des mots de passe tranché par l'ADR 0020 (Argon2id) ;
-  chiffrement des jetons délégués au repos tranché par l'ADR 0027 (AES-256-GCM, clé des seuls connecteurs)
+  chiffrement des jetons délégués au repos tranché par l'ADR 0027 (AES-256-GCM, clé des seuls connecteurs) ; fin du
+  flux OIDC et remise de la session au mobile tranchées par l'ADR 0029 (le client termine, `state` lié au client qui
+  a lancé le flux)
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -113,9 +115,11 @@ GitHub n'en fait pas partie : son OAuth ne délivre pas de jeton d'identité OID
 
 - Le serveur mène le flux pour les deux clients : code d'autorisation avec PKCE, `state` et `nonce`. Il vérifie la
   signature du jeton d'identité, son émetteur, son audience, son expiration et le `nonce`. Les clients n'ont jamais de
-  secret Google.
-- Client OIDC générique, configuré par la découverte du fournisseur (`go-oidc`, ADR 0001). Ajouter un fournisseur ne
-  demande que de la configuration.
+  secret Google. Le callback ne connecte personne : il redirige vers le client, qui termine avec un secret lié au
+  `state` (ADR 0029).
+- Client OIDC générique, configuré par la découverte du fournisseur (`go-oidc`, ADR 0001). Changer de fournisseur ne
+  demande que de la configuration ; en servir deux à la fois changerait le contrat, dont les chemins ne portent pas
+  de fournisseur (ADR 0029).
 - Google est configuré dans un projet Google Cloud séparé de celui de Gmail et Calendar, avec les seuls scopes
   `openid`, `email` et `profile`. Ces scopes n'exigent pas la validation de l'app par Google : au plus une
   vérification de marque, si l'écran de consentement affiche un nom et un logo. L'évaluateur n'a pas à figurer parmi
@@ -221,7 +225,8 @@ Options écartées, pour ce projet :
   - algorithme de hachage des mots de passe : Argon2id, tranché par l'ADR 0020 ; confirmation des comptes locaux : #79 ;
   - chiffrement des jetons : tranché par l'ADR 0027 ; rotation de la clé : #107 ;
   - OAuth App ou GitHub App, bot Discord : tranchés par l'ADR 0019 (#26) ;
-  - remise de la session OIDC au client mobile : #80 et #99 ;
+  - remise de la session OIDC au client mobile : tranchée par l'ADR 0029 (secret de liaison dans le corps, session
+    rendue comme par `POST /auth/token`) ;
   - web et API sur la même origine, ou CORS : à fixer avec le Docker Compose ;
   - un workflow en pause reste actif : la règle « modification refusée tant que le workflow est actif » de l'ADR 0007
     s'applique toujours, sauf au réglage de la pause, qui se modifie pendant la pause (ADR 0010) ;

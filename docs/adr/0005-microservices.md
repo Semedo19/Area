@@ -2,7 +2,8 @@
 
 - **Statut :** Proposé ; modifié par l'ADR 0010 (droits en base : le planificateur crée aussi les runs) et par
   l'ADR 0016 (le client termine la liaison OAuth2) ; droits précisés par les ADR 0013, 0014 et 0017 ;
-  authentification des appels internes tranchée par l'ADR 0022 (un jeton par service appelant)
+  authentification des appels internes tranchée par l'ADR 0022 (un jeton par service appelant) ; précisé par
+  l'ADR 0029 : l'API parle elle-même au fournisseur OIDC, sans garder aucun de ses jetons
 - **Date :** 2026-12-03
 - **Décideurs :** Guillaume (proposition), à valider par Orion et Thiago (backend), et Orion et Lucas (base de données)
 - **Pourquoi un ADR :** le découpage fixe les programmes à développer, les échanges entre eux, les droits en base, le
@@ -61,6 +62,8 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River (`INSERT`, `SELECT`, 
 - seule l'API sert les clients. L'API reçoit le retour OAuth2 et redirige vers le client, qui termine la liaison
   auprès de l'API avec sa propre session ; l'API transmet alors le code et le vérificateur PKCE aux connecteurs
   (ADR 0016) ;
+- l'API mène elle-même la connexion OIDC avec le fournisseur d'identité : elle échange le code et vérifie le jeton
+  d'identité, puis jette les jetons du fournisseur sans les garder (ADR 0029) ;
 - seuls les connecteurs reçoivent la clé de chiffrement des jetons, et ils ne renvoient jamais de jeton.
 
 Raisons qui ont tranché :
