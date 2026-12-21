@@ -69,14 +69,18 @@ Précisions :
   pas le résultat.
 - **Seul le worker tient le bail** : le planificateur crée un client River sans file et ne le démarre pas, il ne
   participe pas à l'élection (`internal/scheduler`).
-- **Base arrêtée** : `hooks` lit `river_leader` dans la base, il échoue donc aussi, avec le code `unreachable`.
-  L'évaluateur voit deux entrées `failing` pour une seule panne : `database`, la cause, et `hooks`, qui ne peut plus
-  rien affirmer.
+- **Base arrêtée** : `hooks` lit `river_leader` dans la base, il échoue donc aussi. L'évaluateur voit deux entrées
+  `failing` pour une seule panne : `database`, la cause, et `hooks`, qui ne peut plus rien affirmer. Le code dépend de
+  la panne (précision de #102, mesurée) : `unreachable` quand la connexion est refusée tout de suite
+  (`docker compose stop db`), `timeout` quand la base ne répond plus sans refuser (`docker compose pause db`, réseau
+  coupé). Un pool de connexions de l'API saturé apparaît lui aussi comme un `timeout` de la base, et un jeton de
+  l'API refusé par les connecteurs comme `connectors` en `unreachable` : les journaux donnent la cause.
 - **Résultat gardé 2 secondes** : les appels qui arrivent dans les 2 secondes suivant une vérification reçoivent son
   résultat, et un seul jeu de vérifications tourne à la fois. Un flot d'appels anonymes coûte au plus une
   vérification toutes les 2 secondes à la base, aux connecteurs et, après #80, au fournisseur OIDC.
 - **Healthcheck du compose (#102)** : il vérifie que l'API sert, pas l'état de ses dépendances. Il accepte `200` et
-  `503`. `/api/health` reste le rapport détaillé, pour l'évaluateur et la supervision. Sinon, une panne d'un service
+  `503`. L'image de l'API n'a ni shell ni client HTTP : le programme lui-même fait la vérification
+  (`api healthcheck`), et le compose le lance. `/api/health` reste le rapport détaillé, pour l'évaluateur et la supervision. Sinon, une panne d'un service
   tiers ou une machine sans internet ferait échouer `docker compose up --wait`.
 
 - **Fournisseurs d'authentification** : seul le fournisseur OIDC est vérifié. GitHub et Discord donnent un accès
