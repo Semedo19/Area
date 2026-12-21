@@ -1,3 +1,5 @@
+import '../layout/readable_width.dart';
+
 import 'package:area_api/api.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -122,7 +124,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(_run?.workflowName ?? l10n.runTitle)),
-        body: SafeArea(
+        body: ReadableSafeArea(
           // Pulled down, the run is read again: a replayed run goes from
           // queued to its result without leaving the screen.
           child: RefreshIndicator(

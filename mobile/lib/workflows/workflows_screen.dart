@@ -1,3 +1,5 @@
+import '../layout/readable_width.dart';
+
 import 'package:area_api/api.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -105,7 +107,7 @@ class _WorkflowsScreenState extends State<WorkflowsScreen> {
           ),
         ],
       ),
-      body: SafeArea(child: _body(l10n)),
+      body: ReadableSafeArea(child: _body(l10n)),
     );
   }
 

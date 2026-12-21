@@ -1,3 +1,5 @@
+import '../layout/readable_width.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
@@ -63,7 +65,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
-      body: SafeArea(
+      body: ReadableSafeArea(
         child: Form(
           key: _formKey,
           child: ListView(

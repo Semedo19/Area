@@ -1,3 +1,5 @@
+import '../layout/readable_width.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_failure.dart';
@@ -67,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ],
       ),
-      body: SafeArea(
+      body: ReadableSafeArea(
         child: Form(
           key: _form,
           child: AutofillGroup(

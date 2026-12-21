@@ -1,3 +1,5 @@
+import 'layout/readable_width.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'l10n/app_localizations.dart';
@@ -84,7 +86,7 @@ class _NoServerScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: ReadableSafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(

@@ -1,3 +1,5 @@
+import '../layout/readable_width.dart';
+
 import 'package:area_api/api.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -150,7 +152,7 @@ class _WorkflowDetailScreenState extends State<WorkflowDetailScreen> {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(_workflow.name)),
-      body: SafeArea(
+      body: ReadableSafeArea(
         // Pulled down, the workflow and its runs are read again: a run goes
         // from queued to its result without leaving the screen.
         child: RefreshIndicator(
