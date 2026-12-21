@@ -127,7 +127,8 @@ func TestRequestLogKeepsTheRoute(t *testing.T) {
 	var logs strings.Builder
 	router := api.NewRouter(logging.New(&logs, slog.LevelInfo), newServer())
 
-	router.ServeHTTP(httptest.NewRecorder(),
+	// Through serveChecked, as every answer of an operation of the contract.
+	serveChecked(t, router,
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/workflows/not-a-uuid", nil))
 
 	if !strings.Contains(logs.String(), `"route":"GET /api/workflows/{workflow_id}"`) {

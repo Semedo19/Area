@@ -4,8 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/google/uuid"
 )
 
 // The answers that no other test of this package checked against the
@@ -28,26 +26,19 @@ func TestListsWithoutASessionAreUnauthenticated(t *testing.T) {
 	}
 }
 
-// The operations that no feature implements yet (notImplemented) answer the
-// 500 ApiError of the contract, with a session when they need one.
-func TestOperationsNotImplementedAnswerTheirError(t *testing.T) {
-	for _, op := range []struct {
-		name, method, path, body string
-		session                  bool
-	}{
-		{"confirmAccount", http.MethodPost, "/api/auth/confirm", `{"token":"a-token-from-a-link"}`, false},
-		{"resendConfirmation", http.MethodPost, "/api/auth/confirm/resend", `{"email":"someone@example.com"}`, false},
-		{"replayRun", http.MethodPost, "/api/runs/" + uuid.NewString() + "/replay", "", true},
-		{"deleteSubscription", http.MethodDelete, "/api/subscriptions/github", "", true},
+// The public operations that no feature implements yet (notImplementedYet)
+// answer the 500 ApiError of the contract. Those that need a session are
+// called by TestEveryOperationWithASessionIsChecked (isolation_test.go), with
+// no database, and checked there.
+func TestPublicOperationsNotImplementedAnswerTheirError(t *testing.T) {
+	for _, op := range []struct{ name, method, path, body string }{
+		{"confirmAccount", http.MethodPost, "/api/auth/confirm", `{"token":"a-token-from-a-link"}`},
+		{"resendConfirmation", http.MethodPost, "/api/auth/confirm/resend", `{"email":"someone@example.com"}`},
 	} {
 		t.Run(op.name, func(t *testing.T) {
 			c := newClient(t)
-			var session []string
-			if op.session {
-				session = c.webSession()
-			}
 
-			recorder := c.do(op.method, op.path, op.body, session...)
+			recorder := c.do(op.method, op.path, op.body)
 
 			if code, _ := apiError(t, recorder); recorder.Code != http.StatusInternalServerError || code != "internal_error" {
 				t.Fatalf("%s = %d %s, want 500 internal_error", op.name, recorder.Code, code)

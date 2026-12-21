@@ -56,22 +56,22 @@ var isolationChecks = map[string]func(*scene, operation){
 	"getRun":   request{success: http.StatusOK}.checkHidden,
 }
 
-// notImplementedYet lists the operations that answer 500 to everyone until a
-// feature implements them: they have nothing to check before that.
-var notImplementedYet = map[string]bool{
-	"deleteSubscription": true,
-	"replayRun":          true,
-}
-
 // The guard of the operations to come: one that is added to the contract, or
 // implemented, fails here until its isolation is checked.
 func TestEveryOperationWithASessionIsChecked(t *testing.T) {
 	c := newClient(t)
 	session := c.webSession()
 	operations := operationsWithASession(t)
+	// notImplementedYet (conformance_test.go) also lists operations without a
+	// session, which have no isolation to check.
+	waivedHere := 0
 	for _, op := range operations {
 		_, checked := isolationChecks[op.id]
-		if checked == notImplementedYet[op.id] {
+		_, waived := notImplementedYet[op.id]
+		if waived {
+			waivedHere++
+		}
+		if checked == waived {
 			t.Errorf("%s: want it either in isolationChecks, or in notImplementedYet while it answers 500", op.id)
 			continue
 		}
@@ -82,7 +82,7 @@ func TestEveryOperationWithASessionIsChecked(t *testing.T) {
 			t.Errorf("%s answers %d: it is implemented, move it from notImplementedYet to isolationChecks", op.id, got.Code)
 		}
 	}
-	if listed := len(isolationChecks) + len(notImplementedYet); listed != len(operations) {
+	if listed := len(isolationChecks) + waivedHere; listed != len(operations) {
 		t.Errorf("%d operations listed, want the %d of the contract that need a session", listed, len(operations))
 	}
 }

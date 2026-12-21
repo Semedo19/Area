@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -28,16 +29,26 @@ import (
 
 const contractPath = "../../../contracts/openapi.yaml"
 
-// contract is loaded once for the whole package.
-var contract = sync.OnceValues(func() (routers.Router, error) {
+// loadedContract is the contract and its router, loaded once for the whole
+// package by contract.
+type loadedContract struct {
+	doc    *openapi3.T
+	router routers.Router
+}
+
+var contract = sync.OnceValues(func() (loadedContract, error) {
 	doc, err := openapi3.NewLoader().LoadFromFile(contractPath)
 	if err != nil {
-		return nil, fmt.Errorf("load the contract: %w", err)
+		return loadedContract{}, fmt.Errorf("load the contract: %w", err)
 	}
-	if err := doc.Validate(openapi3.NewLoader().Context); err != nil {
-		return nil, fmt.Errorf("the contract is not valid: %w", err)
+	if err := doc.Validate(context.Background()); err != nil {
+		return loadedContract{}, fmt.Errorf("the contract is not valid: %w", err)
 	}
-	return legacy.NewRouter(doc)
+	router, err := legacy.NewRouter(doc)
+	if err != nil {
+		return loadedContract{}, fmt.Errorf("route the contract: %w", err)
+	}
+	return loadedContract{doc: doc, router: router}, nil
 })
 
 // checked records, for each operation, the kinds of answers checked against
@@ -67,11 +78,11 @@ func conform(t *testing.T, request *http.Request, body []byte, recorder *httptes
 // has no operation, and nothing to check: the router answers it with its own
 // 404 or 405, which routes_test.go covers.
 func divergence(request *http.Request, body []byte, recorder *httptest.ResponseRecorder) (string, error) {
-	router, err := contract()
+	loaded, err := contract()
 	if err != nil {
 		return "", err
 	}
-	route, params, err := router.FindRoute(request)
+	route, params, err := loaded.router.FindRoute(request)
 	if err != nil {
 		return "", nil
 	}
@@ -134,29 +145,42 @@ func serveChecked(t *testing.T, router http.Handler, request *http.Request) *htt
 	return recorder
 }
 
-// notImplemented lists the operations that always answer 500 "not implemented
-// yet" (server.go): they can have no success answer until a feature
-// implements them. Each one names its issue. Once an operation has a success
-// answer checked, its line must go: TestMain fails until it does, so that the
-// list never hides an operation that works.
-var notImplemented = map[string]string{
+// notImplementedYet lists the operations that answer 500 "not implemented
+// yet" to everyone (server.go), with the issue that implements each one. Two
+// checks read it: TestMain, which waives their success answer, and
+// TestEveryOperationWithASessionIsChecked (isolation_test.go), which waives
+// their isolation. Once an operation answers a success, its line must go:
+// both checks fail until it does.
+//
+// An operation added to the contract before its code (§ "Changer un
+// contrat") goes here too, with a failure answer checked: the coverage of
+// TestMain fails otherwise.
+var notImplementedYet = map[string]string{
 	"confirmAccount":     "#79",
 	"resendConfirmation": "#79",
-	"replayRun":          "#137",
+	"replayRun":          "no issue yet: the replay of ADR 0013",
 	"deleteSubscription": "no issue yet",
 }
 
 // missingAnswers lists the operations of the contract with no success or no
-// failure answer checked, in the order of the contract.
+// failure answer checked, and the entries of notImplementedYet that name no
+// operation, sorted.
 func missingAnswers() ([]string, error) {
-	doc, err := openapi3.NewLoader().LoadFromFile(contractPath)
+	loaded, err := contract()
 	if err != nil {
 		return nil, err
 	}
 	var missing []string
-	for _, path := range doc.Paths.InMatchingOrder() {
-		for method, operation := range doc.Paths.Value(path).Operations() {
+	known := map[string]bool{}
+	for _, path := range loaded.doc.Paths.InMatchingOrder() {
+		for method, operation := range loaded.doc.Paths.Value(path).Operations() {
+			known[operation.OperationID] = true
 			missing = append(missing, missingFor(method, path, operation.OperationID)...)
+		}
+	}
+	for id := range notImplementedYet {
+		if !known[id] {
+			missing = append(missing, fmt.Sprintf("%s: in notImplementedYet, but no operation of the contract", id))
 		}
 	}
 	slices.Sort(missing)
@@ -166,10 +190,10 @@ func missingAnswers() ([]string, error) {
 func missingFor(method, path, id string) []string {
 	var missing []string
 	answers := checked.answers[id]
-	issue, waived := notImplemented[id]
+	issue, waived := notImplementedYet[id]
 	switch {
 	case waived && answers["success"]:
-		missing = append(missing, fmt.Sprintf("%s %s (%s): it answers a success now, remove it from notImplemented (%s)",
+		missing = append(missing, fmt.Sprintf("%s %s (%s): it answers a success now, remove it from notImplementedYet (%s)",
 			method, path, id, issue))
 	case !waived && !answers["success"]:
 		missing = append(missing, fmt.Sprintf("%s %s (%s): no success answer checked", method, path, id))
@@ -202,10 +226,11 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// filtered tells whether only part of the tests ran (-run, -skip, -short):
+// filtered tells whether only part of the tests ran, or none (-run, -skip,
+// -short, -list):
 // the coverage of the contract is then not complete, and not checked.
 func filtered() bool {
-	for _, name := range []string{"test.run", "test.skip"} {
+	for _, name := range []string{"test.run", "test.skip", "test.list"} {
 		if f := flag.Lookup(name); f != nil && f.Value.String() != "" {
 			return true
 		}
