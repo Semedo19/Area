@@ -158,8 +158,8 @@ func serveChecked(t *testing.T, router http.Handler, request *http.Request) *htt
 var notImplementedYet = map[string]string{
 	"confirmAccount":     "#79",
 	"resendConfirmation": "#79",
-	"replayRun":          "no issue yet: the replay of ADR 0013",
-	"deleteSubscription": "no issue yet",
+	"replayRun":          "#281, the replay of ADR 0013",
+	"deleteSubscription": "#282",
 }
 
 // missingAnswers lists the operations of the contract with no success or no
