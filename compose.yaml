@@ -71,6 +71,16 @@ services:
         condition: service_completed_successfully
       connectors:
         condition: service_started
+    # Healthy as soon as the API serves: `api healthcheck` calls GET
+    # /api/health and accepts 200 and 503 (ADR 0026). A 503 names a failing
+    # dependency, which /api/health reports; a third-party outage must not
+    # fail `up --wait`. Its own timeout, 2 s, stays under the 3 s below.
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api", "healthcheck"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 30s
+      timeout: 3s
     restart: unless-stopped
 
   # The only service that calls third-party services and decrypts the
