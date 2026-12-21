@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
 	"area/server/internal/api"
@@ -71,24 +70,6 @@ func wantRunPage(t *testing.T, recorder *httptest.ResponseRecorder) runPage {
 	return page
 }
 
-// wantContractSchema fails unless the body of recorder follows the schema
-// name of the contract, so that the server and its description cannot
-// diverge.
-func wantContractSchema(t *testing.T, recorder *httptest.ResponseRecorder, name string) {
-	t.Helper()
-	contract, err := openapi3.NewLoader().LoadFromFile("../../../contracts/openapi.yaml")
-	if err != nil {
-		t.Fatalf("load the contract: %v", err)
-	}
-	var body any
-	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
-		t.Fatalf("body is not JSON: %v", err)
-	}
-	if err := contract.Components.Schemas[name].Value.VisitJSON(body); err != nil {
-		t.Fatalf("answer does not follow the %s schema of the contract: %v\n%s", name, err, recorder.Body)
-	}
-}
-
 // The criterion of #73: the history is read page by page, the latest first,
 // with the cursor of the previous page.
 func TestListRunsPagesThroughTheHistory(t *testing.T) {
@@ -102,7 +83,6 @@ func TestListRunsPagesThroughTheHistory(t *testing.T) {
 	latest := addRun(history, user, flow, 2, "running")
 
 	first := c.do(http.MethodGet, "/api/runs?limit=2", "", session...)
-	wantContractSchema(t, first, "RunPage")
 	page := wantRunPage(t, first)
 	if len(page.Items) != 2 || page.Items[0].ID != latest || page.Items[1].ID != middle || page.NextCursor == nil {
 		t.Fatalf("first page = %+v, want the 2 latest runs and a next cursor", page)
@@ -111,7 +91,6 @@ func TestListRunsPagesThroughTheHistory(t *testing.T) {
 		t.Fatalf("first page = %+v, want no finished_at for the running run, and the end of the failed one", page)
 	}
 	second := c.do(http.MethodGet, "/api/runs?limit=2&cursor="+*page.NextCursor, "", session...)
-	wantContractSchema(t, second, "RunPage")
 	page = wantRunPage(t, second)
 
 	if len(page.Items) != 1 || page.Items[0].ID != oldest || page.NextCursor != nil {
@@ -151,7 +130,6 @@ func TestRunsAreSeenOnlyByTheirOwner(t *testing.T) {
 	other := bearer(c.mobileLogin("bob@example.com", password))
 
 	empty := c.do(http.MethodGet, "/api/runs?workflow_id="+flow.String(), "", other...)
-	wantContractSchema(t, empty, "RunPage")
 	if page := wantRunPage(t, empty); len(page.Items) != 0 || page.NextCursor != nil {
 		t.Fatalf("bob's page = %+v, want no run", page)
 	}
@@ -272,7 +250,6 @@ func TestGetRunReturnsItsSteps(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("got %d %s, want 200", recorder.Code, recorder.Body)
 	}
-	wantContractSchema(t, recorder, "Run")
 	var got struct {
 		WorkflowName   string                       `json:"workflow_name"`
 		TriggerOutputs map[string]any               `json:"trigger_outputs"`

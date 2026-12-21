@@ -17,13 +17,11 @@ import (
 func serve(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), newServer())
-	recorder := httptest.NewRecorder()
 	request := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	router.ServeHTTP(recorder, request)
-	return recorder
+	return serveChecked(t, router, request)
 }
 
 // apiError decodes an ApiError answer, the error format of the contract.

@@ -26,13 +26,24 @@ import (
 )
 
 // fakeAbout stands for the connectors: it gives about, or fails with err.
+// Without about, it gives an empty catalogue in the format of the contract,
+// as the connectors would with no service registered: a zero About, with null
+// lists and no version, is no answer the connectors give.
 type fakeAbout struct {
-	about connectorsapi.About
+	about *connectorsapi.About
 	err   error
 }
 
 func (f *fakeAbout) About(context.Context) (connectorsapi.About, error) {
-	return f.about, f.err
+	if f.about != nil {
+		return *f.about, f.err
+	}
+	return connectorsapi.About{
+		SchemaVersion:      "1.0",
+		Languages:          []string{"en", "fr"},
+		Services:           []connectorsapi.AboutService{},
+		ConditionOperators: map[string][]connectorsapi.ConditionOperator{},
+	}, f.err
 }
 
 // getAbout calls GET /api/about.json, without a session, on an API that
@@ -41,10 +52,8 @@ func getAbout(t *testing.T, c api.Catalogue) *httptest.ResponseRecorder {
 	t.Helper()
 	flows := workflows.NewService(workflowstest.NewStore(), &fakeCatalogue{}, slog.New(slog.DiscardHandler))
 	server := newServerWithCatalogue(webOrigin, &fakeLinker{}, subscriptionstest.NewStore(), flows, c)
-	recorder := httptest.NewRecorder()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/about.json", nil)
-	api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server).ServeHTTP(recorder, request)
-	return recorder
+	return serveChecked(t, api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server), request)
 }
 
 // catalogueOfTheConnectors is the catalogue of the registry of the
@@ -62,7 +71,7 @@ func catalogueOfTheConnectors(t *testing.T) connectorsapi.About {
 func TestGetAboutServesTheCatalogueOfTheConnectors(t *testing.T) {
 	doc := catalogueOfTheConnectors(t)
 
-	recorder := getAbout(t, &fakeAbout{about: doc})
+	recorder := getAbout(t, &fakeAbout{about: &doc})
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d %s, want 200", recorder.Code, recorder.Body)
