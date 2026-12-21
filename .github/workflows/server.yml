@@ -51,9 +51,11 @@ jobs:
       run: ${{ steps.diff.outputs.run }}
     steps:
       # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      # The job pushes nothing: the token is not kept after the checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
+          persist-credentials: false
 
       # Before anything else: every job of every CI workflow must be in the
       # needs of its result, or the ruleset does not require it (#77).
