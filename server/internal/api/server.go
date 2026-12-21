@@ -71,3 +71,22 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
+
+// The OIDC login (#80, ADR 0029) is written by the next change: until then,
+// its four operations answer 500 like any other one not written yet.
+
+func (*Server) AuthorizeOidc(context.Context, publicapi.AuthorizeOidcRequestObject) (publicapi.AuthorizeOidcResponseObject, error) {
+	return publicapi.AuthorizeOidc500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) OidcCallback(context.Context, publicapi.OidcCallbackRequestObject) (publicapi.OidcCallbackResponseObject, error) {
+	return publicapi.OidcCallback500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) CompleteOidcSession(context.Context, publicapi.CompleteOidcSessionRequestObject) (publicapi.CompleteOidcSessionResponseObject, error) {
+	return publicapi.CompleteOidcSession500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) CompleteOidcToken(context.Context, publicapi.CompleteOidcTokenRequestObject) (publicapi.CompleteOidcTokenResponseObject, error) {
+	return publicapi.CompleteOidcToken500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}

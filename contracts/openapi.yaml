@@ -26,15 +26,18 @@ info:
     ## Session (ADR 0008)
 
     Une même session opaque est portée de deux façons, acceptées par les mêmes endpoints :
-    - **web** : cookie `HttpOnly`, `Secure`, `SameSite=Strict`, posé par `POST /auth/session`.
+    - **web** : cookie `HttpOnly`, `Secure`, `SameSite=Strict`, posé par `POST /auth/session`
+      ou `POST /auth/oidc/session`.
       Toute requête qui modifie des données doit aussi porter un en-tête `Origin` de la liste
       autorisée par le serveur, sinon `403` (`origin_not_allowed`) ;
-    - **mobile** : en-tête `Authorization: Bearer <jeton>`, jeton obtenu par `POST /auth/token`.
+    - **mobile** : en-tête `Authorization: Bearer <jeton>`, jeton obtenu par `POST /auth/token`
+      ou `POST /auth/oidc/token`.
 
     Une session expire après 14 jours sans activité, et au plus 30 jours après la connexion.
 
     Contrôle de l'`Origin` : il est exigé pour toute requête qui modifie des données (`POST`,
-    `PUT`, `DELETE`) et porte le cookie, ainsi que pour `POST /auth/session`. Les autres
+    `PUT`, `DELETE`) et porte le cookie, ainsi que pour `POST /auth/session`,
+    `POST /auth/oidc/session` et `POST /auth/oidc/authorize` pour le client `web`. Les autres
     requêtes ne le vérifient pas : le client mobile n'envoie pas d'`Origin`. Une requête qui
     porte à la fois le cookie et l'en-tête `Authorization` est refusée (`400`,
     `invalid_request`) : une requête n'agit jamais avec deux sessions.
@@ -59,7 +62,7 @@ servers:
   - url: /api
 tags:
   - name: auth
-    description: Compte local et session
+    description: Compte local, connexion OIDC et session
   - name: workflows
     description: Workflows, leur activation et le réglage de la pause
   - name: catalogue
@@ -274,6 +277,227 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/oidc/authorize:
+    post:
+      operationId: authorizeOidc
+      tags: [auth]
+      summary: Lancer une connexion OIDC
+      description: |
+        Prépare la connexion par le fournisseur OIDC (ADR 0008, ADR 0029) et renvoie l'adresse
+        de son écran de connexion, que le client ouvre dans le navigateur. Le serveur tire un
+        `state`, un `nonce`, un vérificateur PKCE et un secret de liaison, gardés 10 minutes
+        pour un seul usage. Le secret lie le `state` au client qui a lancé le flux : sans lui,
+        `POST /auth/oidc/session` et `POST /auth/oidc/token` refusent ce `state`. Un lien de
+        retour envoyé à quelqu'un d'autre ne connecte donc jamais son navigateur au compte de
+        l'expéditeur.
+
+        - `web` : le secret part dans le cookie `area_oidc`, que le JavaScript ne lit pas.
+          Comme `POST /auth/session`, la requête porte un en-tête `Origin` autorisé.
+        - `mobile` : le secret part dans `binding`, que l'application garde en mémoire
+          jusqu'au retour.
+
+        Le fournisseur revient ensuite sur `GET /auth/oidc/callback`, qui redirige vers le
+        client. Adresse à déclarer chez le fournisseur :
+        `<adresse publique>/api/auth/oidc/callback`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthorizeInput"
+      responses:
+        "200":
+          description: Adresse de l'écran de connexion du fournisseur.
+          headers:
+            Set-Cookie:
+              description: |
+                Pour `web` seulement :
+                `area_oidc=<secret>; Path=/api/auth/oidc; Max-Age=600; HttpOnly; Secure; SameSite=Strict`.
+                `Path=/api/auth/oidc` : le navigateur ne l'envoie qu'aux opérations OIDC. Il n'est
+                pas effacé à la fin du flux : il expire seul, et son `state` ne sert qu'une fois.
+                Lancer une autre connexion le remplace : celle d'un autre onglet échoue alors en
+                `invalid_oauth_state`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OidcAuthorization"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OidcNotConfigured"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/IdentityProviderUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/oidc/callback:
+    get:
+      operationId: oidcCallback
+      tags: [auth]
+      summary: Retour du fournisseur OIDC
+      description: |
+        Adresse à déclarer chez le fournisseur : `<adresse publique>/api/auth/oidc/callback`.
+
+        Appelé par le navigateur, au retour de l'écran de connexion. Ce retour ne connecte
+        **personne** et n'appelle pas le fournisseur : il redirige vers le client choisi à
+        `POST /auth/oidc/authorize`, qui termine par `POST /auth/oidc/session` (web) ou
+        `POST /auth/oidc/token` (mobile), avec le secret de liaison (ADR 0029).
+
+        Le résultat passe dans le **fragment** de l'adresse, jamais dans la query, comme pour
+        `GET /subscriptions/{service}/callback` : le client le lit, puis l'efface de l'adresse
+        (`history.replaceState`).
+      security: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: code
+          in: query
+          description: Absent si l'utilisateur a refusé.
+          schema:
+            type: string
+        - name: error
+          in: query
+          description: |
+            Code d'erreur OAuth2 du fournisseur. L'API ne relaie au client que les codes
+            standard (`access_denied`, `invalid_request`, `unauthorized_client`,
+            `unsupported_response_type`, `invalid_scope`, `server_error`,
+            `temporarily_unavailable`) et remplace tout autre valeur par `server_error`. Le
+            client l'affiche comme une donnée, jamais comme du HTML.
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Retour vers le client, que la connexion ait été acceptée ou non.
+          headers:
+            Location:
+              description: |
+                Adresse de retour du client, fixée par la configuration du serveur :
+                `<adresse du web>/login/callback` pour `web`,
+                `eu.area.mobile://auth/callback` pour `mobile`. Elle est suivie du fragment
+                `#state=…&code=…`, ou de `#error=…` si l'utilisateur a refusé.
+              schema:
+                type: string
+        "400":
+          description: |
+            `state` inconnu ou expiré (`invalid_oauth_state`) : le client à qui revenir n'est
+            pas connu, la réponse ne redirige donc pas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          $ref: "#/components/responses/OidcNotConfigured"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/oidc/session:
+    post:
+      operationId: completeOidcSession
+      tags: [auth]
+      summary: Terminer une connexion OIDC (web)
+      description: |
+        Appelé par le client web après la redirection du callback, avec le cookie `area_oidc`
+        posé par `POST /auth/oidc/authorize` et un en-tête `Origin` autorisé. Le serveur
+        consomme le `state` seulement s'il a été ouvert pour `web` avec ce secret, échange le
+        code, vérifie le jeton d'identité (signature, émetteur, audience, expiration,
+        `nonce`), puis, selon l'ADR 0008 :
+        - identité connue : session sur son compte ;
+        - identité inconnue, e-mail libre : compte créé sans mot de passe, puis session ;
+        - identité inconnue, e-mail d'un compte existant : `409 email_already_registered`.
+          L'utilisateur se connecte avec son mot de passe, puis relie le fournisseur depuis
+          ses paramètres (#81).
+
+        Comme `POST /auth/session`, la session est posée dans le cookie `area_session`, et
+        celle que le navigateur avait déjà est supprimée. Aucun jeton du fournisseur n'est
+        gardé.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OidcCompletion"
+      responses:
+        "204":
+          description: Session ouverte.
+          headers:
+            Set-Cookie:
+              description: |
+                `area_session=<jeton>; Path=/api; Max-Age=2592000; HttpOnly; Secure; SameSite=Strict`,
+                comme `POST /auth/session`.
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/OidcCompletionRefused"
+        "403":
+          description: |
+            Compte non confirmé (`account_not_confirmed`) ou désactivé (`account_disabled`), ou
+            en-tête `Origin` refusé (`origin_not_allowed`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          $ref: "#/components/responses/OidcNotConfigured"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/IdentityProviderUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/oidc/token:
+    post:
+      operationId: completeOidcToken
+      tags: [auth]
+      summary: Terminer une connexion OIDC (mobile)
+      description: |
+        Appelé par le client mobile après la redirection du callback, avec le `binding` reçu
+        de `POST /auth/oidc/authorize`. Mêmes vérifications et même rattachement que
+        `POST /auth/oidc/session`, pour un `state` ouvert pour `mobile`. Comme
+        `POST /auth/token`, le jeton de la session est renvoyé dans le corps, à ranger dans le
+        stockage chiffré d'Android (ADR 0008).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OidcTokenInput"
+      responses:
+        "200":
+          description: Session ouverte.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionToken"
+        "400":
+          $ref: "#/components/responses/OidcCompletionRefused"
+        "403":
+          description: Compte non confirmé (`account_not_confirmed`) ou désactivé (`account_disabled`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          $ref: "#/components/responses/OidcNotConfigured"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/IdentityProviderUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
   /me:
@@ -901,11 +1125,11 @@ components:
       type: apiKey
       in: cookie
       name: area_session
-      description: Session du client web, posée par `POST /auth/session`.
+      description: Session du client web, posée par `POST /auth/session` ou `POST /auth/oidc/session`.
     bearer:
       type: http
       scheme: bearer
-      description: Session du client mobile, obtenue par `POST /auth/token`.
+      description: Session du client mobile, obtenue par `POST /auth/token` ou `POST /auth/oidc/token`.
   parameters:
     WorkflowId:
       name: workflow_id
@@ -1006,6 +1230,34 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
+    OidcNotConfigured:
+      description: |
+        Aucun fournisseur OIDC n'est configuré sur ce serveur (`not_found`) : seule la
+        connexion par mot de passe est possible.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    OidcCompletionRefused:
+      description: |
+        - `invalid_oauth_state` : `state` inconnu, expiré ou déjà utilisé, ouvert pour l'autre
+          client, ou secret de liaison absent ou différent. Le `state` n'est pas consommé.
+        - `oauth_exchange_failed` : le fournisseur refuse le code, ou son jeton d'identité ne
+          passe pas une vérification, ou ne donne pas d'e-mail.
+        - `invalid_request` : requête mal formée.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    IdentityProviderUnavailable:
+      description: |
+        Le fournisseur OIDC est injoignable, ou répond par une erreur de son côté
+        (`identity_provider_unavailable`). Réessayer plus tard ; la connexion par mot de passe
+        reste possible.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
   schemas:
     Health:
       type: object
@@ -1086,8 +1338,8 @@ components:
         | ---- | ------ | ---- |
         | `invalid_request` | 400 | JSON illisible, champ manquant ou d'un mauvais type |
         | `invalid_confirmation_token` | 400 | lien de confirmation inconnu, expiré ou déjà utilisé |
-        | `invalid_oauth_state` | 400 | `state` OAuth2 inconnu, expiré, déjà utilisé, ou ouvert par un autre utilisateur |
-        | `oauth_exchange_failed` | 400 | le fournisseur refuse le code d'autorisation |
+        | `invalid_oauth_state` | 400 | `state` OAuth2 ou OIDC inconnu, expiré, déjà utilisé, ouvert par un autre utilisateur, ou sans son secret de liaison (ADR 0029) |
+        | `oauth_exchange_failed` | 400 | le fournisseur refuse le code d'autorisation, ou son jeton d'identité est refusé |
         | `unauthenticated` | 401 | session absente, expirée ou supprimée |
         | `invalid_credentials` | 401 | e-mail ou mot de passe incorrect |
         | `origin_not_allowed` | 403 | en-tête `Origin` refusé, session par cookie |
@@ -1106,6 +1358,7 @@ components:
         | `too_many_requests` | 429 | trop de tentatives, réessayer plus tard |
         | `internal_error` | 500 | erreur inattendue du serveur |
         | `connectors_unavailable` | 503 | service des connecteurs injoignable |
+        | `identity_provider_unavailable` | 503 | fournisseur OIDC injoignable |
       enum:
         - invalid_request
         - invalid_confirmation_token
@@ -1129,6 +1382,7 @@ components:
         - too_many_requests
         - internal_error
         - connectors_unavailable
+        - identity_provider_unavailable
     ValidationErrors:
       type: object
       additionalProperties: false
@@ -1688,6 +1942,46 @@ components:
           type: string
           format: uri
           description: Page de consentement du fournisseur, à ouvrir dans le navigateur.
+    OidcAuthorization:
+      type: object
+      additionalProperties: false
+      required: [authorization_url]
+      properties:
+        authorization_url:
+          type: string
+          format: uri
+          description: Écran de connexion du fournisseur, à ouvrir dans le navigateur.
+        binding:
+          type: string
+          description: |
+            Secret de liaison, présent pour `mobile` seulement (le web le reçoit dans le cookie
+            `area_oidc`). À renvoyer tel quel à `POST /auth/oidc/token` ; jamais écrit sur le
+            disque ni dans les logs.
+    OidcCompletion:
+      type: object
+      additionalProperties: false
+      required: [state, code]
+      properties:
+        state:
+          type: string
+          description: Repris tel quel du fragment de la redirection du callback.
+        code:
+          type: string
+          description: Code d'autorisation, repris tel quel du fragment de la redirection du callback.
+    OidcTokenInput:
+      type: object
+      additionalProperties: false
+      required: [state, code, binding]
+      properties:
+        state:
+          type: string
+          description: Repris tel quel du fragment de la redirection du callback.
+        code:
+          type: string
+          description: Code d'autorisation, repris tel quel du fragment de la redirection du callback.
+        binding:
+          type: string
+          description: Secret de liaison reçu de `POST /auth/oidc/authorize`.
     RunStatus:
       type: string
       description: |

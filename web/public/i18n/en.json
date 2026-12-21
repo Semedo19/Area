@@ -99,7 +99,8 @@
       "node_removed": "The failed step is no longer in the workflow: it cannot be replayed.",
       "too_many_requests": "Too many attempts. Try again in a few minutes.",
       "internal_error": "The server ran into an error. Try again later.",
-      "connectors_unavailable": "Connected services are temporarily unavailable."
+      "connectors_unavailable": "Connected services are temporarily unavailable.",
+      "identity_provider_unavailable": "The external sign-in service is temporarily unavailable. Try again later, or log in with your password."
     },
     "validation": {
       "invalid_email": "Invalid email address.",
