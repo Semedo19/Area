@@ -44,7 +44,9 @@
     "services": "Mes services",
     "callback": "Liaison d'un service",
     "builder": "Nouveau workflow",
-    "editWorkflow": "Modifier le workflow"
+    "editWorkflow": "Modifier le workflow",
+    "workflowRuns": "Historique du workflow",
+    "run": "Détail d'une exécution"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -150,7 +152,8 @@
     "deleteActive": "Désactivez d'abord le workflow pour le supprimer.",
     "deleted": "« {{name}} » a été supprimé.",
     "pausedOff": "Un service utilisé est à reconnecter : ce workflow restera en pause une fois activé, tant que le service n'est pas reconnecté.",
-    "vanished": "« {{name}} » n'existe plus : il a été supprimé ailleurs."
+    "vanished": "« {{name}} » n'existe plus : il a été supprimé ailleurs.",
+    "runs": "Historique"
   },
   "services": {
     "title": "Mes services",
@@ -234,5 +237,77 @@
     "reload": "Recharger le workflow (vos changements non enregistrés seront perdus)",
     "deactivate": "Désactiver le workflow",
     "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris."
+  },
+  "runs": {
+    "back": "Retour à mes workflows",
+    "listTitle": "Historique",
+    "forWorkflow": "Exécutions de « {{name}} », de la plus récente à la plus ancienne.",
+    "loading": "Chargement de l'historique",
+    "refresh": "Actualiser",
+    "more": "Afficher les suivantes",
+    "empty": "Ce workflow n'a pas encore été exécuté. Une exécution apparaît ici dès que son déclencheur se produit.",
+    "started": "Démarrée le {{date}}",
+    "finished": "Terminée le {{date}}",
+    "notFinished": "Pas encore terminée",
+    "workflowGone": "Ce workflow n'existe pas ou a été supprimé.",
+    "runGone": "Cette exécution n'existe pas ou a été supprimée avec son workflow.",
+    "status": {
+      "queued": "En file",
+      "running": "En cours",
+      "retrying": "Nouvel essai prévu",
+      "succeeded": "Réussie",
+      "failed": "Échouée",
+      "held": "En attente",
+      "ignored": "Ignorée"
+    },
+    "heldNotice": "Un service utilisé est à reconnecter : l'exécution reprendra ensuite.",
+    "toServices": "Voir mes services",
+    "detailTitle": "Exécution de « {{name}} »",
+    "toHistory": "Retour à l'historique",
+    "steps": "Étapes",
+    "trigger": "Déclencheur",
+    "reaction": "Réaction",
+    "condition": "Condition",
+    "step": {
+      "succeeded": "Réussie",
+      "failed": "Échouée",
+      "skipped": "Non exécutée"
+    },
+    "triggered": "Détecté",
+    "attempts": {
+      "one": "{{count}} essai",
+      "other": "{{count}} essais"
+    },
+    "noSteps": "Aucune étape n'a encore de résultat.",
+    "skippedHint": "Une étape précédente a échoué.",
+    "branch": {
+      "then": "Branche suivie : si vrai",
+      "else": "Branche suivie : sinon"
+    },
+    "leftMissing": "La donnée à comparer manquait.",
+    "missingValues": "Données manquantes, remplacées par un texte vide : {{names}}",
+    "data": "Données publiées",
+    "technical": "Détail technique",
+    "yes": "Oui",
+    "no": "Non",
+    "emptyValue": "(vide)",
+    "errors": {
+      "service_unavailable": "Le service a rencontré une erreur.",
+      "rate_limited": "Le service a reçu trop de requêtes.",
+      "network_error": "La connexion au service a échoué.",
+      "timeout": "Le service n'a pas répondu à temps.",
+      "connectors_unavailable": "Le serveur n'a pas pu exécuter l'étape : un de ses composants était momentanément indisponible.",
+      "missing_value": "Une donnée nécessaire manquait pour un paramètre.",
+      "invalid_response": "Le service a donné une réponse inattendue.",
+      "bad_request": "Le service a refusé la demande. Vérifiez les paramètres de l'étape.",
+      "forbidden": "Le service a refusé l'accès, ou il n'est pas relié.",
+      "not_found": "L'élément visé n'existe pas ou plus dans le service.",
+      "token_rejected": "Le service n'accepte plus l'accès donné : reconnectez-le.",
+      "node_removed": "L'étape en échec ne fait plus partie du workflow.",
+      "worker_lost": "L'exécution a été interrompue par un arrêt du serveur.",
+      "invalid_params": "Les paramètres de l'étape ne sont pas valides.",
+      "unknown_node_type": "Ce type d'étape n'est plus disponible."
+    },
+    "retryPlanned": "Un nouvel essai est prévu."
   }
 }

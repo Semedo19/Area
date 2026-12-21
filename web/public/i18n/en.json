@@ -44,7 +44,9 @@
     "services": "My services",
     "callback": "Linking a service",
     "builder": "New workflow",
-    "editWorkflow": "Edit the workflow"
+    "editWorkflow": "Edit the workflow",
+    "workflowRuns": "Workflow history",
+    "run": "Run details"
   },
   "auth": {
     "email": "Email address",
@@ -150,7 +152,8 @@
     "deleteActive": "Turn the workflow off first to delete it.",
     "deleted": "“{{name}}” was deleted.",
     "pausedOff": "A service it uses needs to be reconnected: this workflow will stay paused once turned on, until the service is reconnected.",
-    "vanished": "“{{name}}” no longer exists: it was deleted elsewhere."
+    "vanished": "“{{name}}” no longer exists: it was deleted elsewhere.",
+    "runs": "History"
   },
   "services": {
     "title": "My services",
@@ -234,5 +237,77 @@
     "reload": "Reload the workflow (your unsaved changes will be lost)",
     "deactivate": "Turn the workflow off",
     "editNotice": "Once saved, the workflow stays off. Turning it on checks it again, linked services included."
+  },
+  "runs": {
+    "back": "Back to my workflows",
+    "listTitle": "History",
+    "forWorkflow": "Runs of “{{name}}”, the latest first.",
+    "loading": "Loading the history",
+    "refresh": "Refresh",
+    "more": "Show more",
+    "empty": "This workflow has not run yet. A run appears here as soon as its trigger happens.",
+    "started": "Started on {{date}}",
+    "finished": "Finished on {{date}}",
+    "notFinished": "Not finished yet",
+    "workflowGone": "This workflow does not exist or was deleted.",
+    "runGone": "This run does not exist or was deleted with its workflow.",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "retrying": "Retry planned",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "held": "On hold",
+      "ignored": "Ignored"
+    },
+    "heldNotice": "A service it uses must be reconnected: the run will then resume.",
+    "toServices": "See my services",
+    "detailTitle": "Run of “{{name}}”",
+    "toHistory": "Back to the history",
+    "steps": "Steps",
+    "trigger": "Trigger",
+    "reaction": "Reaction",
+    "condition": "Condition",
+    "step": {
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "skipped": "Not run"
+    },
+    "triggered": "Detected",
+    "attempts": {
+      "one": "{{count}} attempt",
+      "other": "{{count}} attempts"
+    },
+    "noSteps": "No step has a result yet.",
+    "skippedHint": "An earlier step failed.",
+    "branch": {
+      "then": "Branch taken: if true",
+      "else": "Branch taken: otherwise"
+    },
+    "leftMissing": "The data to compare was missing.",
+    "missingValues": "Missing data, replaced by an empty text: {{names}}",
+    "data": "Published data",
+    "technical": "Technical detail",
+    "yes": "Yes",
+    "no": "No",
+    "emptyValue": "(empty)",
+    "errors": {
+      "service_unavailable": "The service ran into an error.",
+      "rate_limited": "The service received too many requests.",
+      "network_error": "The connection to the service failed.",
+      "timeout": "The service did not answer in time.",
+      "connectors_unavailable": "The server could not run the step: one of its components was temporarily unavailable.",
+      "missing_value": "Data needed by a parameter was missing.",
+      "invalid_response": "The service gave an unexpected answer.",
+      "bad_request": "The service refused the request. Check the parameters of the step.",
+      "forbidden": "The service refused access, or it is not linked.",
+      "not_found": "The target does not exist in the service, or no longer does.",
+      "token_rejected": "The service no longer accepts the access it was given: reconnect it.",
+      "node_removed": "The failed step is no longer part of the workflow.",
+      "worker_lost": "The run was interrupted by a stop of the server.",
+      "invalid_params": "The parameters of the step are not valid.",
+      "unknown_node_type": "This type of step is no longer available."
+    },
+    "retryPlanned": "Another attempt is planned."
   }
 }
