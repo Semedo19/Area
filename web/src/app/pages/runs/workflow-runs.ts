@@ -152,7 +152,9 @@ export class WorkflowRuns implements OnInit {
       this.nextCursor.set(page.next_cursor);
       this.load.set('ready');
     } catch (error: unknown) {
-      this.fail(toUiError(error).key);
+      // Only the id is read from the address: a 400 means it is malformed, so no such workflow.
+      const uiError = toUiError(error);
+      this.fail(uiError.code === 'invalid_request' ? 'runs.workflowGone' : uiError.key);
     } finally {
       this.busy.set(false);
     }

@@ -296,17 +296,18 @@
       "rate_limited": "Le service a reçu trop de requêtes.",
       "network_error": "La connexion au service a échoué.",
       "timeout": "Le service n'a pas répondu à temps.",
-      "connectors_unavailable": "Les services connectés étaient momentanément indisponibles.",
+      "connectors_unavailable": "Le serveur n'a pas pu exécuter l'étape : un de ses composants était momentanément indisponible.",
       "missing_value": "Une donnée nécessaire manquait pour un paramètre.",
       "invalid_response": "Le service a donné une réponse inattendue.",
       "bad_request": "Le service a refusé la demande. Vérifiez les paramètres de l'étape.",
-      "forbidden": "Le service a refusé l'accès.",
+      "forbidden": "Le service a refusé l'accès, ou il n'est pas relié.",
       "not_found": "L'élément visé n'existe pas ou plus dans le service.",
       "token_rejected": "Le service n'accepte plus l'accès donné : reconnectez-le.",
       "node_removed": "L'étape en échec ne fait plus partie du workflow.",
       "worker_lost": "L'exécution a été interrompue par un arrêt du serveur.",
       "invalid_params": "Les paramètres de l'étape ne sont pas valides.",
       "unknown_node_type": "Ce type d'étape n'est plus disponible."
-    }
+    },
+    "retryPlanned": "Un nouvel essai est prévu."
   }
 }

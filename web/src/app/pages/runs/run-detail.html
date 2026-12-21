@@ -107,16 +107,16 @@
                   }
                   @if (step.missing_values?.length) {
                     <p class="muted">
-                      {{
-                        'runs.missingValues'
-                          | transloco: { names: step.missing_values?.join(', ') ?? '' }
-                      }}
+                      {{ 'runs.missingValues' | transloco: { names: missingNames(run, step) } }}
                     </p>
                   }
                   @if (step.error; as error) {
                     <div class="form-error">
                       <p>{{ 'runs.errors.' + error.code | transloco }}</p>
-                      @if (error.code === 'token_rejected') {
+                      @if (run.status === 'retrying' && step.status === 'failed') {
+                        <p>{{ 'runs.retryPlanned' | transloco }}</p>
+                      }
+                      @if (error.code === 'token_rejected' || error.code === 'forbidden') {
                         <p>
                           <a class="on-error" routerLink="/services">
                             {{ 'runs.toServices' | transloco }}
@@ -134,7 +134,7 @@
                     [ngTemplateOutlet]="data"
                     [ngTemplateOutletContext]="{
                       $implicit: values(step.node_type, step.outputs),
-                      of: step.node_id,
+                      of: nodeName(step),
                     }"
                   />
                 </mat-card-content>

@@ -28,6 +28,7 @@ const about = {
           outputs: [
             { id: 'title', type: 'string', optional: false, name: { fr: 'Titre', en: 'Title' } },
             { id: 'labels', type: 'string_list', optional: false, name: { fr: 'Labels' } },
+            { id: 'body', type: 'string', optional: true, name: { fr: 'Description' } },
           ],
         },
       ],
@@ -69,7 +70,7 @@ const failedRun: Run = {
       node_type: 'github.comment_issue',
       status: 'succeeded',
       attempts: 1,
-      missing_values: ['trigger.body'],
+      missing_values: ['trigger.body', 'node_9.gone'],
     },
     { node_id: 'node_2', kind: 'condition', status: 'succeeded', attempts: 1, branch: 'then' },
     {
@@ -199,6 +200,19 @@ describe('Runs of a workflow', () => {
     expect(page.text()).not.toContain("n'a pas encore été exécuté");
   });
 
+  it('says that a workflow with a malformed id does not exist', async () => {
+    const page = await open('/workflows/abc/runs');
+    const badRequest = { status: 400, statusText: 'Bad Request' };
+    page.backend
+      .expectOne('/api/workflows/abc')
+      .flush({ code: 'invalid_request', message: 'x' }, badRequest);
+    page.backend
+      .expectOne('/api/runs?workflow_id=abc')
+      .flush({ code: 'invalid_request', message: 'x' }, badRequest);
+    await page.settle();
+    expect(page.text()).toContain("Ce workflow n'existe pas ou a été supprimé.");
+  });
+
   it('loads again after a failure', async () => {
     const page = await open('/workflows/w1/runs');
     page.backend.expectOne('/api/workflows/w1').flush({ name: 'x' });
@@ -256,9 +270,51 @@ describe('Run detail', () => {
     expect(names).toEqual(['Titre', 'Labels', 'later']);
   });
 
-  it('names the data that were missing', async () => {
+  it('names the data that were missing, by their key path when the catalogue cannot', async () => {
     const { steps } = await openRun(failedRun);
-    expect(steps[1]).toContain('remplacées par un texte vide : trigger.body');
+    expect(steps[1]).toContain('remplacées par un texte vide : Description, node_9.gone');
+  });
+
+  it('names the node of each list of published data for screen readers', async () => {
+    const { root } = await openRun({
+      ...failedRun,
+      steps: [{ ...failedRun.steps[0], outputs: { comment_url: 'https://x' } }],
+    });
+    const hidden = [...root().querySelectorAll('summary .visually-hidden')].map((e) =>
+      e.textContent?.trim(),
+    );
+    expect(hidden).toEqual(['Nouvelle issue', 'Commenter']);
+  });
+
+  it('says when the failed step of a run will be tried again', async () => {
+    const retrying = { ...failedRun, status: 'retrying' as const, finished_at: undefined };
+    const { steps, text } = await openRun(retrying);
+    expect(text()).toContain('Nouvel essai prévu');
+    expect(steps[3]).toContain('Un nouvel essai est prévu.');
+    expect(steps[1]).not.toContain('Un nouvel essai est prévu.');
+  });
+
+  it('does not announce a new try for a run that failed for good', async () => {
+    const { text } = await openRun(failedRun);
+    expect(text()).not.toContain('Un nouvel essai est prévu.');
+  });
+
+  it('sends to the services when the service refused access', async () => {
+    const { root, steps } = await openRun({
+      ...failedRun,
+      steps: [
+        {
+          node_id: 'node_1',
+          kind: 'reaction',
+          node_type: 'github.comment_issue',
+          status: 'failed',
+          attempts: 1,
+          error: { code: 'forbidden', message: 'x' },
+        },
+      ],
+    });
+    expect(steps[1]).toContain("ou il n'est pas relié");
+    expect(root().querySelectorAll('a[href="/services"]').length).toBe(1);
   });
 
   it('sends to the services when a token was refused', async () => {
@@ -288,6 +344,17 @@ describe('Run detail', () => {
     await page.settle();
     expect(page.text()).toContain('discord.send_message');
     expect(page.text()).not.toContain("n'existe pas ou a été supprimée");
+  });
+
+  // A malformed id in the address gets a 400 from the API: for the user, that run does not exist.
+  it('says that a run with a malformed id does not exist', async () => {
+    const page = await open('/runs/abc');
+    page.backend.expectOne('/api/about.json').flush(about);
+    page.backend
+      .expectOne('/api/runs/abc')
+      .flush({ code: 'invalid_request', message: 'x' }, { status: 400, statusText: 'Bad Request' });
+    await page.settle();
+    expect(page.text()).toContain("Cette exécution n'existe pas");
   });
 
   it('says when the run does not exist', async () => {

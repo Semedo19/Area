@@ -296,17 +296,18 @@
       "rate_limited": "The service received too many requests.",
       "network_error": "The connection to the service failed.",
       "timeout": "The service did not answer in time.",
-      "connectors_unavailable": "Connected services were temporarily unavailable.",
+      "connectors_unavailable": "The server could not run the step: one of its components was temporarily unavailable.",
       "missing_value": "Data needed by a parameter was missing.",
       "invalid_response": "The service gave an unexpected answer.",
       "bad_request": "The service refused the request. Check the parameters of the step.",
-      "forbidden": "The service refused access.",
+      "forbidden": "The service refused access, or it is not linked.",
       "not_found": "The target does not exist in the service, or no longer does.",
       "token_rejected": "The service no longer accepts the access it was given: reconnect it.",
       "node_removed": "The failed step is no longer part of the workflow.",
       "worker_lost": "The run was interrupted by a stop of the server.",
       "invalid_params": "The parameters of the step are not valid.",
       "unknown_node_type": "This type of step is no longer available."
-    }
+    },
+    "retryPlanned": "Another attempt is planned."
   }
 }

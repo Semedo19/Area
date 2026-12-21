@@ -4,7 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Run, RunsService } from '@api';
+import { Run, RunsService, RunStep } from '@api';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError } from '../../core/api-errors';
@@ -52,7 +52,9 @@ export class RunDetail implements OnInit {
       this.load.set('ready');
     } catch (error: unknown) {
       const uiError = toUiError(error);
-      this.errorKey.set(uiError.code === 'not_found' ? 'runs.runGone' : uiError.key);
+      // Only the id is read from the address: a 400 means it is malformed, so no such run.
+      const gone = uiError.code === 'not_found' || uiError.code === 'invalid_request';
+      this.errorKey.set(gone ? 'runs.runGone' : uiError.key);
       this.load.set('failed');
     }
   }
@@ -64,6 +66,30 @@ export class RunDetail implements OnInit {
     return publishedValues(outputs, type ? this.catalogue.nodeType(type) : undefined, (texts) =>
       this.catalogue.text(texts),
     );
+  }
+
+  /** The name of the node of a step: its type in the catalogue, else its id. */
+  protected nodeName(step: RunStep): string {
+    return step.kind === 'condition'
+      ? this.transloco.translate('runs.condition')
+      : this.catalogue.name(step.node_type ?? step.node_id);
+  }
+
+  /**
+   * The missing key paths, by the name of their key in the catalogue: `trigger.body` is the body
+   * of the trigger's type, `node_2.url` a key of the type of node_2 in this run. A key path the
+   * catalogue cannot name stays as it is.
+   */
+  protected missingNames(run: Run, step: RunStep): string {
+    return (step.missing_values ?? []).map((path) => this.keyName(run, path)).join(', ');
+  }
+
+  private keyName(run: Run, path: string): string {
+    const [node, key] = path.split('.', 2);
+    const type =
+      node === 'trigger' ? run.trigger_type : run.steps.find((s) => s.node_id === node)?.node_type;
+    const output = type ? this.catalogue.nodeType(type)?.outputs.find((o) => o.id === key) : null;
+    return (output && this.catalogue.text(output.name)) || path;
   }
 
   protected show(value: PublishedValue): string {
