@@ -1,12 +1,16 @@
 name: Push mirror to epitech
 
-# main reaches the Epitech repository only while the mobile and server CIs are
-# green on it. Both run every job on each push to main, with no detection of
-# the files changed (#77): a green run there is always a tested main, and each
-# push is mirrored once they succeed (workflow_run).
+# main reaches the Epitech repository only while the mobile, server, secrets
+# scan and fresh clone CIs are green on it. All four run every job on each push
+# to main, with no detection of the files changed (#77): a green run there is
+# always a tested main, and each push is mirrored once they succeed
+# (workflow_run). The secrets scan comes first among the reasons: a secret
+# pushed to the Epitech repository could no longer be removed from its history
+# (SYS-SECRETS). Fresh clone is the only CI that starts the whole product,
+# migrations included.
 on:
   workflow_run:
-    workflows: ["Mobile CI", "Server CI"]
+    workflows: ["Mobile CI", "Server CI", "Secrets scan", "Fresh clone"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -37,23 +41,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The last mobile and server CIs on main, not the one that triggered this
-      # run: the other one must be green too. Both run for each push: the
-      # first to succeed finds the other running and skips; the second
-      # mirrors.
+      # The last run of each of the four CIs on main, not only the one that
+      # triggered this run: the others must be green too. All four run for
+      # each push: each one that succeeds while another is still running
+      # skips; the last to succeed mirrors.
       #
       # Each must be the run of the commit fetched above. Otherwise either
       # GitHub has not created it yet, and a green run of the commit before
       # would let an untested merge through, or a newer merge has its own run.
       # Both cases skip: the completion of that run starts the mirror again.
-      - name: Require green mobile and server CIs on main
+      - name: Require green mobile, server, secrets and fresh clone CIs on main
         id: ci
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           main=$(git rev-parse refs/remotes/origin/main)
           echo "main fetched at $main"
-          for workflow in mobile.yml server.yml; do
+          for workflow in mobile.yml server.yml secrets.yml fresh-clone.yml; do
             run=$(gh run list --repo "$GITHUB_REPOSITORY" \
               --workflow "$workflow" --branch main --event push --limit 1 \
               --json status,conclusion,headSha \
