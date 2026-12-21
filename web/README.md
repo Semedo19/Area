@@ -52,3 +52,7 @@ marche donc après un rechargement) et transmet tout `/api/` au service `api`, f
 les scripts et styles à empreinte d'Angular sont gardés en cache longtemps ; `security-headers.conf` ajoute les mêmes
 en-têtes de sécurité à chaque réponse. Le site reste servi quand l'API est arrêtée :
 seules les requêtes `/api/` échouent alors, en `502`.
+
+Sur le produit déployé, `nginx.conf` sert aussi l'APK Android à `/area.apk`, depuis un volume monté sur `/srv/apk`
+(ADR 0028). Sans ce volume, comme en local, l'adresse répond `404`, jamais `index.html`. L'APK du compose local
+reste `artifacts/area.apk`.
