@@ -106,6 +106,12 @@ func read(lookup LookupFunc, key string) (string, bool) {
 	return value, true
 }
 
+// LoadPort reads only PORT, for the healthcheck of the API (cmd/api), which
+// calls the service in its own container and needs nothing else.
+func LoadPort(lookup LookupFunc) (int, error) {
+	return parsePort(lookup, EnvPort, defaultPort)
+}
+
 func parsePort(lookup LookupFunc, key string, fallback int) (int, error) {
 	raw, ok := read(lookup, key)
 	if !ok {
