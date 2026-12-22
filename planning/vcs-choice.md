@@ -72,7 +72,7 @@ Ce qui est fixé dans nos conventions et appliqué sur ce dépôt :
 - **Labels** `type:*` et `zone:*`, milestones par jalon.
 - **Stratégie de merge** : merge commit (voir plus bas).
 - **Langue** : documentation en français, code en anglais (voir plus bas).
-- **Protection de `main`** : ruleset `protect-main`, auquel s'ajouteront les checks CI (voir plus bas).
+- **Protection de `main`** : ruleset `protect-main`, revue approuvée et CI verte obligatoires (voir plus bas).
 - **Commits signés** : optionnels.
 
 ## Stratégie de merge : merge commit
@@ -144,8 +144,9 @@ Le ruleset `protect-main` est actif sur la branche par défaut depuis le 03/12/2
 | Approbation annulée à chaque nouveau push | un changement poussé après la revue doit être relu |
 | Push forcé interdit | l'historique de `main` ne se réécrit pas |
 | Suppression interdite | `main` ne peut pas être supprimée |
+| 6 checks CI obligatoires (#77), ajoutés au ruleset juste après le merge de #274 | une PR dont la CI échoue ne peut pas être mergée |
 
-Décidé en équipe le 07/12/2026 (issue #16) : on garde ce ruleset tel quel. Seul ajout prévu, les checks CI obligatoires dès que la CI de chaque zone existe : #77, après #35, #55 et #65. Une PR dont la CI échoue ne pourra alors plus être mergée.
+Décidé en équipe le 07/12/2026 (issue #16) : on garde ce ruleset tel quel. Seul ajout prévu, les checks CI obligatoires dès que la CI de chaque zone existe : #77, après #35, #55 et #65.
 
 Envisagés le 07/12 et non retenus :
 
@@ -155,6 +156,42 @@ Envisagés le 07/12 et non retenus :
 - exiger que la PR contienne le dernier `main` avant le merge.
 
 Le ruleset et les réglages du dépôt ne se modifient qu'avec les droits d'administration, que seul le propriétaire du dépôt détient.
+
+### Les checks CI obligatoires
+
+Une fois #274 mergée, le ruleset exige un seul check par workflow de CI, émis par l'application GitHub Actions : `Server: CI`, `Web: CI`, `Mobile: CI`, `Contracts: CI`, `Fresh clone: CI` et `Secrets: CI`. Chacun est le dernier job de son workflow (`result`). Il attend tous les autres jobs et échoue si l'un d'eux a échoué ou a été annulé. Un job sauté compte comme réussi.
+
+**Pourquoi pas de filtre `paths`.** Un check obligatoire attend le résultat d'un job. Quand un filtre `paths` dans `on:` empêche le workflow de démarrer, ce résultat n'arrive jamais : le check reste en « Expected — Waiting for status to be reported » et la PR ne peut pas être mergée. Une PR de doc serait bloquée par toutes les CI de zone, et aucune PR ne touche toutes les zones à la fois. Le problème a été soulevé par Orion et Lucas dans #77, en revue de la CI mobile (#153).
+
+Chaque workflow démarre donc sur toutes les PR et sur chaque push vers `main`. Son premier job, `changes`, lance `.github/scripts/changed.sh`. Sur une PR, le script liste les fichiers modifiés et dit si le workflow a du travail. Les autres jobs portent un `if:` et sont sautés sinon.
+
+**Sur `main`, tout tourne.** Un push vers `main` lance tous les jobs de chaque workflow, sans détection. Le miroir vers le dépôt de rendu attend que les derniers runs des six CI de `main` soient verts, et qu'ils portent sur le commit qu'il envoie : ce qui part au rendu a passé tout ce qu'une PR doit passer (proposé par Orion en revue de #274). `Secrets scan` compte le plus, parce qu'un secret parti au rendu ne s'effacerait plus de son historique (SYS-SECRETS, demandé par Lucas). `Fresh clone` est la seule CI qui démarre tout le produit, migrations comprises. Le commit doit être le bon : sinon, un merge dont la CI n'a pas encore été créée partirait sur le vert du commit précédent. Avec la détection, une CI sautée serait verte sans rien tester : un merge A qui casse le mobile, suivi d'un merge B qui ne touche que la doc, partirait au rendu. Et comme GitHub ne garde qu'un run en attente par groupe de `concurrency`, un merge de doc pourrait remplacer le run en attente d'un merge mobile, qui ne serait alors jamais testé. Quand chaque run de `main` teste tout, le dernier couvre aussi ceux qu'il a remplacés. Signalé par Orion en revue de #274.
+
+`Secrets scan` n'a pas de job `changes` : il analyse tout l'historique à chaque contribution, puisqu'un secret peut arriver dans n'importe quel fichier.
+
+| | Retenu : `changes` + `result` par workflow | `changes` seul, chaque job obligatoire | Un seul workflow pour toute la CI | Aucun filtre |
+|---|---|---|---|---|
+| PR qui ne touche pas la zone | deux jobs de quelques secondes | un job de quelques secondes | deux jobs de quelques secondes | toute la CI de la zone (≈ 6 min pour l'APK) |
+| Ajouter un job | l'ajouter aux `needs:` de `result`, ruleset inchangé | ajouter son check au ruleset | l'ajouter aux `needs:` du job final | ajouter son check au ruleset |
+| Conflits entre zones | un fichier par zone | un fichier par zone | un fichier commun à toutes les zones | un fichier par zone |
+
+**Le piège de `if: always()`.** Sans lui, un job qui échoue fait sauter `result`, et un job sauté compte comme réussi : la PR rouge deviendrait mergeable. Avec `always()`, `result` tourne dans tous les cas.
+
+**Le script de détection se teste avec tout le reste.** Chaque `PATHS` liste aussi `.github/scripts/changed.sh` : une PR qui le modifie lance toutes les CI en entier. Sinon, un script cassé qui répondrait toujours « rien à faire » laisserait tous les checks verts. Pour la même raison, une expression `PATHS` invalide fait échouer le job au lieu de répondre « rien à faire », et un fichier déplacé hors d'une zone compte pour la zone qu'il quitte (`git diff --no-renames`).
+
+**Un job oublié dans les `needs:` de `result` bloque la PR.** Ce job ne serait plus obligatoire : il pourrait échouer sans empêcher le merge. `.github/scripts/check-result-needs.sh` vérifie, pour chaque workflow lancé par une PR, qu'il a un job `result` en `if: always()` et que tous ses autres jobs sont dans les `needs:` de `result`. Il tourne en premier dans chaque workflow : première étape du job `changes`, ou job `required` dans `Secrets scan`, que tous les autres jobs attendent. S'il échoue, le reste du workflow est sauté et `result` échoue. Il ne voit pas le ruleset : un nouveau workflow de CI doit toujours y être ajouté à la main.
+
+**Conséquences acceptées** :
+
+- chaque PR lance les six workflows, même sans travail : deux jobs de quelques secondes par workflow, sur des runners gratuits pour ce dépôt, qui est public ;
+- chaque merge lance toutes les CI en entier sur `main`, et le miroir attend le build de l'APK (environ 5 min) avant de partir ;
+- avec six CI à attendre au lieu de deux, le miroir a plus de raisons d'être bloqué : un scan des secrets, un lint du contrat ou un démarrage de la stack en échec retient aussi le code des autres zones ;
+- le dépôt de rendu, privé, exécute aussi ces workflows à chaque miroir, et ses minutes ne sont pas gratuites. Ses jobs ne démarrent déjà plus, pour un problème de facturation ou de limite de dépenses : à traiter dans une tâche à part ;
+- la liste des fichiers de chaque zone vit dans une expression régulière (`PATHS` du job `changes`), plus longue à relire que `paths:` ;
+- la vérification des `needs:` tourne six fois par PR, une par workflow, pour le même résultat, et retarde de quelques secondes le scan des secrets ;
+- elle lit les workflows avec `yq`, installé sur les runners GitHub mais pas figé par nous : une nouvelle version de l'image peut le changer.
+
+L'option « exiger que la PR contienne le dernier `main` » reste désactivée, comme décidé le 07/12 (voir plus haut).
 
 ## Binaires : pas de Git LFS
 
@@ -198,6 +235,6 @@ Le rebase, la résolution de conflits et l'usage de `--force-with-lease` sont mo
 
 **git** comme système de gestion de versions et **GitHub** comme forge : les deux sont imposés par le dépôt fourni, et aucune alternative ne justifierait un second dépôt.
 
-Notre vraie décision porte sur l'**usage** décrit plus haut. Le 07/12/2026, l'équipe a retenu le merge commit, la documentation en français avec le code en anglais, et le ruleset `protect-main` actuel complété par les checks CI de #77.
+Notre vraie décision porte sur l'**usage** décrit plus haut. Le 07/12/2026, l'équipe a retenu le merge commit, la documentation en français avec le code en anglais, et le ruleset `protect-main` actuel complété par les checks CI de #77 (un par workflow de CI, voir « Les checks CI obligatoires »).
 
 Ces choix seront revus si l'école autorise un autre hébergement, ou si un besoin de gros binaires versionnés apparaît.

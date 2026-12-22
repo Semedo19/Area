@@ -1,30 +1,17 @@
 name: Server CI
 
-# Runs when the server, what it is generated from or tested against, or this
-# workflow changes: the public contract (go generate), the database init and
-# the compose that starts it for the tests, and .env.example, which gives the
-# tests their placeholder passwords. Keep these paths identical to the
-# pattern of mirror.yml.
+# Starts on every pull request and every push to main. On a pull request,
+# checks only when the server, what it is generated from or tested against,
+# or this workflow changes (job changes); a push to main runs everything. The
+# files that count: the public contract (go generate), the database init
+# and the compose that starts it for the tests, and .env.example, which gives
+# the tests their placeholder passwords. A paths filter here would leave the
+# required check "Server: CI" waiting forever on a pull request that does not
+# touch them, which could then never be merged (#77).
 on:
   pull_request:
-    paths:
-      - "server/**"
-      - "contracts/openapi.yaml"
-      - "deploy/postgres/**"
-      - "compose.yaml"
-      - "compose.dev.yaml"
-      - ".env.example"
-      - ".github/workflows/server.yml"
   push:
     branches: [main]
-    paths:
-      - "server/**"
-      - "contracts/openapi.yaml"
-      - "deploy/postgres/**"
-      - "compose.yaml"
-      - "compose.dev.yaml"
-      - ".env.example"
-      - ".github/workflows/server.yml"
   # Every Monday, govulncheck alone on main: a vulnerability published after
   # the last merge shows up without waiting for a pull request (SEC-DEPS).
   schedule:
@@ -37,8 +24,8 @@ permissions:
 # On a pull request, a new push cancels the run still in progress. On main, a
 # run in progress is never cancelled; GitHub keeps only one waiting run per
 # group, so a third merge replaces the waiting run of the second. The latest
-# merge always gets its run, which is the one the mirror reads. The weekly
-# run has its own group.
+# merge always gets its run, which is the one the mirror reads: it checks
+# everything, so it covers the replaced one. The weekly run has its own group.
 concurrency:
   group: server-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -50,9 +37,42 @@ defaults:
     shell: bash
 
 jobs:
+  # Says whether this workflow has work to do (.github/scripts/changed.sh);
+  # a push to main and the weekly run always have. A job skipped by its if
+  # counts as passed for the ruleset.
+  changes:
+    name: "Server: changes"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
+      # The job pushes nothing: the token is not kept after the checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # Before anything else: every job of every CI workflow must be in the
+      # needs of its result, or the ruleset does not require it (#77).
+      - name: Every job required through result
+        run: bash .github/scripts/check-result-needs.sh
+
+      - name: Server files changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          PATHS: '^(server/|contracts/openapi\.yaml$|deploy/postgres/|compose\.yaml$|compose\.dev\.yaml$|\.env\.example$|\.github/workflows/server\.yml$|\.github/scripts/changed\.sh$)'
+        run: bash .github/scripts/changed.sh
+
   lint:
     name: Vet and lint
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -98,7 +118,8 @@ jobs:
   # migrations.FS with goose.
   migrations:
     name: Applied migrations unchanged
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -122,7 +143,8 @@ jobs:
 
   test:
     name: Tests with the race detector
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -232,6 +254,8 @@ jobs:
 
   vulnerabilities:
     name: Known vulnerabilities
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -258,7 +282,8 @@ jobs:
 
   images:
     name: Build the server images
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.run == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -333,3 +358,29 @@ jobs:
           target: api
           push: false
           cache-from: type=gha,scope=server-images
+
+  # The only job of this workflow that the ruleset protect-main requires
+  # (#77): every new job goes into its needs, or it is not required.
+  # always(): without it, a job that fails would skip this one, and a skipped
+  # job counts as passed. Fails on any result but success and skipped.
+  result:
+    name: "Server: CI"
+    needs: [changes, lint, migrations, test, vulnerabilities, images]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
