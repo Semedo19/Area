@@ -1,10 +1,9 @@
-import '../layout/readable_width.dart';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_failure.dart';
 import '../api/failure_message.dart';
 import '../l10n/app_localizations.dart';
+import '../layout/readable_width.dart';
 import '../settings/server_settings.dart';
 import '../settings/settings_screen.dart';
 import 'session.dart';

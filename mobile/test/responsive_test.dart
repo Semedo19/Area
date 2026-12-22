@@ -184,8 +184,9 @@ Future<void> _start(
   await tester.pumpAndSettle();
 }
 
-/// The content of [finder] is in a [ReadableWidth]: on a screen wider than
-/// [readableWidth], its region keeps to it, centred.
+/// The content of [finder] is in a [ReadableWidth], whose region takes the
+/// whole width of the screen up to [readableWidth], centred: on a narrow
+/// screen, the content keeps the whole width, as without the region.
 void _expectReadable(WidgetTester tester, _Screen screen, Finder finder) {
   final region = find.ancestor(
     of: finder.first,
@@ -196,7 +197,7 @@ void _expectReadable(WidgetTester tester, _Screen screen, Finder finder) {
     find.descendant(of: region, matching: find.byType(ConstrainedBox)).first,
   );
   final width = screen.wide ? readableWidth : screen.width;
-  expect(box.width, lessThanOrEqualTo(width), reason: screen.name);
+  expect(box.width, moreOrLessEquals(width), reason: screen.name);
   expect(
     (box.center.dx - screen.width / 2).abs(),
     lessThan(1),
@@ -241,6 +242,7 @@ void main() {
         );
 
         expect(find.text('Retry'), findsOneWidget);
+        _expectReadable(tester, screen, find.text('Retry'));
       });
 
       testWidgets('the workflows, a workflow, a run and its replay', (

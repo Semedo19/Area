@@ -1,5 +1,3 @@
-import '../layout/readable_width.dart';
-
 import 'package:area_api/api.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +5,7 @@ import '../api/api_failure.dart';
 import '../api/failure_message.dart';
 import '../catalogue/catalogue.dart';
 import '../l10n/app_localizations.dart';
+import '../layout/readable_width.dart';
 import '../session/session.dart';
 import 'run_api.dart';
 import 'run_history.dart';
