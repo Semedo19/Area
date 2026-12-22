@@ -332,7 +332,8 @@ remplace le serveur.
 
 La connexion par Google passe par OIDC, que l'API mène elle-même (ADR 0008, ADR 0029) : elle échange le code, vérifie
 le jeton d'identité, puis jette les jetons de Google. Un compte est retrouvé par son identité Google, jamais par son
-adresse : une identité inconnue dont l'adresse a déjà un compte local reçoit `409 email_already_registered`.
+adresse : une identité inconnue dont l'adresse a déjà un compte local reçoit `409 email_already_registered`. Une
+adresse que Google n'a pas vérifiée (`email_verified`) est refusée, en `400 oauth_exchange_failed`.
 
 **Chaque membre crée son propre client OAuth pour travailler en local.** Dans un projet Google Cloud à part, distinct
 de celui de Gmail et de Calendar, *APIs & Services* > *Credentials* > *Create credentials* > *OAuth client ID*, type

@@ -6,7 +6,8 @@
   Subscription « à reconnecter » ; algorithme de hachage des mots de passe tranché par l'ADR 0020 (Argon2id) ;
   chiffrement des jetons délégués au repos tranché par l'ADR 0027 (AES-256-GCM, clé des seuls connecteurs) ; fin du
   flux OIDC et remise de la session au mobile tranchées par l'ADR 0029 (le client termine, `state` lié au client qui
-  a lancé le flux)
+  a lancé le flux) ; modifié par l'ADR 0029 sur un point : une adresse que Google n'a pas vérifiée
+  (`email_verified`) est refusée à la connexion OIDC, au lieu de créer un compte à confirmer
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -131,8 +132,8 @@ GitHub n'en fait pas partie : son OAuth ne délivre pas de jeton d'identité OID
 - Une identité externe est stockée par son couple (émetteur, `sub`), unique. L'e-mail ne sert jamais à la retrouver :
   il peut changer côté Google sans rien casser.
 - Identité connue : session ouverte sur son compte.
-- Identité inconnue, e-mail absent des comptes : un compte est créé, sans mot de passe. Il est confirmé si Google a
-  vérifié l'e-mail (`email_verified`), sinon il suit la confirmation par e-mail des comptes locaux (#79).
+- Identité inconnue, e-mail absent des comptes : un compte est créé, sans mot de passe. Google doit avoir vérifié
+  l'e-mail (`email_verified`), sinon la connexion est refusée (ADR 0029) : le compte est donc confirmé dès sa création.
 - Identité inconnue, e-mail déjà pris : refus (`email_already_registered`). L'utilisateur se connecte avec son mot de
   passe, puis relie Google depuis ses paramètres, ce qui relance le flux OIDC pour le compte déjà connecté.
 - Un utilisateur ne peut pas retirer son dernier moyen de connexion, mot de passe ou identité externe.
