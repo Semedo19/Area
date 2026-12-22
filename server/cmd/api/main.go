@@ -32,6 +32,9 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == healthcheckArg {
+		os.Exit(runHealthcheck(os.LookupEnv, os.Stdout))
+	}
 	os.Exit(run())
 }
 
