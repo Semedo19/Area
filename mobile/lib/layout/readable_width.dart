@@ -10,6 +10,9 @@ const readableWidth = 640.0;
 /// Gives [child] the whole width of the screen up to [readableWidth], centred,
 /// and its whole height. On a phone in portrait, the screen is narrower, and
 /// the child takes it whole, as without this widget.
+///
+/// For the body of a [Scaffold]: it needs a bounded height, and throws in a
+/// [ListView] or any other parent that does not bound it.
 class ReadableWidth extends StatelessWidget {
   const ReadableWidth({super.key, required this.child});
 
