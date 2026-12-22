@@ -10,7 +10,8 @@
   par l'ADR 0008 (« remise de la session OIDC au client mobile : #80 et #99 »). Il ferme aussi une faille propre à la
   connexion, que l'ADR 0016 ne couvre pas.
 - **Relations :** cet ADR **tranche deux points laissés ouverts** par l'ADR 0008 (fin du flux OIDC, remise de la
-  session au mobile) et **reprend le modèle** de l'ADR 0016, complété d'une liaison au client. Il **précise**
+  session au mobile), et le **modifie** sur un point : une adresse que le fournisseur n'a pas vérifiée est refusée,
+  au lieu de créer un compte à confirmer (#79). Il **reprend le modèle** de l'ADR 0016, complété d'une liaison au client. Il **précise**
   l'ADR 0005 : l'API parle elle-même au fournisseur d'identité, et n'en garde aucun jeton. Il applique l'ADR 0026 :
   l'entrée `oidc` de `/health` vérifie le fournisseur une fois configuré.
 
@@ -97,7 +98,8 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
 5. L'API consomme le `state` **seulement si** le client et le secret correspondent, puis échange le `code` avec le
    vérificateur PKCE et son secret client. Elle vérifie le jeton d'identité : signature par les clés publiées du
    fournisseur, émetteur, audience (son identifiant client), expiration, et `nonce` égal à celui du `state`. Elle
-   exige un `email`. Puis, selon l'ADR 0008 :
+   exige un `email` que le fournisseur a vérifié (`email_verified` à `true`), voir « Adresse d'une autre personne ».
+   Puis, selon l'ADR 0008 :
    - identité (émetteur, `sub`) connue : session sur son compte ;
    - identité inconnue, e-mail libre : compte créé sans mot de passe, identité rattachée, session ouverte ;
    - identité inconnue, e-mail déjà pris : `409 email_already_registered`. Relier Google à ce compte depuis ses
@@ -110,7 +112,7 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
 | Cas | Réponse |
 | --- | ------- |
 | `state` inconnu, expiré, déjà utilisé, d'un autre client, ou secret absent ou différent | `400 invalid_oauth_state` |
-| Google refuse le `code`, ou le jeton d'identité ne passe pas une vérification, ou n'a pas d'`email` | `400 oauth_exchange_failed`, la raison journalisée sans valeur secrète |
+| Google refuse le `code`, ou le jeton d'identité ne passe pas une vérification, ou n'a pas d'`email` vérifié (`email_verified` absent, faux ou qui n'est pas un booléen) | `400 oauth_exchange_failed`, la raison journalisée sans valeur secrète |
 | Fournisseur injoignable, ou qui répond `5xx` (découverte, clés, échange) | `503 identity_provider_unavailable`, nouveau code |
 | OIDC non configuré | `404 not_found`, sur les quatre opérations |
 | E-mail d'un compte local, identité inconnue | `409 email_already_registered` |
@@ -145,6 +147,11 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
 - **Redirection ouverte** : les adresses de retour sont fixées par la configuration du serveur, le client ne choisit
   que `web` ou `mobile`.
 - **Rejeu d'un jeton d'identité** : le `nonce` est tiré pour chaque `state` et vérifié dans le jeton.
+- **Adresse d'une autre personne** : un compte Google peut porter une adresse hors Gmail que son titulaire n'a pas
+  confirmée. Sans `email_verified`, il créerait le compte AREA de cette adresse avant sa vraie propriétaire, qui
+  recevrait `409 email_already_registered` à l'inscription, et ce compte resterait rattaché à l'identité de l'autre.
+  L'ADR 0008 prévoyait un compte à confirmer par e-mail (#79) : il bloquerait l'adresse de la même façon. Une adresse
+  non vérifiée est donc refusée (`400 oauth_exchange_failed`). Point soulevé par Thiago à la revue de #80.
 
 ### Raisons qui ont tranché
 
@@ -159,7 +166,8 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
 Pas de PoC dédié : la décision ne lève pas d'incertitude technique. Le contrat décrit les quatre opérations : il
 passe le lint Redocly, et le serveur Go généré compile. Les tests du serveur (#80) couvrent, contre un faux
 fournisseur OIDC lancé par le test : la connexion d'une identité connue, la création d'un compte, l'e-mail déjà pris,
-et chaque refus (secret absent ou différent, `state` réutilisé, `nonce`, audience ou signature fausse). La connexion
+et chaque refus (secret absent ou différent, `state` réutilisé, `nonce`, audience ou signature fausse, adresse non
+vérifiée). La connexion
 de bout en bout avec Google est montrée sur l'instance de démo.
 
 Options écartées, pour ce projet :
@@ -185,6 +193,9 @@ Options écartées, pour ce projet :
   - **l'application mobile doit rester ouverte** pendant le consentement : si Android la tue, elle perd le secret et
     la connexion échoue en `invalid_oauth_state`. Le garder dans le stockage chiffré l'éviterait, au prix d'un secret
     de plus sur le disque ; non retenu ;
+  - **un compte Google dont l'adresse n'est pas vérifiée ne se connecte pas par Google** : la connexion échoue en
+    `400 oauth_exchange_failed`, et son titulaire passe par l'inscription avec mot de passe. Rare avec Google, qui
+    vérifie les adresses Gmail et celles de Google Workspace ;
   - **un seul fournisseur à la fois** : les chemins ne portent pas de fournisseur (`/auth/oidc/…`). En ajouter un
     second changera le contrat, alors que l'ADR 0008 n'y voyait que de la configuration ;
   - **l'API parle à un tiers**, ce que l'ADR 0005 réservait aux connecteurs. Elle ne garde aucun jeton de ce tiers, et
@@ -198,8 +209,8 @@ Options écartées, pour ce projet :
     peut dépasser les 300 ms d'une vérification : `oidc` passerait alors en `timeout` par intermittence. À mesurer
     dans #80, avec un vrai client Google.
 - **Neutres :**
-  - confirmation d'un compte créé par OIDC : l'ADR 0008 le dit confirmé si `email_verified` est vrai. Tant que #79
-    n'est pas fait, aucun compte n'est vérifié à la connexion, OIDC ou local ;
+  - confirmation d'un compte créé par OIDC : son adresse est toujours vérifiée par le fournisseur, #79 pourra donc le
+    marquer confirmé dès sa création. Tant que #79 n'est pas fait, aucun compte local n'est vérifié à la connexion ;
   - rattachement d'une identité à un compte déjà connecté, et retrait du dernier moyen de connexion : #81 ;
   - limite des tentatives (#196) : les opérations déclarent `429`, comme la connexion par mot de passe ;
   - le client OAuth Google de la connexion est dans un projet Google Cloud séparé de celui de Gmail et de Calendar,

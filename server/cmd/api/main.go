@@ -19,6 +19,7 @@ import (
 	"area/server/internal/database"
 	"area/server/internal/health"
 	"area/server/internal/logging"
+	"area/server/internal/oidc"
 	"area/server/internal/runs"
 	"area/server/internal/subscriptions"
 	"area/server/internal/workflows"
@@ -79,15 +80,15 @@ func run() int {
 	flows := workflows.NewService(workflows.NewPostgresStore(pool), connectors, logger)
 	history := runs.NewService(runs.NewPostgresStore(pool))
 
-	// OIDC is not configured yet (#80): its check has no probe until then.
+	login, oidcCheck := oidcLogin(cfg, oidc.NewPostgresStore(pool), accounts, logger)
 	checks := health.NewChecker(logger,
 		health.Check{Name: health.Database, Required: true, Probe: health.DatabaseProbe(pool)},
 		health.Check{Name: health.Connectors, Required: true, Probe: connectors.Health},
 		health.Check{Name: health.Hooks, Required: true, Probe: health.HooksProbe(pool)},
-		health.Check{Name: health.OIDC},
+		oidcCheck,
 	)
 
-	server := api.NewServer(accounts, links, flows, history, connectors, checks, cfg.WebOrigin, logger)
+	server := api.NewServer(accounts, links, flows, history, connectors, checks, login, cfg.WebOrigin, logger)
 	if err := api.Run(ctx, cfg.Port, server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1

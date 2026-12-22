@@ -64,7 +64,7 @@ func newServerWithRuns(origin string, linker subscriptions.Linker, store *subscr
 	discard := slog.New(slog.DiscardHandler)
 	accounts := auth.NewService(authtest.NewStore(), discard)
 	links := subscriptions.NewService(store, linker, publicURL, origin)
-	return api.NewServer(accounts, links, flows, runs.NewService(history), catalogue, &fakeHealth{healthy: true}, origin, discard)
+	return api.NewServer(accounts, links, flows, runs.NewService(history), catalogue, &fakeHealth{healthy: true}, nil, origin, discard)
 }
 
 // client sends requests to one router, so that they share its accounts and

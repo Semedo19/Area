@@ -13,8 +13,12 @@ import (
 // uniqueViolation is the PostgreSQL error code of a duplicate key.
 const uniqueViolation = "23505"
 
-// emailKey is the unique index on lower(email), from the migrations.
-const emailKey = "user_account_email_key"
+// Unique keys of the migrations: the index on lower(email), and the primary
+// key (issuer, subject) of an external identity.
+const (
+	emailKey    = "user_account_email_key"
+	identityKey = "user_identity_pkey"
+)
 
 // Querier runs SQL: a *pgxpool.Pool in the service, a *pgx.Conn in tests.
 type Querier interface {
@@ -69,6 +73,49 @@ func (s *PostgresStore) Credentials(ctx context.Context, email string) (Account,
 		return Account{}, "", fmt.Errorf("select account: %w", err)
 	}
 	return account, hash, nil
+}
+
+func (s *PostgresStore) AccountByIdentity(ctx context.Context, issuer, subject string) (Account, error) {
+	var account Account
+	err := s.db.QueryRow(ctx,
+		`SELECT a.id, a.email, a.created_at
+		   FROM user_identity i
+		   JOIN user_account a ON a.id = i.user_id
+		  WHERE i.issuer = $1 AND i.subject = $2`,
+		issuer, subject,
+	).Scan(&account.ID, &account.Email, &account.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, ErrNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("select account of identity: %w", err)
+	}
+	return account, nil
+}
+
+func (s *PostgresStore) CreateAccountWithIdentity(ctx context.Context, identity Identity) (Account, error) {
+	// One statement, so one transaction: an account is never left without
+	// the identity that is its only way to log in.
+	account := Account{Email: identity.Email}
+	err := s.db.QueryRow(ctx,
+		`WITH account AS (
+		     INSERT INTO user_account (email) VALUES ($3) RETURNING id, created_at
+		 ), identity AS (
+		     INSERT INTO user_identity (issuer, subject, user_id) SELECT $1, $2, id FROM account
+		 )
+		 SELECT id, created_at FROM account`,
+		identity.Issuer, identity.Subject, identity.Email,
+	).Scan(&account.ID, &account.CreatedAt)
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == emailKey:
+		return Account{}, ErrEmailTaken
+	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == identityKey:
+		return Account{}, ErrIdentityTaken
+	case err != nil:
+		return Account{}, fmt.Errorf("insert account with identity: %w", err)
+	}
+	return account, nil
 }
 
 func (s *PostgresStore) CreateSession(ctx context.Context, session Session) error {

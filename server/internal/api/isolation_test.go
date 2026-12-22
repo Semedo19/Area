@@ -297,7 +297,7 @@ func isolationScenes(t *testing.T) func(*testing.T) *scene {
 		subscriptions.NewService(subscriptions.NewPostgresStore(conn), linker, publicURL, webOrigin),
 		workflows.NewService(workflows.NewPostgresStore(conn), &fakeCatalogue{}, discard),
 		runs.NewService(runs.NewPostgresStore(conn)),
-		&fakeAbout{}, &fakeHealth{healthy: true}, webOrigin, discard)
+		&fakeAbout{}, &fakeHealth{healthy: true}, nil, webOrigin, discard)
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server)
 
 	opened := 0

@@ -32,6 +32,8 @@ type API struct {
 	// (ADR 0016).
 	PublicURL  string
 	Connectors ConnectorsClient
+	// OIDC is the client of the OIDC login, empty when none is configured.
+	OIDC OIDC
 }
 
 // LoadAPI reads the configuration of the API service through lookup. Like
@@ -40,10 +42,11 @@ func LoadAPI(lookup LookupFunc) (API, error) {
 	cfg, sharedErr := parseShared(lookup)
 	publicURL, publicURLErr := parsePublicURL(lookup)
 	client, clientErr := parseConnectorsClient(lookup)
-	if err := errors.Join(sharedErr, publicURLErr, clientErr); err != nil {
+	oidc, oidcErr := parseOIDC(lookup)
+	if err := errors.Join(sharedErr, publicURLErr, clientErr, oidcErr); err != nil {
 		return API{}, invalid(err)
 	}
-	return API{Config: cfg, PublicURL: publicURL, Connectors: client}, nil
+	return API{Config: cfg, PublicURL: publicURL, Connectors: client, OIDC: oidc}, nil
 }
 
 // parsePublicURL reads API_PUBLIC_URL, required: the services send the

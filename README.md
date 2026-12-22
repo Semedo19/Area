@@ -174,8 +174,8 @@ service, construite par `server/Dockerfile` (une cible par service). Toutes les 
 du contrat sont montées sous `/api`, et répondent `500 internal_error` tant que leur fonctionnalité n'est pas écrite.
 Déjà écrites : l'inscription et la connexion locales, web et mobile, la déconnexion et `GET /me` (#37) ; la liaison
 d'un service par OAuth2 et la liste des services reliés (`authorize`, `callback`, `complete`, `GET /subscriptions`,
-#39, ADR 0016). Toute opération que le contrat ne déclare pas publique exige une session (ADR 0008) ; les mots de
-passe sont hachés par Argon2id (ADR 0020).
+#39, ADR 0016) ; la connexion par Google en OIDC, web et mobile (#80, ADR 0029). Toute opération que le contrat ne
+déclare pas publique exige une session (ADR 0008) ; les mots de passe sont hachés par Argon2id (ADR 0020).
 
 Le code généré depuis le contrat, la copie du contrat et les fichiers de Swagger UI ne sont pas commités :
 `go generate ./...` les produit, après un clone et après chaque changement de `contracts/openapi.yaml` ou du contrat
@@ -245,8 +245,8 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
-`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `DISCORD_BOT_TOKEN`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL` et son jeton
-(`CONNECTORS_TOKEN_API`), pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
+`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `DISCORD_BOT_TOKEN`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
+(`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
 
@@ -329,6 +329,25 @@ remplace le serveur.
 | `DISCORD_CLIENT_ID` | connecteurs seuls : identifiant de l'application Discord | donné par Discord | aucun : Discord ne peut pas être relié |
 | `DISCORD_CLIENT_SECRET` | connecteurs seuls : secret de l'application, jamais affiché ; à donner avec `DISCORD_CLIENT_ID` | donné par Discord | aucun |
 | `DISCORD_BOT_TOKEN` | connecteurs seuls : jeton du bot, jamais affiché ni gardé en base ; un préfixe `Bot ` et les espaces autour sont retirés | donné par Discord | aucun : chaque nœud Discord échoue |
+
+La connexion par Google passe par OIDC, que l'API mène elle-même (ADR 0008, ADR 0029) : elle échange le code, vérifie
+le jeton d'identité, puis jette les jetons de Google. Un compte est retrouvé par son identité Google, jamais par son
+adresse : une identité inconnue dont l'adresse a déjà un compte local reçoit `409 email_already_registered`. Une
+adresse que Google n'a pas vérifiée (`email_verified`) est refusée, en `400 oauth_exchange_failed`.
+
+**Chaque membre crée son propre client OAuth pour travailler en local.** Dans un projet Google Cloud à part, distinct
+de celui de Gmail et de Calendar, *APIs & Services* > *Credentials* > *Create credentials* > *OAuth client ID*, type
+*Web application*, avec l'adresse de retour `http://localhost:8080/api/auth/oidc/callback` (`<API_PUBLIC_URL>` suivi de
+`/api/auth/oidc/callback`). L'écran de consentement ne demande que `openid`, `email` et `profile`. Les trois valeurs
+vont dans `.env`, et le compose les transmet à l'API seule. Sans elles, les quatre opérations `/auth/oidc/…` répondent
+`404` et `GET /api/health` montre `oidc` à `not_configured`. Une fois réglées, la vérification `oidc` relit le
+document de découverte de Google à chaque tour, et une panne de Google fait répondre `503` (ADR 0026).
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `OIDC_ISSUER` | API seule : émetteur du fournisseur, sous lequel se trouve son document de découverte | `https://accounts.google.com`, en `https` | aucun : pas de connexion OIDC |
+| `OIDC_CLIENT_ID` | API seule : identifiant du client OAuth | donné par Google | aucun |
+| `OIDC_CLIENT_SECRET` | API seule : secret du client OAuth, jamais affiché ; les trois variables vont ensemble, une ou deux sur trois empêchent l'API de démarrer | donné par Google | aucun |
 
 ### Logs
 

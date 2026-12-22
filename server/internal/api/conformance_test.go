@@ -160,11 +160,6 @@ var notImplementedYet = map[string]string{
 	"resendConfirmation": "#79",
 	"replayRun":          "#281, the replay of ADR 0013",
 	"deleteSubscription": "#282",
-	// The OIDC login of ADR 0029, written by the next change of #80.
-	"authorizeOidc":       "#80",
-	"oidcCallback":        "#80",
-	"completeOidcSession": "#80",
-	"completeOidcToken":   "#80",
 }
 
 // missingAnswers lists the operations of the contract with no success or no
