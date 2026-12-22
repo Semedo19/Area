@@ -114,30 +114,39 @@ func TestIdentityLoginEndsThePreviousSession(t *testing.T) {
 }
 
 // racingStore creates the account of an identity, then answers as if another
-// first login of that identity had won the race.
-type racingStore struct{ *authtest.Store }
+// first login of that identity had won the race, with err: ErrEmailTaken when
+// both carry the same address, as in PostgreSQL, ErrIdentityTaken when the
+// address changed between them.
+type racingStore struct {
+	*authtest.Store
+	err error
+}
 
 func (s racingStore) CreateAccountWithIdentity(ctx context.Context, identity auth.Identity) (auth.Account, error) {
 	if _, err := s.Store.CreateAccountWithIdentity(ctx, identity); err != nil {
 		return auth.Account{}, err
 	}
-	return auth.Account{}, auth.ErrIdentityTaken
+	return auth.Account{}, s.err
 }
 
 func TestIdentityLoginJoinsTheAccountCreatedByAConcurrentLogin(t *testing.T) {
-	store := racingStore{authtest.NewStore()}
-	service := auth.NewService(store, discard)
+	for _, taken := range []error{auth.ErrEmailTaken, auth.ErrIdentityTaken} {
+		t.Run(taken.Error(), func(t *testing.T) {
+			store := racingStore{authtest.NewStore(), taken}
+			service := auth.NewService(store, discard)
 
-	token, err := service.IdentityLogin(t.Context(), identity("sub-1", email), "")
-	if err != nil {
-		t.Fatalf("IdentityLogin: %v", err)
-	}
+			token, err := service.IdentityLogin(t.Context(), identity("sub-1", email), "")
+			if err != nil {
+				t.Fatalf("IdentityLogin: %v", err)
+			}
 
-	want, err := store.AccountByIdentity(t.Context(), issuer, "sub-1")
-	if err != nil {
-		t.Fatalf("AccountByIdentity: %v", err)
-	}
-	if got := sessionAccount(t, service, token); got.ID != want.ID {
-		t.Fatalf("session on account %s, want %s", got.ID, want.ID)
+			want, err := store.AccountByIdentity(t.Context(), issuer, "sub-1")
+			if err != nil {
+				t.Fatalf("AccountByIdentity: %v", err)
+			}
+			if got := sessionAccount(t, service, token); got.ID != want.ID {
+				t.Fatalf("session on account %s, want %s", got.ID, want.ID)
+			}
+		})
 	}
 }

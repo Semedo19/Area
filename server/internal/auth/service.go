@@ -146,12 +146,23 @@ func (s *Service) accountOf(ctx context.Context, identity Identity) (Account, er
 		return Account{}, ErrInvalidIdentity
 	}
 	account, err = s.store.CreateAccountWithIdentity(ctx, identity)
-	if errors.Is(err, ErrIdentityTaken) {
-		// Another first login of this identity created the account.
-		account, err = s.store.AccountByIdentity(ctx, identity.Issuer, identity.Subject)
-		return account, wrap("read the account of an identity", err)
+	if errors.Is(err, ErrEmailTaken) || errors.Is(err, ErrIdentityTaken) {
+		return s.accountOfConcurrentLogin(ctx, identity, err)
 	}
 	return account, wrap("create the account of an identity", err)
+}
+
+// accountOfConcurrentLogin returns the account that another first login of
+// identity created, once the creation of identity failed with taken. Both
+// carry the same address in general: PostgreSQL then refuses the address
+// before the identity, so ErrEmailTaken is checked too. It stays the answer
+// only if the identity still has no account: the address is another one's.
+func (s *Service) accountOfConcurrentLogin(ctx context.Context, identity Identity, taken error) (Account, error) {
+	account, err := s.store.AccountByIdentity(ctx, identity.Issuer, identity.Subject)
+	if errors.Is(err, ErrNotFound) && errors.Is(taken, ErrEmailTaken) {
+		return Account{}, ErrEmailTaken
+	}
+	return account, wrap("read the account of an identity", err)
 }
 
 // deleteReplaced deletes the session of token, replaced by a login: the
