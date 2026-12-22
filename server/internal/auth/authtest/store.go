@@ -20,7 +20,12 @@ type Store struct {
 	mu       sync.Mutex
 	accounts map[string]account // by lower-case address, like the unique index
 	sessions map[auth.TokenHash]auth.Session
+	// identities maps an external identity to the lower-case address of its
+	// account.
+	identities map[identityKey]string
 }
+
+type identityKey struct{ issuer, subject string }
 
 type account struct {
 	auth.Account
@@ -32,8 +37,9 @@ var _ auth.Store = (*Store)(nil)
 // NewStore returns an empty Store.
 func NewStore() *Store {
 	return &Store{
-		accounts: map[string]account{},
-		sessions: map[auth.TokenHash]auth.Session{},
+		accounts:   map[string]account{},
+		sessions:   map[auth.TokenHash]auth.Session{},
+		identities: map[identityKey]string{},
 	}
 }
 
@@ -57,6 +63,33 @@ func (s *Store) Credentials(_ context.Context, email string) (auth.Account, stri
 		return auth.Account{}, "", auth.ErrNotFound
 	}
 	return found.Account, found.passwordHash, nil
+}
+
+func (s *Store) AccountByIdentity(_ context.Context, issuer, subject string) (auth.Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, ok := s.identities[identityKey{issuer, subject}]
+	if !ok {
+		return auth.Account{}, auth.ErrNotFound
+	}
+	return s.accounts[key].Account, nil
+}
+
+func (s *Store) CreateAccountWithIdentity(_ context.Context, identity auth.Identity) (auth.Account, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	identityID := identityKey{identity.Issuer, identity.Subject}
+	if _, taken := s.identities[identityID]; taken {
+		return auth.Account{}, auth.ErrIdentityTaken
+	}
+	key := strings.ToLower(identity.Email)
+	if _, taken := s.accounts[key]; taken {
+		return auth.Account{}, auth.ErrEmailTaken
+	}
+	created := auth.Account{ID: uuid.New(), Email: identity.Email, CreatedAt: time.Now().UTC()}
+	s.accounts[key] = account{Account: created}
+	s.identities[identityID] = key
+	return created, nil
 }
 
 func (s *Store) CreateSession(_ context.Context, session auth.Session) error {

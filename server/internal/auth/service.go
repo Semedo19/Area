@@ -112,14 +112,69 @@ func (s *Service) Relogin(ctx context.Context, email, password, previous string)
 	if err != nil {
 		return "", err
 	}
-	hash, ok := hashToken(previous)
+	s.deleteReplaced(ctx, previous)
+	return token, nil
+}
+
+// IdentityLogin opens a session for an external identity, proved by the OIDC
+// provider (ADR 0008, ADR 0029). A known identity logs into its account. An
+// unknown one gets a new account without password, unless its address
+// already has an account: ErrEmailTaken, since an address never links an
+// identity (#81 links one from the settings). An address that registration
+// would refuse gives ErrInvalidIdentity. previous is the token of the session
+// that the new one replaces, as for Relogin, or empty.
+func (s *Service) IdentityLogin(ctx context.Context, identity Identity, previous string) (string, error) {
+	account, err := s.accountOf(ctx, identity)
+	if err != nil {
+		return "", err
+	}
+	token, err := s.openSession(ctx, account)
+	if err != nil {
+		return "", err
+	}
+	s.deleteReplaced(ctx, previous)
+	return token, nil
+}
+
+// accountOf returns the account of identity, created if it has none.
+func (s *Service) accountOf(ctx context.Context, identity Identity) (Account, error) {
+	account, err := s.store.AccountByIdentity(ctx, identity.Issuer, identity.Subject)
+	if !errors.Is(err, ErrNotFound) {
+		return account, wrap("read the account of an identity", err)
+	}
+	if !validEmail(identity.Email) {
+		return Account{}, ErrInvalidIdentity
+	}
+	account, err = s.store.CreateAccountWithIdentity(ctx, identity)
+	if errors.Is(err, ErrIdentityTaken) {
+		// Another first login of this identity created the account.
+		account, err = s.store.AccountByIdentity(ctx, identity.Issuer, identity.Subject)
+		return account, wrap("read the account of an identity", err)
+	}
+	return account, wrap("create the account of an identity", err)
+}
+
+// deleteReplaced deletes the session of token, replaced by a login: the
+// client replaces its token and could not end that session any more. A
+// malformed or empty token is none. Failing to delete it does not fail the
+// login: it is logged, and the session expires on its own.
+func (s *Service) deleteReplaced(ctx context.Context, token string) {
+	hash, ok := hashToken(token)
 	if !ok {
-		return token, nil
+		return
 	}
 	if err := s.store.DeleteSession(ctx, hash); err != nil {
 		s.logger.WarnContext(ctx, "cannot delete the session replaced by a login", slog.Any("error", err))
 	}
-	return token, nil
+}
+
+// wrap adds context to err, and keeps nil as it is. The errors of this
+// package stay comparable with errors.Is.
+func wrap(context string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", context, err)
 }
 
 // credentials returns the account of email and its password hash. An address

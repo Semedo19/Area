@@ -63,6 +63,12 @@ services:
       # (ADR 0022).
       CONNECTORS_URL: http://connectors:8080/internal
       CONNECTORS_TOKEN: ${CONNECTORS_TOKEN_API:?set CONNECTORS_TOKEN_API in .env}
+      # Optional, all three or none: the OIDC login, which the API leads
+      # itself (ADR 0029). Unset, its operations answer 404 and /api/health
+      # reports oidc as not_configured.
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8080:8080"

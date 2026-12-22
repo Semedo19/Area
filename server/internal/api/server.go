@@ -31,6 +31,8 @@ type Server struct {
 	catalogue Catalogue
 	// health checks the dependencies for GET /health (#67).
 	health Health
+	// oidc runs the OIDC login (#80), nil when no provider is configured.
+	oidc OIDCLogin
 	// webOrigin is the only Origin allowed to log in on the web, and to
 	// send the session cookie on a request that changes data
 	// (config.Config.WebOrigin).
@@ -39,12 +41,14 @@ type Server struct {
 }
 
 // NewServer returns the operations of the API, on top of accounts, links,
-// flows, history, catalogue and checks. With an empty webOrigin, the web
-// client can neither log in nor change data.
-func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, history *runs.Service, catalogue Catalogue, checks Health, webOrigin string, logger *slog.Logger) *Server {
+// flows, history, catalogue, checks and login, nil without an OIDC provider.
+// With an empty webOrigin, the web client can neither log in nor change data.
+func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, history *runs.Service,
+	catalogue Catalogue, checks Health, login OIDCLogin, webOrigin string, logger *slog.Logger,
+) *Server {
 	return &Server{
 		accounts: accounts, links: links, workflows: flows, runs: history, catalogue: catalogue,
-		health: checks, webOrigin: webOrigin, logger: logger,
+		health: checks, oidc: login, webOrigin: webOrigin, logger: logger,
 	}
 }
 
@@ -70,23 +74,4 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-// The OIDC login (#80, ADR 0029) is written by the next change: until then,
-// its four operations answer 500 like any other one not written yet.
-
-func (*Server) AuthorizeOidc(context.Context, publicapi.AuthorizeOidcRequestObject) (publicapi.AuthorizeOidcResponseObject, error) {
-	return publicapi.AuthorizeOidc500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) OidcCallback(context.Context, publicapi.OidcCallbackRequestObject) (publicapi.OidcCallbackResponseObject, error) {
-	return publicapi.OidcCallback500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) CompleteOidcSession(context.Context, publicapi.CompleteOidcSessionRequestObject) (publicapi.CompleteOidcSessionResponseObject, error) {
-	return publicapi.CompleteOidcSession500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) CompleteOidcToken(context.Context, publicapi.CompleteOidcTokenRequestObject) (publicapi.CompleteOidcTokenResponseObject, error) {
-	return publicapi.CompleteOidcToken500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }

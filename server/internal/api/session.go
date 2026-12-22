@@ -84,6 +84,11 @@ func (s *Server) authenticate(next publicapi.StrictHandlerFunc, operationID stri
 			return next(ctx, w, r, request)
 		}
 	}
+	if operationID == "AuthorizeOidc" || operationID == "CompleteOidcSession" {
+		// Called by the web client from its page: its handler checks the
+		// Origin and reads the cookies (ADR 0029).
+		return s.withBrowser(next)
+	}
 	if publicOperations[operationID] {
 		return next
 	}
