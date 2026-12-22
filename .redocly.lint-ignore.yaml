@@ -8,3 +8,5 @@ contracts/openapi.yaml:
   operation-2xx-response:
     # Retour du navigateur après le consentement OAuth2 : toujours une redirection (302).
     - '#/paths/~1subscriptions~1{service}~1callback/get/responses'
+    # Retour du navigateur après la connexion OIDC : toujours une redirection (302, ADR 0029).
+    - '#/paths/~1auth~1oidc~1callback/get/responses'

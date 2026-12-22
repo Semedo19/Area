@@ -34,6 +34,11 @@ func TestPublicOperationsNotImplementedAnswerTheirError(t *testing.T) {
 	for _, op := range []struct{ name, method, path, body string }{
 		{"confirmAccount", http.MethodPost, "/api/auth/confirm", `{"token":"a-token-from-a-link"}`},
 		{"resendConfirmation", http.MethodPost, "/api/auth/confirm/resend", `{"email":"someone@example.com"}`},
+		{"authorizeOidc", http.MethodPost, "/api/auth/oidc/authorize", `{"client":"mobile"}`},
+		{"oidcCallback", http.MethodGet, "/api/auth/oidc/callback?state=a-state&code=a-code", ""},
+		{"completeOidcSession", http.MethodPost, "/api/auth/oidc/session", `{"state":"a-state","code":"a-code"}`},
+		{"completeOidcToken", http.MethodPost, "/api/auth/oidc/token",
+			`{"state":"a-state","code":"a-code","binding":"a-binding"}`},
 	} {
 		t.Run(op.name, func(t *testing.T) {
 			c := newClient(t)

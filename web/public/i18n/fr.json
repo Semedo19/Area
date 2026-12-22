@@ -99,7 +99,8 @@
       "node_removed": "L'étape en échec n'existe plus dans le workflow : impossible de relancer.",
       "too_many_requests": "Trop de tentatives. Réessayez dans quelques minutes.",
       "internal_error": "Le serveur a rencontré une erreur. Réessayez plus tard.",
-      "connectors_unavailable": "Les services connectés sont momentanément indisponibles."
+      "connectors_unavailable": "Les services connectés sont momentanément indisponibles.",
+      "identity_provider_unavailable": "Le service de connexion externe est momentanément indisponible. Réessayez plus tard, ou connectez-vous avec votre mot de passe."
     },
     "validation": {
       "invalid_email": "Adresse e-mail invalide.",
