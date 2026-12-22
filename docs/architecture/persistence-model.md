@@ -32,6 +32,7 @@ Tables présentes à ce jour :
 | `00015_create_run_steps.sql` | `run_step` : le résultat de chaque nœud d'un run | #48 |
 | `00016_add_subscription_account.sql` | colonne `account` de `subscription` : le serveur Discord relié | #52 |
 | `00018_encrypt_subscription_tokens.sql` | jetons de `subscription` chiffrés : effacement de ceux en clair, contraintes du format (ADR 0027) | #75 |
+| `00020_create_oidc_identities_and_logins.sql` | `user_identity` : les identités OIDC des comptes ; `oidc_login` : les connexions OIDC en cours (ADR 0029) | #80 |
 
 À venir, par sa propre migration : la confirmation des comptes (#79).
 
@@ -41,6 +42,7 @@ erDiagram
   user_account ||--o{ user_session : "ouvre (cascade)"
   user_account ||--o{ subscription : "relie (cascade)"
   user_account ||--o{ oauth_state : "ouvre une liaison (cascade)"
+  user_account ||--o{ user_identity : "se connecte par (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   subscription ||--o{ watch : "surveillée par (cascade)"
   watch ||--o{ occurrence : "a vu (cascade)"
@@ -58,6 +60,12 @@ erDiagram
     uuid user_id FK
     timestamptz created_at
     timestamptz last_seen_at
+  }
+  user_identity {
+    text issuer PK
+    text subject PK
+    uuid user_id FK
+    timestamptz created_at
   }
   subscription {
     uuid id PK
@@ -235,6 +243,48 @@ usage unique et valable 10 minutes. Seule l'API la lit et l'écrit.
   rejoué, ou ouvert par un autre utilisateur, n'est pas trouvé.
 - Ouvrir une liaison supprime les `state` expirés de l'utilisateur. L'index `oauth_state_user_id_idx` sert ce
   nettoyage et la cascade à la suppression d'un compte.
+
+### `user_identity`
+
+L'identité OIDC d'un compte (ADR 0008) : le couple (émetteur, `sub`) qui le retrouve à la connexion, jamais l'adresse.
+Seule l'API la lit et l'écrit.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `issuer` | `text` | | 1 à 255 caractères ; l'émetteur de la configuration (`OIDC_ISSUER`), pas celui écrit dans le jeton | ADR 0029 |
+| `subject` | `text` | | 1 à 255 caractères ; le `sub` du jeton d'identité | OIDC Core, §2 |
+| `user_id` | `uuid` | | non nul ; compte existant ; supprimée avec lui | ADR 0008 |
+| `created_at` | `timestamptz` | `now()` | non nul | |
+
+- La clé primaire est le couple (`issuer`, `subject`) : une identité n'appartient qu'à un compte. Deux premières
+  connexions simultanées de la même identité : la seconde se heurte à la clé, et retrouve le compte de la première.
+- La première connexion d'une identité inconnue crée le compte, sans mot de passe, et son identité, en une seule
+  instruction : un compte ne reste jamais sans le seul moyen de s'y connecter. Si l'adresse a déjà un compte, rien
+  n'est créé (`409 email_already_registered`) : relier une identité à un compte existant relève de #81.
+- L'index `user_identity_user_id_idx` sert la cascade à la suppression d'un compte.
+
+### `oidc_login`
+
+Une connexion OIDC en cours (ADR 0029) : le `state` donné à la page de connexion du fournisseur, lié au client qui l'a
+lancée par un secret que lui seul détient, à usage unique et valable 10 minutes. Il n'y a pas encore d'utilisateur.
+Seule l'API la lit et l'écrit.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `state_hash` | `bytea` | | clé primaire ; 32 octets, le SHA-256 du `state` | ADR 0029 |
+| `binding_hash` | `bytea` | | non nul ; 32 octets, le SHA-256 du secret de liaison (cookie `area_oidc` du web, `binding` du mobile) | ADR 0029 |
+| `client` | `text` | | `web` ou `mobile` : le client vers lequel renvoyer le navigateur, et le seul qui peut terminer | contrat, `AuthorizeInput` |
+| `nonce` | `text` | | 43 caractères base64url ; comparé à celui du jeton d'identité, qui le porte en clair | OIDC Core, §3.1.2.1 |
+| `code_verifier` | `text` | | vérificateur PKCE, 43 à 128 caractères de la RFC 7636 | RFC 7636 |
+| `expires_at` | `timestamptz` | | non nul | ADR 0029 |
+
+- La base ne garde que l'empreinte du `state` et celle du secret : une copie de la table ne termine aucune connexion.
+- Le retour du fournisseur lit le client sans consommer le `state`. La fin de la connexion le supprime en une seule
+  instruction (`DELETE … RETURNING`), seulement si le client et l'empreinte du secret correspondent : un lien de
+  retour ouvert par quelqu'un d'autre ne consomme rien, et le client qui a lancé la connexion peut toujours la finir.
+- Personne ne possède une connexion en cours : chaque nouvelle connexion supprime toutes celles qui ont expiré, par
+  l'index `oidc_login_expires_at_idx`. Tant que la limite des tentatives (#196) manque, des appels sans session
+  peuvent remplir la table pendant 10 minutes.
 
 ### `workflow`
 
@@ -472,6 +522,13 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `oauth_state_service_check` | un service hors du motif du contrat |
 | `oauth_state_client_check` | un client autre que `web` ou `mobile` |
 | `oauth_state_code_verifier_check` | un vérificateur hors de la RFC 7636 |
+| `user_identity_pkey` | une identité (émetteur, `sub`) rattachée deux fois |
+| `user_identity_issuer_check`, `user_identity_subject_check` | un émetteur ou un `sub` vide, ou de plus de 255 caractères |
+| `user_identity_user_id_fkey` | une identité d'un compte qui n'existe pas |
+| `oidc_login_state_hash_check`, `oidc_login_binding_hash_check` | une empreinte qui ne fait pas 32 octets |
+| `oidc_login_client_check` | un client autre que `web` ou `mobile` |
+| `oidc_login_nonce_check` | un `nonce` qui n'a pas la forme de ceux que l'API tire |
+| `oidc_login_code_verifier_check` | un vérificateur hors de la RFC 7636 |
 
 Quand une ligne viole plusieurs contraintes, PostgreSQL rapporte la première dans cet ordre :
 1. les `NOT NULL` ;
@@ -541,6 +598,8 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `user_session` | lecture, `INSERT`, `DELETE`, `UPDATE (last_seen_at)` | — | — | — |
 | `subscription` | lecture des 5 colonnes de 00010 | lecture des 5 colonnes de 00010 | — | lecture, écriture |
 | `oauth_state` | lecture, `INSERT`, `DELETE` | — | — | — |
+| `user_identity` | lecture, `INSERT` | — | — | — |
+| `oidc_login` | lecture, `INSERT`, `DELETE` | — | — | — |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `watch` | — | lecture, écriture | — | — |
