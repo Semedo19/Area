@@ -37,8 +37,9 @@
 - Les clients ont déjà une page de retour pour la liaison des services (`<adresse du web>/subscriptions/callback`,
   `eu.area.mobile://subscriptions/callback`). Toutes les routes de l'API sont servies sous `/api` (ADR 0006) ; le
   cookie de session a `Path=/api`.
-- ADR 0026 : l'API vérifie le document de découverte du fournisseur OIDC pour `/health`, `not_configured` tant que
-  #80 n'est pas fait.
+- ADR 0026 : l'entrée `oidc` de `/health` vérifie le document de découverte du fournisseur, requise une fois OIDC
+  configuré, `not_configured` tant que #80 n'est pas fait. Chaque vérification est coupée à 300 ms, son résultat est
+  gardé 2 secondes, et le healthcheck du compose appelle l'endpoint toutes les 30 s, en acceptant `200` comme `503`.
 
 ## Options envisagées
 
@@ -119,8 +120,13 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
 - `OIDC_ISSUER` (`https://accounts.google.com`), `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, lues par la seule API.
   Facultatives, ensemble : absentes, l'API démarre, les opérations OIDC répondent `404` et `/health` montre `oidc` à
   `not_configured`. Une ou deux sur trois : l'API refuse de démarrer.
-- Le document de découverte n'est pas lu au démarrage, mais au premier usage, puis gardé : une panne de Google ne
-  bloque pas le démarrage, seulement la connexion OIDC.
+- Le document de découverte n'est pas lu au démarrage, mais à la première connexion, puis gardé : une panne de
+  Google ne bloque pas le démarrage, seulement la connexion OIDC.
+- Santé (ADR 0026) : une fois OIDC configuré, `cmd/api` donne une sonde à l'entrée `oidc` de `/health`, avec
+  `Required: true`. La sonde relit le document de découverte à chaque vérification, sans passer par la copie gardée
+  pour la connexion : sinon, après la première lecture, elle ne verrait plus aucune panne. Elle passe par le même
+  client sortant, et le contrôleur de santé la coupe à 300 ms comme toute vérification. Sans configuration, l'entrée
+  garde sa place sans sonde : `not_configured`, elle ne fait pas échouer la réponse.
 - Adresse de retour à déclarer chez le fournisseur : `<API_PUBLIC_URL>/api/auth/oidc/callback`.
 - Bibliothèques : `github.com/coreos/go-oidc/v3` (découverte, clés, vérification du jeton d'identité, ADR 0008) et
   `golang.org/x/oauth2`, que `go-oidc` importe déjà, pour l'échange du code. Les appels sortants passent par le client
@@ -183,7 +189,14 @@ Options écartées, pour ce projet :
     second changera le contrat, alors que l'ADR 0008 n'y voyait que de la configuration ;
   - **l'API parle à un tiers**, ce que l'ADR 0005 réservait aux connecteurs. Elle ne garde aucun jeton de ce tiers, et
     son secret client OIDC ne donne accès à aucune donnée d'utilisateur ;
-  - **la démo OIDC dépend de Google**, comme le disait déjà l'ADR 0008.
+  - **la démo OIDC dépend de Google**, comme le disait déjà l'ADR 0008 ;
+  - **une panne de Google fait répondre `503` à `/api/health`**, puisque `oidc` y est requise une fois configurée,
+    alors que la connexion par mot de passe marche toujours. Le healthcheck du compose accepte `503` (ADR 0026) :
+    l'API reste `healthy` et continue de servir ;
+  - **Google reçoit une lecture du document de découverte au moins toutes les 30 s**, par le healthcheck du compose,
+    et au plus toutes les 2 secondes sous un flot d'appels (ADR 0026). Une lecture qui doit rouvrir une connexion TLS
+    peut dépasser les 300 ms d'une vérification : `oidc` passerait alors en `timeout` par intermittence. À mesurer
+    dans #80, avec un vrai client Google.
 - **Neutres :**
   - confirmation d'un compte créé par OIDC : l'ADR 0008 le dit confirmé si `email_verified` est vrai. Tant que #79
     n'est pas fait, aucun compte n'est vérifié à la connexion, OIDC ou local ;
