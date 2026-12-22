@@ -77,11 +77,15 @@ Précisions :
   l'API refusé par les connecteurs comme `connectors` en `unreachable` : les journaux donnent la cause.
 - **Résultat gardé 2 secondes** : les appels qui arrivent dans les 2 secondes suivant une vérification reçoivent son
   résultat, et un seul jeu de vérifications tourne à la fois. Un flot d'appels anonymes coûte au plus une
-  vérification toutes les 2 secondes à la base, aux connecteurs et, après #80, au fournisseur OIDC.
+  vérification toutes les 2 secondes à la base, aux connecteurs et, après #80, au fournisseur OIDC. Le healthcheck du
+  compose appelle aussi l'endpoint toutes les 30 s : les vérifications tournent donc au moins à ce rythme, une panne
+  est journalisée en 30 s au plus même sans appel extérieur, et après #80 le fournisseur OIDC reçoit un appel toutes
+  les 30 s.
 - **Healthcheck du compose (#102)** : il vérifie que l'API sert, pas l'état de ses dépendances. Il accepte `200` et
   `503`. L'image de l'API n'a ni shell ni client HTTP : le programme lui-même fait la vérification
-  (`api healthcheck`), et le compose le lance. `/api/health` reste le rapport détaillé, pour l'évaluateur et la supervision. Sinon, une panne d'un service
-  tiers ou une machine sans internet ferait échouer `docker compose up --wait`.
+  (`api healthcheck`), et le compose le lance. `/api/health` reste le rapport détaillé, pour l'évaluateur et la
+  supervision. Sinon, une panne d'un service tiers ou une machine sans internet ferait échouer
+  `docker compose up --wait`.
 
 - **Fournisseurs d'authentification** : seul le fournisseur OIDC est vérifié. GitHub et Discord donnent un accès
   délégué en OAuth2, pas une authentification (ADR 0008) : ils ne sont pas des fournisseurs d'authentification au sens

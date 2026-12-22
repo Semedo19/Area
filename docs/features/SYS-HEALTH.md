@@ -97,12 +97,24 @@ Le service `api` du compose a un healthcheck : `api healthcheck`, le programme d
 n'a ni shell ni client HTTP. Il appelle `/api/health` et accepte `200` et `503` : il dit que l'API sert, pas que ses
 dépendances vont bien (ADR 0026). Une panne d'un service tiers ne fait donc pas échouer `docker compose up --wait`.
 
-Base arrêtée, `docker inspect -f '{{.State.Health.Status}}' area-api-1` répond `healthy`, et la dernière sortie
-du healthcheck dit pourquoi :
+Base arrêtée, `docker compose ps api` affiche toujours `(healthy)` dans la colonne STATUS. La sortie du healthcheck
+dit pourquoi : elle est dans le champ `Output` de chaque entrée de
+
+```bash
+docker inspect --format '{{json .State.Health.Log}}' "$(docker compose ps -q api)"
+```
 
 ```text
 health check: the API answered 503, a dependency fails: see GET /api/health
 ```
+
+`docker compose ps -q api` donne l'identifiant du conteneur, quel que soit le nom du dossier du clone : le compose n'a
+pas de `name:`, et le nom du conteneur en dépend (`area-api-1`, ou `g-yep-500-par-5-1-area-10-api-1` depuis le dépôt de
+rendu).
+
+Le healthcheck appelle `/api/health` toutes les 30 s : les vérifications tournent donc au moins une fois toutes les
+30 s, même si personne n'appelle l'endpoint. Une panne est ainsi journalisée en 30 s au plus. Après #80, cela fera
+aussi un appel au fournisseur OIDC toutes les 30 s.
 
 La cause d'une panne n'est jamais dans la réponse : seulement dans les journaux de l'API (`docker compose logs api`),
 une ligne quand une dépendance tombe, une quand elle revient, pas une par appel (extrait, sans l'horodatage, et l'erreur de
@@ -123,4 +135,7 @@ dans les journaux de l'API après les quatre pannes ci-dessus.
   fournisseurs d'authentification tiers » n'est pas observable. C'est un risque pour M3, noté dans l'ADR 0026.
 - **Le planificateur n'est pas vérifié directement** : arrêté, seuls ses journaux et `docker compose ps` le montrent
   (ADR 0026).
+- **Seul `api` a un healthcheck dans le compose.** `getHealth` des connecteurs exige un jeton d'appelant (ADR 0022),
+  et le worker et le planificateur n'ont pas de serveur HTTP : `docker compose up --wait` ne les attend que jusqu'à ce
+  qu'ils tournent. Leur état se lit dans `/api/health`, par `connectors` et `hooks`, sauf pour le planificateur.
 - **L'endpoint est public** : n'importe qui voit quelle dépendance est en panne, sans adresse ni version.
