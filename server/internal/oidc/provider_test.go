@@ -223,6 +223,15 @@ func TestProviderRefusesALoginThatFailsACheck(t *testing.T) {
 			idp.claims = func(c map[string]any) { c["exp"] = time.Now().Add(-time.Hour).Unix() }
 		}, code, nonce},
 		{"no address", func(idp *fakeIdP) { idp.claims = func(c map[string]any) { delete(c, "email") } }, code, nonce},
+		{"an address not verified", func(idp *fakeIdP) {
+			idp.claims = func(c map[string]any) { c["email_verified"] = false }
+		}, code, nonce},
+		{"no email_verified", func(idp *fakeIdP) {
+			idp.claims = func(c map[string]any) { delete(c, "email_verified") }
+		}, code, nonce},
+		{"an email_verified that is not a boolean", func(idp *fakeIdP) {
+			idp.claims = func(c map[string]any) { c["email_verified"] = "true" }
+		}, code, nonce},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

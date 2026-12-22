@@ -78,8 +78,8 @@ func (p *Provider) AuthorizationURL(ctx context.Context, state, nonce, verifier 
 }
 
 // Identify exchanges code with verifier, then checks the ID token: its
-// signature by the keys of the provider, issuer, audience, expiry, and nonce.
-// The tokens of the provider are dropped once read: none is kept (ADR 0029).
+// signature by the keys of the provider, issuer, audience, expiry, nonce, and
+// an address that the provider has verified. The tokens of the provider are dropped once read: none is kept (ADR 0029).
 func (p *Provider) Identify(ctx context.Context, code, verifier, nonce string) (Claims, error) {
 	d, err := p.discover(ctx)
 	if err != nil {
@@ -105,10 +105,16 @@ func (p *Provider) Identify(ctx context.Context, code, verifier, nonce string) (
 		return Claims{}, fmt.Errorf("%w: the nonce of the ID token is not the one of the login", ErrRejected)
 	}
 	var claims struct {
-		Email string `json:"email"`
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
 	}
 	if err := idToken.Claims(&claims); err != nil || claims.Email == "" {
 		return Claims{}, fmt.Errorf("%w: the ID token gives no address", ErrRejected)
+	}
+	// An address the provider has not verified may be another person's: its
+	// account would take that address before them (ADR 0029).
+	if !claims.EmailVerified {
+		return Claims{}, fmt.Errorf("%w: the provider has not verified the address", ErrRejected)
 	}
 	return Claims{Subject: idToken.Subject, Email: claims.Email}, nil
 }
