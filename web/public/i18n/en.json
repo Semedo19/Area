@@ -237,7 +237,13 @@
     "activeNotice": "This workflow is on: turn it off to edit it.",
     "reload": "Reload the workflow (your unsaved changes will be lost)",
     "deactivate": "Turn the workflow off",
-    "editNotice": "Once saved, the workflow stays off. Turning it on checks it again, linked services included."
+    "editNotice": "Once saved, the workflow stays off. Turning it on checks it again, linked services included.",
+    "moveUp": "Move up: {{node}}",
+    "moveDown": "Move down: {{node}}",
+    "moved": "{{node}} is now in position {{n}}.",
+    "insert": "Insert",
+    "insertInto": "into {{field}}",
+    "dragHandle": "Drag to reorder"
   },
   "runs": {
     "back": "Back to my workflows",

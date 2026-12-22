@@ -237,7 +237,13 @@
     "activeNotice": "Ce workflow est actif : désactivez-le pour pouvoir le modifier.",
     "reload": "Recharger le workflow (vos changements non enregistrés seront perdus)",
     "deactivate": "Désactiver le workflow",
-    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris."
+    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris.",
+    "moveUp": "Monter : {{node}}",
+    "moveDown": "Descendre : {{node}}",
+    "moved": "{{node}} est maintenant en position {{n}}.",
+    "insert": "Insérer",
+    "insertInto": "dans {{field}}",
+    "dragHandle": "Glisser pour réordonner"
   },
   "runs": {
     "back": "Retour à mes workflows",

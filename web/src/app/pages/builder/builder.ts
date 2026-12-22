@@ -1,3 +1,4 @@
+import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
@@ -54,6 +55,9 @@ interface Problem {
 @Component({
   selector: 'app-builder',
   imports: [
+    CdkDrag,
+    CdkDragHandle,
+    CdkDropList,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -240,6 +244,51 @@ export class Builder implements OnInit {
   protected addReaction(): void {
     this.reactions.push(nodeForm(this.newId()));
     this.changed();
+  }
+
+  /** Said in a live region after a move, for screen reader users. */
+  protected readonly moved = signal('');
+  /** The name of the drag handle, shown on hover: the buttons are the keyboard way. */
+  protected get dragHandle(): string {
+    return this.transloco.translate('builder.dragHandle');
+  }
+
+  /**
+   * Moves a reaction inside its list: the main chain or one branch, never from one to another.
+   * What the moved node and its neighbours can read changes with their order: the server refuses
+   * a key path to a node that now comes after (ADR 0007), and the summary names it.
+   */
+  protected move(list: FormArray<NodeForm>, from: number, to: number, keepFocus = true): void {
+    if (from === to || to < 0 || to >= list.length) {
+      return;
+    }
+    const node = list.at(from);
+    list.removeAt(from, { emitEvent: false });
+    list.insert(to, node);
+    this.changed();
+    const id = node.controls.id.value;
+    this.moved.set(this.transloco.translate('builder.moved', { node: id, n: to + 1 }));
+    if (keepFocus) {
+      // The moved node's buttons leave the DOM and come back: the focus goes back to the one
+      // that moved it, or to the other one once the node reaches an end (WCAG 2.4.3).
+      const goingUp = to < from;
+      afterNextRender(() => this.focusMoveButton(id, goingUp), { injector: this.injector });
+    }
+  }
+
+  protected drop(
+    list: FormArray<NodeForm>,
+    event: { previousIndex: number; currentIndex: number },
+  ): void {
+    this.move(list, event.previousIndex, event.currentIndex, false);
+  }
+
+  private focusMoveButton(id: string, up: boolean): void {
+    const preferred = this.document.getElementById(`${id}-${up ? 'up' : 'down'}`);
+    const other = this.document.getElementById(`${id}-${up ? 'down' : 'up'}`);
+    const target =
+      preferred instanceof HTMLButtonElement && !preferred.disabled ? preferred : other;
+    target?.focus();
   }
 
   protected removeReaction(index: number): void {

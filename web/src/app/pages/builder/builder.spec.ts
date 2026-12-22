@@ -225,6 +225,112 @@ describe('Builder page', () => {
     expect(TestBed.inject(Router).url).toBe('/workflows');
   });
 
+  /** The ids of the reactions of the main chain, in the order sent to the API. */
+  async function chainSent(page: Awaited<ReturnType<typeof ready>>): Promise<string[]> {
+    await page.type('workflow-name', 'Ordre');
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.type('trigger-repo', 'octo/demo');
+    for (const id of ['node_1', 'node_2', 'node_3']) {
+      if (page.root().querySelector(`#${id}-type`)) {
+        await page.choose(`${id}-type`, 'discord.send_message');
+        await page.type(`${id}-channel`, '1');
+        await page.type(`${id}-text`, id);
+      }
+    }
+    await page.submit();
+    const req = page.backend.expectOne('/api/workflows');
+    const ids = (req.request.body.reactions as { id: string }[]).map((r) => r.id);
+    req.flush({}, { status: 201, statusText: 'Created' });
+    await page.settle();
+    return ids;
+  }
+
+  const button = (root: HTMLElement, id: string) =>
+    root.querySelector(`#${id}`) as HTMLButtonElement;
+
+  it('moves a reaction up and down with buttons, keeping the focus on it', async () => {
+    const page = await ready();
+    await page.click('Ajouter une réaction');
+    await page.click('Ajouter une réaction');
+    // The first cannot go up, the last cannot go down.
+    expect(button(page.root(), 'node_1-up').disabled).toBe(true);
+    expect(button(page.root(), 'node_3-down').disabled).toBe(true);
+
+    button(page.root(), 'node_3-up').click();
+    await page.settle();
+    expect(document.activeElement?.id).toBe('node_3-up');
+    expect(page.root().querySelector('[role="status"].moved')?.textContent).toContain(
+      'node_3 est maintenant en position 2',
+    );
+
+    button(page.root(), 'node_1-down').click();
+    await page.settle();
+    expect(await chainSent(page)).toEqual(['node_3', 'node_1', 'node_2']);
+  });
+
+  it('keeps the focus on the other button when the moved reaction reaches an end', async () => {
+    const page = await ready();
+    await page.click('Ajouter une réaction');
+    button(page.root(), 'node_2-up').click();
+    await page.settle();
+    expect(document.activeElement?.id).toBe('node_2-down');
+  });
+
+  it('moves a reaction inside its branch only', async () => {
+    const page = await ready();
+    await page.click('Ajouter une condition');
+    await page.click('Ajouter une réaction si vrai');
+    expect(button(page.root(), 'node_3-up').disabled).toBe(true);
+    button(page.root(), 'node_4-up').click();
+    await page.settle();
+    const thenIds = [...page.root().querySelectorAll('#then-title ~ * [id$="-type"]')].map((e) =>
+      e.id.replace('-type', ''),
+    );
+    expect(thenIds).toEqual(['node_4', 'node_3']);
+  });
+
+  it('reorders a reaction dropped by the mouse', async () => {
+    const page = await ready();
+    await page.click('Ajouter une réaction');
+    await page.click('Ajouter une réaction');
+    const list = page.harness.fixture.debugElement.query(
+      (e) => e.nativeElement?.id === 'chain-list',
+    );
+    list.triggerEventHandler('cdkDropListDropped', { previousIndex: 0, currentIndex: 2 });
+    await page.settle();
+    expect(await chainSent(page)).toEqual(['node_2', 'node_3', 'node_1']);
+  });
+
+  it('inserts a key path where the caret was in the last field used, then gives it the focus back', async () => {
+    const page = await ready();
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.choose('node_1-type', 'discord.send_message');
+    await page.type('node_1-text', 'Issue  ouverte');
+    const text = page.root().querySelector('#node_1-text') as HTMLInputElement;
+    text.focus();
+    text.setSelectionRange(6, 6);
+    text.dispatchEvent(new Event('blur'));
+    await page.settle();
+    const insert = page.root().querySelector('#node_1-insert-trigger-title') as HTMLButtonElement;
+    expect(insert.textContent?.replace(/\s+/g, ' ')).toContain('{{ trigger.title }} dans Texte');
+    insert.click();
+    await page.settle();
+    expect(text.value).toBe('Issue {{ trigger.title }} ouverte');
+    expect(document.activeElement).toBe(text);
+    expect(text.selectionStart).toBe('Issue {{ trigger.title }}'.length);
+  });
+
+  it('inserts into the first text field when no field was used yet', async () => {
+    const page = await ready();
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.choose('node_1-type', 'discord.send_message');
+    (page.root().querySelector('#node_1-insert-trigger-number') as HTMLButtonElement).click();
+    await page.settle();
+    expect((page.root().querySelector('#node_1-channel') as HTMLInputElement).value).toBe(
+      '{{ trigger.number }}',
+    );
+  });
+
   it('checks the form before calling the API', async () => {
     const page = await ready();
     await page.submit();
