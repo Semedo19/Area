@@ -131,6 +131,11 @@ Un run en échec se rejoue après confirmation (`POST /runs/{run_id}/replay`, AD
 qui n'a pas réussi, avec la version actuelle du workflow. Rejouer ne modifie aucun workflow : le client reste en lecture
 seule sur eux. Un rejeu refusé dit pourquoi, par exemple un workflow désactivé depuis.
 
+Chaque écran tient sur un téléphone et une tablette, en portrait et en paysage (#100). Sur un écran plus large que
+640 px, le contenu garde cette largeur, centré (`lib/layout/readable_width.dart`) : des lignes et des champs étirés
+sur toute une tablette se lisent mal. `test/responsive_test.dart` ouvre chaque écran sur ces quatre tailles, et en
+paysage avec le texte à 200 % (WCAG 1.4.4) : un débordement fait échouer le test.
+
 ## Adresse du serveur
 
 Elle se règle dans l'écran Réglages et reste sur l'appareil (`shared_preferences`). Une adresse avec identifiant ou mot

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../layout/readable_width.dart';
 import 'server_settings.dart';
 
 /// Lets the user change the server address.
@@ -63,7 +64,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
-      body: SafeArea(
+      body: ReadableSafeArea(
         child: Form(
           key: _formKey,
           child: ListView(

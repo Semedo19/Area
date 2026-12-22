@@ -5,6 +5,7 @@ import '../api/api_failure.dart';
 import '../api/failure_message.dart';
 import '../catalogue/catalogue.dart';
 import '../l10n/app_localizations.dart';
+import '../layout/readable_width.dart';
 import '../session/session.dart';
 import 'run_api.dart';
 import 'run_history.dart';
@@ -122,7 +123,7 @@ class _RunDetailScreenState extends State<RunDetailScreen> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text(_run?.workflowName ?? l10n.runTitle)),
-        body: SafeArea(
+        body: ReadableSafeArea(
           // Pulled down, the run is read again: a replayed run goes from
           // queued to its result without leaving the screen.
           child: RefreshIndicator(
