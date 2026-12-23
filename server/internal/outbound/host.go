@@ -19,7 +19,7 @@ func HostClient(client *http.Client, apiURL string, setHeaders func(http.Header)
 	}
 	next := client.Transport
 	if next == nil {
-		next = http.DefaultTransport //nolint:forbidigo // only when the caller's client has none; its timeouts stay
+		next = http.DefaultTransport // only when the caller's client has none; its timeouts stay
 	}
 	scoped := *client
 	scoped.Transport = hostTransport{next: next, scheme: api.Scheme, host: api.Host, setHeaders: setHeaders}
