@@ -295,8 +295,9 @@ adresses, et vérifier dans les réglages de l'app qu'elle l'est restée.
 
 **Jetons sans expiration : seulement pour une app créée avant le 5 janvier 2027.** L'ADR 0019 compte sur un jeton qui
 n'expire pas : il faut donc décocher *Expire user access tokens* à la création. Selon le changelog GitHub du 04/12/2026,
-une app enregistrée à partir du 5 janvier 2027 n'a plus cette option : ses jetons d'accès durent 8 h, et doivent être
-renouvelés avec le jeton de renouvellement (ADR 0008), que les connecteurs ne font pas encore pour GitHub. Créer son app
+une app enregistrée à partir du 5 janvier 2027 n'a plus cette option : ses jetons d'accès durent 8 h. Les connecteurs
+les renouvellent avec le jeton de renouvellement (ADR 0008, #271), mais ce renouvellement n'a pas encore été essayé
+contre GitHub, et un jeton de renouvellement inutilisé pendant 6 mois oblige à relier GitHub à nouveau. Créer son app
 avant cette date, et, pour passer l'app de l'équipe dans une organisation, la **transférer** (*Transfer ownership*)
 plutôt qu'en créer une nouvelle.
 

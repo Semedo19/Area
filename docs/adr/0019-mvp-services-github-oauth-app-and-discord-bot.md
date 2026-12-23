@@ -1,6 +1,7 @@
 # 0019. Services du MVP : OAuth App GitHub limitée à `public_repo`, bot Discord commun
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; précisé par #210 : le jeton GitHub n'est sans expiration que pour une OAuth App créée avant
+  le 5 janvier 2027 (§ GitHub, « Le jeton n'expire pas »)
 - **Date :** 2026-12-09
 - **Décideurs :** Lucas (proposition, #26), à valider par Orion (abonnement OAuth2 #39, SEC-CRYPTO), Thiago
   (REAction Discord #52) et Guillaume (écran des services #59)
@@ -61,6 +62,15 @@
 - Le jeton n'expire pas : pas de renouvellement, et pas de scope `offline_access`. GitHub le révoque s'il n'a pas
   servi depuis un an, ou si l'utilisateur retire l'accès ; un `401` met alors la Subscription « à reconnecter »
   (ADR 0008).
+  - **Seulement pour une app créée avant le 5 janvier 2027** (#210). D'après le
+    [changelog GitHub du 04/12/2026](https://blog.github.com/changelog/2026-12-04-require-expiring-user-tokens-for-new-github-apps-and-oauth-apps-ga-ga/),
+    une OAuth App enregistrée à partir de cette date n'a plus l'option *Expire user access tokens* : ses jetons
+    d'accès durent 8 h, et son jeton de renouvellement expire après 6 mois sans usage. L'app de l'équipe, créée
+    avant, n'est pas concernée tant qu'elle est **transférée** et non recréée (README).
+  - Une app créée après cette date marche quand même : GitHub renvoie alors un jeton de renouvellement, et les
+    connecteurs renouvellent le jeton d'accès quand il arrive à expiration ou que GitHub le refuse, comme pour tout
+    service qui en donne un (ADR 0008, #271). Un jeton de renouvellement refusé, par exemple après 6 mois sans usage,
+    met la Subscription « à reconnecter ».
 - Un dépôt privé renvoie `404` avec ce scope : le nœud échoue, et le message dit que seuls les dépôts publics sont
   pris en charge.
 - Le dépôt de démo est un dépôt **personnel**. Une organisation active par défaut les restrictions d'accès des OAuth
@@ -138,7 +148,8 @@ Options écartées, pour ce projet :
 
 - **Positives :**
   - GitHub et Discord se relient par le même flux OAuth2, et la même page de retour dans les clients (ADR 0016) ;
-  - aucun accès aux dépôts privés des utilisateurs, et aucun renouvellement de jeton GitHub ;
+  - aucun accès aux dépôts privés des utilisateurs, et aucun renouvellement de jeton GitHub, tant que l'app date
+    d'avant le 5 janvier 2027 ;
   - un seul secret Discord, celui du bot, géré comme les autres secrets de l'application ;
   - la valeur `oauth2` existe déjà dans `about.json` (ADR 0012) : pas de nouvelle forme d'abonnement.
 - **Négatives :**
@@ -151,6 +162,10 @@ Options écartées, pour ce projet :
     voit, pour une Action qui n'arrive qu'à M3. Les connecteurs ne lisent rien avant #85, mais un jeton du bot volé
     donne accès à ces messages. Au-delà de 100 serveurs, Discord demande en plus une vérification de l'application
     pour garder l'intent Message Content ;
+  - **l'app GitHub de l'équipe ne doit pas être recréée** après le 5 janvier 2027 : pour la passer dans une
+    organisation, il faut la transférer. Une app recréée aurait des jetons de 8 h, que les connecteurs renouvellent
+    (#271), mais ce renouvellement n'a pas encore été essayé contre GitHub, et une Subscription inutilisée pendant
+    6 mois serait à reconnecter ;
   - **une organisation GitHub doit approuver l'OAuth App** avant que ses dépôts servent, si elle garde les
     restrictions d'accès par défaut ;
   - **un contrôle de plus à chaque envoi Discord** : un appel pour lire le salon, tant qu'il n'est pas en cache,
