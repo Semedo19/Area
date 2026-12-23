@@ -18,30 +18,28 @@ const argonHash = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGh
 
 func TestPostgresStoreFindsAnAccountWhateverTheCaseOfItsAddress(t *testing.T) {
 	ctx, store := postgresStore(t)
-	created, err := store.CreateAccount(ctx, "Alice@Example.com", argonHash)
+	created, err := store.Register(ctx, "Alice@Example.com", argonHash, link(1))
 	if err != nil {
-		t.Fatalf("CreateAccount: %v", err)
+		t.Fatalf("Register: %v", err)
 	}
 
-	account, hash, err := store.Credentials(ctx, "alice@example.COM")
+	got, err := store.Credentials(ctx, "alice@example.COM")
 	if err != nil {
 		t.Fatalf("Credentials: %v", err)
 	}
-	if account != created || hash != argonHash {
-		t.Fatalf("got %+v and %q, want %+v and the stored hash", account, hash, created)
+	if want := (auth.Credentials{Account: created, PasswordHash: argonHash}); got != want {
+		t.Fatalf("got %+v, want %+v, to confirm", got, want)
 	}
-	if account.Email != "Alice@Example.com" {
-		t.Fatalf("email = %q, want it kept as typed", account.Email)
+	if got.Account.Email != "Alice@Example.com" {
+		t.Fatalf("email = %q, want it kept as typed", got.Account.Email)
 	}
 }
 
 func TestPostgresStoreRefusesATakenAddressWhateverItsCase(t *testing.T) {
 	ctx, store := postgresStore(t)
-	if _, err := store.CreateAccount(ctx, "alice@example.com", argonHash); err != nil {
-		t.Fatalf("CreateAccount: %v", err)
-	}
+	registerConfirmedIn(t, store, "alice@example.com")
 
-	_, err := store.CreateAccount(ctx, "ALICE@example.com", argonHash)
+	_, err := store.Register(ctx, "ALICE@example.com", argonHash, link(2))
 
 	if !errors.Is(err, auth.ErrEmailTaken) {
 		t.Fatalf("got %v, want ErrEmailTaken", err)
@@ -51,7 +49,7 @@ func TestPostgresStoreRefusesATakenAddressWhateverItsCase(t *testing.T) {
 func TestPostgresStoreReportsAnUnknownAddress(t *testing.T) {
 	ctx, store := postgresStore(t)
 
-	if _, _, err := store.Credentials(ctx, "nobody@example.com"); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := store.Credentials(ctx, "nobody@example.com"); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("got %v, want ErrNotFound", err)
 	}
 }
@@ -59,16 +57,16 @@ func TestPostgresStoreReportsAnUnknownAddress(t *testing.T) {
 func TestPostgresStoreRefusesAPasswordThatIsNotHashed(t *testing.T) {
 	ctx, store := postgresStore(t)
 
-	if _, err := store.CreateAccount(ctx, "alice@example.com", "correct horse battery"); err == nil {
+	if _, err := store.Register(ctx, "alice@example.com", "correct horse battery", link(1)); err == nil {
 		t.Fatal("the database accepted a password in clear")
 	}
 }
 
 func TestPostgresStoreKeepsTouchesAndDeletesASession(t *testing.T) {
 	ctx, store := postgresStore(t)
-	account, err := store.CreateAccount(ctx, "alice@example.com", argonHash)
+	account, err := store.Register(ctx, "alice@example.com", argonHash, link(1))
 	if err != nil {
-		t.Fatalf("CreateAccount: %v", err)
+		t.Fatalf("Register: %v", err)
 	}
 	opened := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	session := auth.Session{TokenHash: auth.TokenHash{1, 2, 3}, Account: account, CreatedAt: opened, LastSeenAt: opened}

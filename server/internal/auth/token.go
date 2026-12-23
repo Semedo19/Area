@@ -7,20 +7,21 @@ import (
 	"fmt"
 )
 
-// tokenBytes is the size of a session token: 32 random bytes (ADR 0008).
+// tokenBytes is the size of a token, of a session (ADR 0008) or of a
+// confirmation link (ADR 0030): 32 random bytes.
 const tokenBytes = 32
 
-// TokenHash is the SHA-256 of a session token, the only form the database
+// TokenHash is the SHA-256 of a token, the only form the database
 // keeps.
 type TokenHash [sha256.Size]byte
 
-// newToken draws a session token. The client gets the token, in unpadded
-// base64url (43 characters, safe in a cookie and a header); the database gets
-// its hash.
+// newToken draws a token. The user gets the token, in unpadded base64url (43
+// characters, safe in a cookie, a header and a URL fragment); the database
+// gets its hash.
 func newToken() (string, TokenHash, error) {
 	raw := make([]byte, tokenBytes)
 	if _, err := rand.Read(raw); err != nil {
-		return "", TokenHash{}, fmt.Errorf("draw a session token: %w", err)
+		return "", TokenHash{}, fmt.Errorf("draw a token: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(raw), sha256.Sum256(raw), nil
 }

@@ -22,7 +22,7 @@ const webOrigin = "http://localhost:4200"
 func newService(t *testing.T, webOrigin string) (*oidc.Service, *oidctest.Store, *oidctest.Provider) {
 	t.Helper()
 	store, provider := oidctest.NewStore(), oidctest.NewProvider()
-	accounts := auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler))
+	accounts := auth.NewService(authtest.NewStore(), &authtest.Mailer{}, authtest.Inline{}, slog.New(slog.DiscardHandler))
 	return oidc.NewService(store, provider, accounts, webOrigin), store, provider
 }
 
@@ -119,7 +119,7 @@ func TestCompleteRefusesAnUnusableAddress(t *testing.T) {
 // The web origin removed after the login was opened: no client to go back to.
 func TestCallbackOfAWebLoginWithoutAWebOrigin(t *testing.T) {
 	store, provider := oidctest.NewStore(), oidctest.NewProvider()
-	accounts := auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler))
+	accounts := auth.NewService(authtest.NewStore(), &authtest.Mailer{}, authtest.Inline{}, slog.New(slog.DiscardHandler))
 	opener := oidc.NewService(store, provider, accounts, webOrigin)
 	if _, _, err := opener.Authorize(t.Context(), oidc.ClientWeb); err != nil {
 		t.Fatal(err)

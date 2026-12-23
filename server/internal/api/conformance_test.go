@@ -156,8 +156,6 @@ func serveChecked(t *testing.T, router http.Handler, request *http.Request) *htt
 // contrat") goes here too, with a failure answer checked: the coverage of
 // TestMain fails otherwise.
 var notImplementedYet = map[string]string{
-	"confirmAccount":     "#79",
-	"resendConfirmation": "#79",
 	"replayRun":          "#281, the replay of ADR 0013",
 	"deleteSubscription": "#282",
 }

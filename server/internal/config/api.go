@@ -23,7 +23,7 @@ type ConnectorsClient struct {
 }
 
 // API holds the settings of the API service: the shared ones, its public
-// address, and how it reaches the connectors.
+// address, how it reaches the connectors, and the e-mails it sends.
 type API struct {
 	Config
 	// PublicURL is the address of the API as browsers and services reach it,
@@ -34,6 +34,8 @@ type API struct {
 	Connectors ConnectorsClient
 	// OIDC is the client of the OIDC login, empty when none is configured.
 	OIDC OIDC
+	// SMTP is the server that sends the e-mails of the accounts.
+	SMTP SMTP
 }
 
 // LoadAPI reads the configuration of the API service through lookup. Like
@@ -43,10 +45,11 @@ func LoadAPI(lookup LookupFunc) (API, error) {
 	publicURL, publicURLErr := parsePublicURL(lookup)
 	client, clientErr := parseConnectorsClient(lookup)
 	oidc, oidcErr := parseOIDC(lookup)
-	if err := errors.Join(sharedErr, publicURLErr, clientErr, oidcErr); err != nil {
+	smtp, smtpErr := parseSMTP(lookup)
+	if err := errors.Join(sharedErr, publicURLErr, clientErr, oidcErr, smtpErr); err != nil {
 		return API{}, invalid(err)
 	}
-	return API{Config: cfg, PublicURL: publicURL, Connectors: client, OIDC: oidc}, nil
+	return API{Config: cfg, PublicURL: publicURL, Connectors: client, OIDC: oidc, SMTP: smtp}, nil
 }
 
 // parsePublicURL reads API_PUBLIC_URL, required: the services send the

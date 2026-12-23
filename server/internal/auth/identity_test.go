@@ -40,8 +40,8 @@ func TestIdentityLoginCreatesAnAccountWithoutPassword(t *testing.T) {
 	if got := sessionAccount(t, service, token); got.Email != email {
 		t.Fatalf("account email = %q, want %q", got.Email, email)
 	}
-	if _, hash, err := store.Credentials(t.Context(), email); err != nil || hash != "" {
-		t.Fatalf("Credentials = %q, %v, want an account without password", hash, err)
+	if got, err := store.Credentials(t.Context(), email); err != nil || got.PasswordHash != "" || !got.Confirmed {
+		t.Fatalf("Credentials = %+v, %v, want a confirmed account without password", got, err)
 	}
 	if _, err := service.Login(t.Context(), email, password); !errors.Is(err, auth.ErrInvalidCredentials) {
 		t.Fatalf("password login: got %v, want ErrInvalidCredentials", err)
@@ -133,7 +133,7 @@ func TestIdentityLoginJoinsTheAccountCreatedByAConcurrentLogin(t *testing.T) {
 	for _, taken := range []error{auth.ErrEmailTaken, auth.ErrIdentityTaken} {
 		t.Run(taken.Error(), func(t *testing.T) {
 			store := racingStore{authtest.NewStore(), taken}
-			service := auth.NewService(store, discard)
+			service := auth.NewService(store, &authtest.Mailer{}, authtest.Inline{}, discard)
 
 			token, err := service.IdentityLogin(t.Context(), identity("sub-1", email), "")
 			if err != nil {
