@@ -127,9 +127,9 @@ Table par défaut, commune à tous les connecteurs, que chacun peut surcharger p
 | `401` sur un jeton renouvelable | traité dans le connecteur (ADR 0008) : un renouvellement et un seul nouvel essai |
 | Jeton refusé : `invalid_grant`, `401` qui revient après le renouvellement, `401` sur un jeton qu'on ne peut pas renouveler (GitHub OAuth App), ou Subscription déjà « à reconnecter » | à part : Subscription « à reconnecter », run en attente ; sans appel au fournisseur dans le dernier cas |
 
-Un jeton GitHub OAuth App n'expire pas et n'a pas de refresh token : une fois révoqué, il ne renvoie que des `401`,
-jamais `invalid_grant`. Classer ce `401` définitif enverrait en dead letter chaque run de chaque workflow GitHub, l'un
-après l'autre, sans que la Subscription passe jamais « à reconnecter ».
+Le jeton de notre OAuth App GitHub n'expire pas et n'a pas de refresh token (limites : ADR 0019) : une fois révoqué, il
+ne renvoie que des `401`, jamais `invalid_grant`. Classer ce `401` définitif enverrait en dead letter chaque
+run de chaque workflow GitHub, l'un après l'autre, sans que la Subscription passe jamais « à reconnecter ».
 
 ### Exécution et nouvel essai
 

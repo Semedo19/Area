@@ -1,7 +1,7 @@
 # 0019. Services du MVP : OAuth App GitHub limitée à `public_repo`, bot Discord commun
 
 - **Statut :** Proposé ; précisé par #210 : le jeton GitHub n'est sans expiration que pour une OAuth App créée avant
-  le 5 janvier 2027 (§ GitHub, « Le jeton n'expire pas »)
+  le 5 janvier 2027, avec *Expire user access tokens* décochée (§ GitHub, « Le jeton n'expire pas »)
 - **Date :** 2026-12-09
 - **Décideurs :** Lucas (proposition, #26), à valider par Orion (abonnement OAuth2 #39, SEC-CRYPTO), Thiago
   (REAction Discord #52) et Guillaume (écran des services #59)
@@ -62,12 +62,16 @@
 - Le jeton n'expire pas : pas de renouvellement, et pas de scope `offline_access`. GitHub le révoque s'il n'a pas
   servi depuis un an, ou si l'utilisateur retire l'accès ; un `401` met alors la Subscription « à reconnecter »
   (ADR 0008).
-  - **Seulement pour une app créée avant le 5 janvier 2027** (#210). D'après le
+  - **Seulement pour une app créée avant le 5 janvier 2027, avec *Expire user access tokens* décochée** (#210).
+    L'option est [cochée par défaut](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
+    à la création : une app qui la garde a déjà des jetons de 8 h. D'après le
     [changelog GitHub du 04/12/2026](https://blog.github.com/changelog/2026-12-04-require-expiring-user-tokens-for-new-github-apps-and-oauth-apps-ga-ga/),
-    une OAuth App enregistrée à partir de cette date n'a plus l'option *Expire user access tokens* : ses jetons
-    d'accès durent 8 h, et son jeton de renouvellement expire après 6 mois sans usage. L'app de l'équipe, créée
-    avant, n'est pas concernée tant qu'elle est **transférée** et non recréée (README).
-  - Une app créée après cette date marche quand même : GitHub renvoie alors un jeton de renouvellement, et les
+    une OAuth App enregistrée à partir du 5 janvier 2027 n'a plus cette option : ses jetons d'accès durent 8 h, et
+    son jeton de renouvellement expire après 6 mois sans usage.
+  - L'app de l'équipe, créée avant avec l'option décochée, n'est pas concernée tant qu'elle n'est pas recréée. Pour la
+    changer de propriétaire, il faut la **transférer** (README). Nous n'avons rien trouvé chez GitHub sur une app
+    transférée après cette date : qu'elle garde ses jetons sans expiration est notre déduction.
+  - Une app aux jetons qui expirent marche quand même : GitHub renvoie alors un jeton de renouvellement, et les
     connecteurs renouvellent le jeton d'accès quand il arrive à expiration ou que GitHub le refuse, comme pour tout
     service qui en donne un (ADR 0008, #271). Un jeton de renouvellement refusé, par exemple après 6 mois sans usage,
     met la Subscription « à reconnecter ».
@@ -148,8 +152,8 @@ Options écartées, pour ce projet :
 
 - **Positives :**
   - GitHub et Discord se relient par le même flux OAuth2, et la même page de retour dans les clients (ADR 0016) ;
-  - aucun accès aux dépôts privés des utilisateurs, et aucun renouvellement de jeton GitHub, tant que l'app date
-    d'avant le 5 janvier 2027 ;
+  - aucun accès aux dépôts privés des utilisateurs, et aucun renouvellement de jeton GitHub, pour une app
+    créée avant le 5 janvier 2027, avec *Expire user access tokens* décochée ;
   - un seul secret Discord, celui du bot, géré comme les autres secrets de l'application ;
   - la valeur `oauth2` existe déjà dans `about.json` (ADR 0012) : pas de nouvelle forme d'abonnement.
 - **Négatives :**
