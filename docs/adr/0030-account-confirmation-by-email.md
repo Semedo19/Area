@@ -14,7 +14,7 @@
 
 ## Contexte
 
-- Le contrat décrit déjà le parcours : `POST /auth/register` envoie `<adresse du web>/confirm#token=<jeton>`,
+- Le contrat décrivait déjà le parcours : `POST /auth/register` envoie `<adresse du web>/confirm#token=<jeton>`,
   `POST /auth/confirm` consomme le jeton, `POST /auth/confirm/resend` en envoie un nouveau et répond toujours `204` pour
   ne rien révéler. La connexion répond `403 account_not_confirmed` après un mot de passe correct. Les deux clients
   affichent ces cas.
@@ -58,17 +58,27 @@
 | Garder `409` | contrat inchangé | adresse bloquée pour toujours, sans moyen de la reprendre |
 | Remplacer après expiration du lien | protège la première inscription pendant 24 h | son propriétaire attend, et chaque renvoi du lien prolonge le blocage |
 
+### Preuve demandée pour confirmer
+
+| Option | Pour | Contre |
+| ------ | ---- | ------ |
+| **Le lien et le mot de passe de l'inscription** | la même personne lit l'e-mail et a choisi le mot de passe : un tiers ne prend pas l'adresse | une saisie de plus ; la page `/confirm` du web change |
+| Le lien seul | un clic suffit | un tiers s'inscrit avec l'adresse d'Alice avant qu'elle confirme ; elle demande un nouveau lien, l'ouvre, et confirme le mot de passe du tiers. Il se connecte, elle non, et l'adresse est perdue pour elle |
+
 ## Décision
 
-> Un compte local ne se connecte qu'après avoir ouvert un lien **à usage unique, valable 24 heures**. L'API envoie ce
-> lien **en arrière-plan**, avec `net/smtp`, dans la langue d'`Accept-Language`. Une inscription **remplace** un compte
-> de même adresse jamais confirmé. En local, le compose lance **Mailpit**, qui montre les e-mails sans les envoyer.
+> Un compte local ne se connecte qu'après avoir ouvert un lien **à usage unique, valable 24 heures**, et **redonné
+> le mot de passe** de l'inscription. L'API envoie ce lien **en arrière-plan**, avec `net/smtp`, dans la langue
+> d'`Accept-Language`. Une inscription **remplace** un compte de même adresse jamais confirmé. En local, le compose
+> lance **Mailpit**, qui montre les e-mails sans les envoyer.
 
 ### Le lien
 
 - Jeton de 32 octets aléatoires, comme une session (ADR 0008). La base n'en garde que le SHA-256, dans
   `account_confirmation` : une ligne par compte au plus, donc un nouveau lien annule l'ancien.
-- L'ouvrir supprime la ligne et date `user_account.confirmed_at`, en une seule instruction SQL. Un jeton inconnu,
+- Le mot de passe est comparé à celui de la dernière inscription. Incorrect, il reçoit `401 invalid_credentials` et le
+  lien reste valable. Une inscription qui remplace le compte entre-temps remplace aussi le lien : il est alors refusé.
+- Confirmer supprime la ligne et date `user_account.confirmed_at`, en une seule instruction SQL. Un jeton inconnu,
   expiré, remplacé ou déjà utilisé reçoit la même réponse, `400 invalid_confirmation_token`.
 - Le jeton est dans le fragment de l'adresse, que le navigateur n'envoie à aucun serveur, et la page du web confirme par
   un `POST` : un antivirus qui visite les liens d'un e-mail ne consomme pas celui-ci.
@@ -103,18 +113,21 @@
 
 ### Preuve
 
+- `server/internal/auth/confirmation_test.go` : `TestALinkNeverConfirmsThePasswordOfSomeoneElse` rejoue l'inscription
+  d'un tiers avec l'adresse d'un autre, et `TestAWrongPasswordKeepsTheLink` le mot de passe incorrect.
 - `server/internal/auth/postgres_confirmation_test.go`, sur PostgreSQL : lien rejoué, expiré ou remplacé refusé, y
   compris quand une inscription le remplace pendant qu'on l'ouvre.
 - `server/internal/mail/smtp_test.go`, contre un serveur SMTP lancé par le test : réessais, refus définitif sans
   l'adresse dans l'erreur, STARTTLS exigé, certificat inconnu refusé.
-- `.github/workflows/fresh-clone.yml`, sur le compose : connexion refusée, lien lu dans Mailpit, compte confirmé, lien
-  rejoué refusé, jeton absent des logs.
+- `.github/workflows/fresh-clone.yml`, sur le compose : connexion refusée, lien lu dans Mailpit, mauvais mot de
+  passe refusé, compte confirmé, lien rejoué refusé, jeton absent des logs.
 
 ## Conséquences
 
 - **Positives :**
   - une adresse confirmée appartient à quelqu'un qui en lit les messages ;
-  - personne ne bloque l'adresse d'un autre en s'inscrivant avec ;
+  - personne ne prend ni ne bloque l'adresse d'un autre en s'inscrivant avec : le tiers ne reçoit pas le lien, et le
+    propriétaire ne peut pas confirmer le mot de passe du tiers ;
   - le parcours complet se rejoue sur un clone neuf, sans compte chez un fournisseur.
 - **Négatives :**
   - **un e-mail peut se perdre en silence.** API arrêtée brutalement, file pleine ou serveur SMTP en panne :
@@ -122,9 +135,9 @@
     nouveau lien. Nous l'acceptons : ce geste existe déjà dans le client web, et la file durable coûterait un secret
     de plus au worker.
   - **la dernière inscription gagne.** Si un tiers s'inscrit avec l'adresse de quelqu'un juste après lui, le lien du
-    propriétaire ne vaut plus. S'il ouvre le second e-mail, il confirme un compte dont il ignore le mot de passe. Le
-    message demande de ne pas ouvrir un lien qu'on n'a pas demandé, mais rien ne l'empêche, et il n'y a pas de
-    réinitialisation de mot de passe.
+    propriétaire ne vaut plus, et son mot de passe est refusé avec un nouveau lien : il doit s'inscrire de nouveau. Un
+    tiers qui recommence sans cesse peut donc le gêner, tant que la limite des tentatives (#196) manque.
+  - **une étape de plus** : le mot de passe est saisi à l'inscription, à la confirmation, puis à la connexion.
   - **n'importe qui peut faire envoyer des e-mails** à une adresse non confirmée, tant que la limite des tentatives
     (#196) manque.
   - **une langue parfois fausse** : celle du navigateur, si le client web n'envoie pas celle de son interface.

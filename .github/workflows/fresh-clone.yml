@@ -86,9 +86,10 @@ jobs:
 
       # A running product, on its success and failure paths, where secrets
       # leak most often: an account is created, it cannot log in before the
-      # link of its e-mail is opened, the link is refused the second time, a
-      # wrong password is refused, a session is opened and reads the workflows, the catalogue and the
-      # web page, a wrong token is refused, then the session is closed.
+      # link of its e-mail is opened, the link is refused with a wrong
+      # password, then the second time, a wrong password is refused, a session
+      # is opened and reads the workflows, the catalogue and the web page, a
+      # wrong token is refused, then the session is closed.
       # The password, the tokens and the wrong values are masked in the CI
       # log, and kept in a file readable by the runner only, for the log
       # checker. The credentials go to curl through files, never on its
@@ -136,8 +137,12 @@ jobs:
           [ -n "$link_token" ] || { echo "::error::no confirmation link in mailpit"; exit 1; }
           echo "::add-mask::$link_token"
           confirmation="$RUNNER_TEMP/confirmation.json"
+          wrong_confirmation="$RUNNER_TEMP/wrong-confirmation.json"
           install -m 600 /dev/null "$confirmation"
-          jq -n --arg t "$link_token" '{token: $t}' >"$confirmation"
+          install -m 600 /dev/null "$wrong_confirmation"
+          jq --arg t "$link_token" '{token: $t, password}' "$credentials" >"$confirmation"
+          jq --arg t "$link_token" '{token: $t, password}' "$wrong_credentials" >"$wrong_confirmation"
+          expect "$(status POST "$API/auth/confirm" "${json[@]}" -d "@$wrong_confirmation")" 401 "confirm with a wrong password"
           expect "$(status POST "$API/auth/confirm" "${json[@]}" -d "@$confirmation")" 204 "confirm"
           expect "$(status POST "$API/auth/confirm" "${json[@]}" -d "@$confirmation")" 400 "link used twice"
 

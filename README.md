@@ -23,8 +23,8 @@ créée, changer un mot de passe dans `.env` ne suffit plus (voir « Changer un 
 Sans application à soi chez GitHub et chez Discord, on peut s'inscrire, se connecter et enregistrer un workflow, mais
 ni relier ces services (l'API répond `404`) ni activer un workflow qui les utilise (voir « Configuration »).
 
-Un compte créé ne se connecte qu'après avoir ouvert le lien reçu par e-mail (ADR 0030). Avec `.env.example`, cet e-mail
-arrive dans Mailpit, sur `http://localhost:8025`, et non dans la vraie boîte de l'adresse.
+Un compte créé ne se connecte qu'après avoir ouvert le lien reçu par e-mail et redonné son mot de passe (ADR 0030). Avec
+`.env.example`, cet e-mail arrive dans Mailpit, sur `http://localhost:8025`, et non dans la vraie boîte de l'adresse.
 
 Une fois la stack lancée :
 
@@ -392,10 +392,11 @@ document de découverte de Google à chaque tour, et une panne de Google fait r�
 | `OIDC_CLIENT_SECRET` | API seule : secret du client OAuth, jamais affiché ; les trois variables vont ensemble, une ou deux sur trois empêchent l'API de démarrer | donné par Google | aucun |
 
 L'API envoie elle-même le lien de confirmation d'un compte (ADR 0030), en français ou en anglais selon l'en-tête
-`Accept-Language` de la requête. Le lien vaut 24 heures et ne sert qu'une fois ; un nouveau lien annule l'ancien. L'envoi
-part après la réponse, avec deux réessais si le serveur SMTP est injoignable ou refuse pour un temps. Un échec définitif
-est journalisé en `ERROR` (`background task failed`), sans l'adresse du destinataire : l'utilisateur demande alors un
-nouveau lien. Un envoi en cours quand l'API tombe est perdu de la même façon.
+`Accept-Language` de la requête. Le lien vaut 24 heures et ne sert qu'une fois, avec le mot de passe de
+l'inscription ; un nouveau lien annule l'ancien. L'envoi part après la réponse, avec deux réessais si le serveur SMTP
+est injoignable ou refuse pour un temps. Un échec définitif est journalisé en `ERROR` (`background task failed`), sans
+l'adresse du destinataire : l'utilisateur demande alors un nouveau lien. Un envoi en cours quand l'API tombe est perdu
+de la même façon.
 
 Pour de vrais e-mails, remplacer dans `.env` les valeurs de Mailpit par celles d'un fournisseur SMTP : `SMTP_TLS=starttls`
 sur le port 587, ou `implicit` sur le port 465, avec son identifiant et son mot de passe. Mailpit démarre quand même avec

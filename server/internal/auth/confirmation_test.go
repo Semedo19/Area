@@ -3,6 +3,7 @@ package auth_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"area/server/internal/auth"
@@ -30,9 +31,9 @@ func wantLogin(t *testing.T, service *auth.Service, password string, want error)
 	}
 }
 
-func wantConfirm(t *testing.T, service *auth.Service, token string, want error) {
+func wantConfirm(t *testing.T, service *auth.Service, token, password string, want error) {
 	t.Helper()
-	if err := service.ConfirmAccount(t.Context(), token); !errors.Is(err, want) {
+	if err := service.ConfirmAccount(t.Context(), token, password); !errors.Is(err, want) {
 		t.Fatalf("ConfirmAccount: got %v, want %v", err, want)
 	}
 }
@@ -43,16 +44,49 @@ func TestLoginIsRefusedUntilTheLinkIsOpened(t *testing.T) {
 	// Only the right password learns that the account waits for its link.
 	wantLogin(t, service, "wrong horse battery", auth.ErrInvalidCredentials)
 	wantLogin(t, service, password, auth.ErrNotConfirmed)
-	wantConfirm(t, service, mailer.LastTo(t, email).Token, nil)
+	wantConfirm(t, service, mailer.LastTo(t, email).Token, password, nil)
 	wantLogin(t, service, password, nil)
 }
 
 func TestALinkWorksOnce(t *testing.T) {
 	service, _, mailer := toConfirm(t)
 	token := mailer.LastTo(t, email).Token
-	wantConfirm(t, service, token, nil)
+	wantConfirm(t, service, token, password, nil)
 
-	wantConfirm(t, service, token, auth.ErrInvalidConfirmation)
+	wantConfirm(t, service, token, password, auth.ErrInvalidConfirmation)
+}
+
+func TestAWrongPasswordKeepsTheLink(t *testing.T) {
+	service, _, mailer := toConfirm(t)
+	token := mailer.LastTo(t, email).Token
+
+	for _, wrong := range []string{"wrong horse battery", "", "short", strings.Repeat("x", 129)} {
+		wantConfirm(t, service, token, wrong, auth.ErrInvalidCredentials)
+	}
+	wantLogin(t, service, password, auth.ErrNotConfirmed)
+	wantConfirm(t, service, token, password, nil)
+}
+
+// Someone registers with the address of another person, who asks for a new
+// link: opening it must not confirm the password of that someone, and the
+// address stays free for its owner.
+func TestALinkNeverConfirmsThePasswordOfSomeoneElse(t *testing.T) {
+	service, _, mailer := toConfirm(t)
+	const intruder = "intruder password"
+	if _, err := service.Register(t.Context(), email, intruder, auth.French); err != nil {
+		t.Fatalf("second Register: %v", err)
+	}
+	service.ResendConfirmation(email, auth.French)
+
+	wantConfirm(t, service, mailer.LastTo(t, email).Token, password, auth.ErrInvalidCredentials)
+	wantLogin(t, service, intruder, auth.ErrNotConfirmed)
+
+	if _, err := service.Register(t.Context(), email, password, auth.French); err != nil {
+		t.Fatalf("third Register: %v", err)
+	}
+	wantConfirm(t, service, mailer.LastTo(t, email).Token, password, nil)
+	wantLogin(t, service, password, nil)
+	wantLogin(t, service, intruder, auth.ErrInvalidCredentials)
 }
 
 func TestALinkExpires(t *testing.T) {
@@ -60,7 +94,7 @@ func TestALinkExpires(t *testing.T) {
 
 	c.Advance(auth.ConfirmationLifetime)
 
-	wantConfirm(t, service, mailer.LastTo(t, email).Token, auth.ErrInvalidConfirmation)
+	wantConfirm(t, service, mailer.LastTo(t, email).Token, password, auth.ErrInvalidConfirmation)
 	wantLogin(t, service, password, auth.ErrNotConfirmed)
 }
 
@@ -68,7 +102,7 @@ func TestConfirmRefusesAnUnknownOrMalformedToken(t *testing.T) {
 	service, _, _ := toConfirm(t)
 
 	for _, token := range []string{"", "not-a-token", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"} {
-		wantConfirm(t, service, token, auth.ErrInvalidConfirmation)
+		wantConfirm(t, service, token, password, auth.ErrInvalidConfirmation)
 	}
 }
 
@@ -84,8 +118,8 @@ func TestResendReplacesTheLink(t *testing.T) {
 	if second.Token == first || second.Language != auth.English {
 		t.Fatalf("second e-mail = %+v, want another link, in English", second)
 	}
-	wantConfirm(t, service, first, auth.ErrInvalidConfirmation)
-	wantConfirm(t, service, second.Token, nil)
+	wantConfirm(t, service, first, password, auth.ErrInvalidConfirmation)
+	wantConfirm(t, service, second.Token, password, nil)
 }
 
 func TestResendSendsNothingWithoutAnAccountToConfirm(t *testing.T) {
@@ -131,8 +165,8 @@ func TestRegisterReplacesAnAccountNeverConfirmed(t *testing.T) {
 		t.Fatalf("second Register: %v", err)
 	}
 
-	wantConfirm(t, service, first, auth.ErrInvalidConfirmation)
-	wantConfirm(t, service, mailer.LastTo(t, email).Token, nil)
+	wantConfirm(t, service, first, password, auth.ErrInvalidConfirmation)
+	wantConfirm(t, service, mailer.LastTo(t, email).Token, another, nil)
 	wantLogin(t, service, password, auth.ErrInvalidCredentials)
 	wantLogin(t, service, another, nil)
 }

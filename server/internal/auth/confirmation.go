@@ -48,15 +48,44 @@ type Background interface {
 	Add(name string, task func(context.Context) error)
 }
 
-// ConfirmAccount confirms the account of the link that carries token. The
-// link works once: ErrInvalidConfirmation answers a token already used, as
-// well as an unknown, replaced, expired or malformed one.
-func (s *Service) ConfirmAccount(ctx context.Context, token string) error {
+// ConfirmAccount confirms the account of the link that carries token, for the
+// person who chose its password. The link works once: ErrInvalidConfirmation
+// answers a token already used, as well as an unknown, replaced, expired or
+// malformed one.
+//
+// A wrong password gives ErrInvalidCredentials and keeps the link. Without
+// this check, the owner of an address could confirm, by opening a link they
+// asked for, the account that someone else registered with it, whose password
+// they do not know (ADR 0030).
+func (s *Service) ConfirmAccount(ctx context.Context, token, password string) error {
 	hash, ok := hashToken(token)
 	if !ok {
 		return ErrInvalidConfirmation
 	}
-	err := s.store.ConfirmAccount(ctx, hash, s.now())
+	now := s.now()
+	passwordHash, err := s.store.PasswordToConfirm(ctx, hash, now)
+	if errors.Is(err, ErrNotFound) {
+		return ErrInvalidConfirmation
+	}
+	if err != nil {
+		return fmt.Errorf("read the password to confirm: %w", err)
+	}
+	// Out of the bounds of a registration, the password cannot be right: it
+	// is refused without being hashed, as by Login.
+	if _, ok := passwordLengthRule(password); !ok {
+		return ErrInvalidCredentials
+	}
+	match, err := s.verify(ctx, passwordHash, password)
+	if err != nil {
+		return err
+	}
+	if !match {
+		return ErrInvalidCredentials
+	}
+	// A registration that replaces the account meanwhile replaces its link
+	// too: this one is then refused, and never confirms another password than
+	// the one just checked.
+	err = s.store.ConfirmAccount(ctx, hash, now)
 	if errors.Is(err, ErrNotFound) {
 		return ErrInvalidConfirmation
 	}
