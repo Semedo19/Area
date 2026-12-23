@@ -77,9 +77,10 @@ func run() int {
 	defer pool.Close()
 
 	// The services linked through OAuth2 (ADR 0016): the OAuth App of GitHub,
-	// and the application of Discord, which adds its bot (ADR 0019).
-	providers := connectors.NewProviders(cfg.GitHub, cfg.Discord)
-	// The nodes call GitHub with the token of their user, Discord with the
+	// the application of Discord, which adds its bot (ADR 0019), and the app
+	// of Spotify.
+	providers := connectors.NewProviders(cfg.GitHub, cfg.Discord, cfg.Spotify)
+	// The nodes call GitHub and Spotify with the token of their user, Discord with the
 	// token of the bot, in the server of their user (#214).
 	credentials := connectors.NewCredentials(cfg.DiscordBotToken)
 	server := connectors.NewServer(registry, providers, credentials, connectors.NewPostgresStore(pool, tokencrypt.New(tokenKey)), client, logger)

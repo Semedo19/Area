@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"area/server/internal/node"
+	"area/server/internal/outbound"
 )
 
 // listQuery lists every issue of a repository, open or already closed, the
@@ -92,7 +93,7 @@ func (a issueOpened) fetch(ctx context.Context, client *http.Client, pageURL str
 	defer func() { _ = resp.Body.Close() }()
 	var issues []issue
 	if err := json.NewDecoder(resp.Body).Decode(&issues); err != nil {
-		return nil, "", decodeFailure(err, "the issue list is not a JSON list of issues")
+		return nil, "", outbound.DecodeFailure(err, "the issue list is not a JSON list of issues")
 	}
 	return issues, resp.Header.Get("Link"), nil
 }

@@ -78,7 +78,8 @@ développement, il faudrait donc une requête par artiste suivi, ce qui coûte c
 
 - **Spotify, mode développement durci en février 2026** :
   - 5 utilisateurs autorisés au maximum par app, donc les 4 membres plus une seule place, par exemple pour
-    l'évaluateur ;
+    l'évaluateur. Corrigé le 23/12 : depuis décembre 2026, ce mode s'appelle *Personal tier*, et il ouvre l'app à son
+    propriétaire **et** à 5 autres comptes ;
   - le propriétaire de l'app doit avoir Premium ;
   - plusieurs chemins ont changé : `/playlists/{id}/tracks` → `/playlists/{id}/items`,
     `POST /users/{id}/playlists` → `POST /me/playlists`, `PUT /me/tracks` → `PUT /me/library`.
@@ -108,6 +109,9 @@ développement, il faudrait donc une requête par artiste suivi, ce qui coûte c
    SEC-CRYPTO (jetons stockés).
    **Tranché le 09/12 (ADR 0019)** : OAuth App limitée au scope `public_repo`, sans accès aux dépôts privés.
 3. **Spotify** : qui possède l'app (il faut un compte Premium), et qui occupe les 5 places ?
+   **Tranché le 23/12 (#89)** : l'app est celle de Lucas, qui a Premium. Depuis décembre 2026, le *Personal tier*
+   ouvre l'app à son propriétaire et à 5 autres comptes : les 3 autres membres en prennent 3, et il en reste 2, dont
+   une pour l'évaluateur (README).
 4. **Discord** : le bot est partagé, alors comment un utilisateur « s'abonne »-t-il ? Par exemple en ajoutant
    le bot à son serveur.
    **Tranché le 09/12 (ADR 0019)** : il ajoute le bot commun à son serveur par OAuth2 ; la Subscription retient ce

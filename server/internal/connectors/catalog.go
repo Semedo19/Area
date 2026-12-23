@@ -9,6 +9,7 @@ import (
 	"area/server/internal/config"
 	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
+	"area/server/internal/connectors/spotify"
 	"area/server/internal/node"
 	"area/server/internal/secret"
 )
@@ -19,13 +20,14 @@ func NewRegistry() (*node.Registry, error) {
 	return node.NewRegistry(
 		discord.NewService(discord.APIURL),
 		github.NewService(github.APIURL),
+		spotify.NewService(spotify.APIURL),
 	)
 }
 
 // NewProviders lists the services linked through OAuth2 (ADR 0016), by
 // catalogue id, with the client of this server there. A service whose client
 // is unset stays listed: linking it answers service_not_configured.
-func NewProviders(gitHub config.GitHub, discordApp config.Discord) map[string]OAuth2Provider {
+func NewProviders(gitHub config.GitHub, discordApp config.Discord, spotifyApp config.Spotify) map[string]OAuth2Provider {
 	return map[string]OAuth2Provider{
 		"discord": {
 			AuthorizeURL: discord.AuthorizeURL,
@@ -49,6 +51,16 @@ func NewProviders(gitHub config.GitHub, discordApp config.Discord) map[string]OA
 			ClientID:     gitHub.ClientID,
 			ClientSecret: gitHub.ClientSecret,
 		},
+		"spotify": {
+			AuthorizeURL: spotify.AuthorizeURL,
+			TokenURL:     spotify.TokenURL,
+			Scopes:       spotify.Scopes(),
+			// Spotify asks a client that keeps a secret to send a code
+			// challenge too, with the S256 method.
+			PKCE:         true,
+			ClientID:     spotifyApp.ClientID,
+			ClientSecret: spotifyApp.ClientSecret,
+		},
 	}
 }
 
@@ -59,7 +71,7 @@ func NewProviders(gitHub config.GitHub, discordApp config.Discord) map[string]OA
 type Credential func(client *http.Client, sub Subscription) (node.Call, error)
 
 // NewCredentials lists, by catalogue id, how the nodes of each service linked
-// through OAuth2 call it: with the delegated token of the user for GitHub,
+// through OAuth2 call it: with the delegated token of the user for GitHub and Spotify,
 // with the token of the shared bot and the server of the user for Discord
 // (ADR 0019). A service without a Subscription has no entry: its nodes get
 // the bare client.
@@ -78,6 +90,13 @@ func NewCredentials(discordBot secret.Value) map[string]Credential {
 				return node.Call{}, node.Permanent(node.CodeTokenRejected, "the GitHub subscription has no token: link GitHub again")
 			}
 			return node.Call{HTTP: github.UserClient(client, github.APIURL, sub.Access)}, nil
+		},
+		"spotify": func(client *http.Client, sub Subscription) (node.Call, error) {
+			if sub.Access.Reveal() == "" {
+				// Linking Spotify again gives a token.
+				return node.Call{}, node.Permanent(node.CodeTokenRejected, "the Spotify subscription has no token: link Spotify again")
+			}
+			return node.Call{HTTP: spotify.UserClient(client, spotify.APIURL, sub.Access)}, nil
 		},
 	}
 }

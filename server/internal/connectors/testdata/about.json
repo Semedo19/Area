@@ -703,6 +703,133 @@
         }
       ],
       "subscription": "oauth2"
+    },
+    {
+      "actions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "You like a song on Spotify",
+            "fr": "Vous likez un titre sur Spotify"
+          },
+          "id": "spotify.track_saved",
+          "name": {
+            "en": "Liked song",
+            "fr": "Titre liké"
+          },
+          "outputs": [
+            {
+              "id": "track",
+              "name": {
+                "en": "Title",
+                "fr": "Titre"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "artist",
+              "name": {
+                "en": "Artists",
+                "fr": "Artistes"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "album",
+              "name": {
+                "en": "Album",
+                "fr": "Album"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "track_url",
+              "name": {
+                "en": "Link",
+                "fr": "Lien"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "track_uri",
+              "name": {
+                "en": "Spotify URI",
+                "fr": "URI Spotify"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": []
+        }
+      ],
+      "description": {
+        "en": "Your liked songs and your playlists",
+        "fr": "Vos titres likés et vos playlists"
+      },
+      "id": "spotify",
+      "name": {
+        "en": "Spotify",
+        "fr": "Spotify"
+      },
+      "reactions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "Adds a song at the end of one of your playlists",
+            "fr": "Ajoute un titre à la fin d'une de vos playlists"
+          },
+          "id": "spotify.add_to_playlist",
+          "name": {
+            "en": "Add to a playlist",
+            "fr": "Ajouter à une playlist"
+          },
+          "outputs": [
+            {
+              "id": "snapshot_id",
+              "name": {
+                "en": "Playlist version",
+                "fr": "Version de la playlist"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "Its link, from Share > Copy link to playlist, its spotify:playlist: URI, or its id. One you own or edit with others.",
+                "fr": "Son lien, depuis Partager > Copier le lien de la playlist, son URI spotify:playlist:, ou son identifiant. Une playlist que vous possédez ou modifiez à plusieurs."
+              },
+              "id": "playlist",
+              "name": {
+                "en": "Playlist",
+                "fr": "Playlist"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "Its link or its spotify:track: URI, such as {{ trigger.track_uri }}.",
+                "fr": "Son lien ou son URI spotify:track:, par exemple {{ trigger.track_uri }}."
+              },
+              "id": "track",
+              "name": {
+                "en": "Song",
+                "fr": "Titre"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "subscription": "oauth2"
     }
   ]
 }

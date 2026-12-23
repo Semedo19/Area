@@ -6,11 +6,11 @@ package discord
 
 import (
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
 	"area/server/internal/node"
+	"area/server/internal/outbound"
 	"area/server/internal/secret"
 )
 
@@ -71,48 +71,12 @@ func NewService(apiURL string) node.Service {
 
 // BotClient returns a copy of client that sends the bot's token, and the
 // user agent Discord asks for, with every request to apiURL, and to no other
-// scheme or host: the token never leaves for another service. The connectors
-// service gives this client to the Discord nodes, which never read the token
-// (ADR 0008). apiURL is an absolute URL, such as APIURL.
+// scheme or host (outbound.HostClient). The connectors service gives this
+// client to the Discord nodes, which never read the token (ADR 0008). apiURL
+// is an absolute URL, such as APIURL.
 func BotClient(client *http.Client, apiURL string, token secret.Value) *http.Client {
-	api, err := url.Parse(apiURL)
-	if err != nil {
-		// A host never matches: the token is sent nowhere.
-		api = &url.URL{}
-	}
-	next := client.Transport
-	if next == nil {
-		next = http.DefaultTransport //nolint:forbidigo // only when the caller's client has none; its timeouts stay
-	}
-	bot := *client
-	bot.Transport = botTransport{next: next, scheme: api.Scheme, host: api.Host, Token: token}
-	return &bot
-}
-
-// botTransport adds the bot's token to the requests to the Discord API.
-type botTransport struct {
-	next         http.RoundTripper
-	scheme, host string
-	// Token is exported so that fmt prints it through secret.Value, hidden:
-	// it cannot call the methods of an unexported field.
-	Token secret.Value
-}
-
-func (b botTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Scheme == b.scheme && req.URL.Host == b.host {
-		// A RoundTripper must not change the request it was given.
-		req = req.Clone(req.Context())
-		req.Header.Set("Authorization", "Bot "+b.Token.Reveal())
-		req.Header.Set("User-Agent", userAgent)
-	}
-	return b.next.RoundTrip(req)
-}
-
-// CloseIdleConnections lets Client.CloseIdleConnections reach the pool, at
-// shutdown.
-func (b botTransport) CloseIdleConnections() {
-	type idleCloser interface{ CloseIdleConnections() }
-	if c, ok := b.next.(idleCloser); ok {
-		c.CloseIdleConnections()
-	}
+	return outbound.HostClient(client, apiURL, func(h http.Header) {
+		h.Set("Authorization", "Bot "+token.Reveal())
+		h.Set("User-Agent", userAgent)
+	})
 }

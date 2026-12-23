@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"area/server/internal/node"
+	"area/server/internal/outbound"
 )
 
 // runLookback is how long before the cursor the runs are read again. GitHub
@@ -162,7 +163,7 @@ func (a workflowRunFailed) fetch(ctx context.Context, client *http.Client, pageU
 		Runs *[]workflowRun `json:"workflow_runs"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&list); err != nil {
-		return nil, "", decodeFailure(err, "the run list is not a JSON object with a list of runs")
+		return nil, "", outbound.DecodeFailure(err, "the run list is not a JSON object with a list of runs")
 	}
 	if list.Runs == nil {
 		return nil, "", node.Permanent(node.CodeInvalidResponse, "the run list has no workflow_runs")

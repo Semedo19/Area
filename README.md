@@ -245,7 +245,7 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
-`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` et `DISCORD_BOT_TOKEN`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
+`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID` et `SPOTIFY_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
 (`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
@@ -330,6 +330,37 @@ remplace le serveur.
 | `DISCORD_CLIENT_ID` | connecteurs seuls : identifiant de l'application Discord | donné par Discord | aucun : Discord ne peut pas être relié |
 | `DISCORD_CLIENT_SECRET` | connecteurs seuls : secret de l'application, jamais affiché ; à donner avec `DISCORD_CLIENT_ID` | donné par Discord | aucun |
 | `DISCORD_BOT_TOKEN` | connecteurs seuls : jeton du bot, jamais affiché ni gardé en base ; un préfixe `Bot ` et les espaces autour sont retirés | donné par Discord | aucun : chaque nœud Discord échoue |
+
+Spotify se relie par OAuth2, comme GitHub (ADR 0016), avec trois scopes : `user-library-read` pour lire les titres
+likés, `playlist-modify-public` et `playlist-modify-private` pour ajouter un titre à une playlist. Le jeton d'accès dure
+1 h : les connecteurs le renouvellent (ADR 0008, #271). Le jeton de renouvellement expire 6 mois après le consentement,
+sans prolongation : il faut alors relier Spotify à nouveau.
+
+**L'app de l'équipe est celle de Lucas.** Spotify n'ouvre une app qu'à son propriétaire, qui doit avoir Premium, et à
+5 autres comptes au plus, ajoutés dans *User Management* (*Personal tier*). Les 3 autres membres y prennent 3 places,
+et il en reste 2, dont une pour l'évaluateur. Un membre qui a Premium peut créer sa propre app pour travailler en local,
+sur [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard), *Create app*, avec l'API *Web API*.
+
+**Spotify ne vérifie cette liste qu'aux appels, pas au consentement.** Un compte absent de *User Management* relie donc
+Spotify sans erreur, puis rien ne se déclenche : l'échec n'apparaît que dans les logs (`poll failed`). Ajouter chaque
+compte avant de le relier, avec l'e-mail exact de son compte Spotify.
+
+**Limite connue : le quota.** Spotify limite les appels de toutes les apps d'un même propriétaire, sans publier le
+chiffre. Quota épuisé, la REAction échoue sans nouvel essai, mais le planificateur rappelle l'Action à chaque
+`SCHEDULER_INTERVAL`, sans attendre le délai de `Retry-After`. Laisser tourner la stack une journée avant une démo.
+
+**Spotify refuse `localhost` comme adresse de retour**, et `http` hors d'une adresse de bouclage. L'adresse à déclarer
+est donc `http://127.0.0.1:8080/api/subscriptions/spotify/callback`, et relier Spotify demande
+`API_PUBLIC_URL=http://127.0.0.1:8080`. Les autres adresses de retour changent alors de la même façon : ajouter
+`http://127.0.0.1:8080/api/subscriptions/<service>/callback` aux apps GitHub et Discord, et
+`http://127.0.0.1:8080/api/auth/oidc/callback` au client OAuth de Google, sans quoi la connexion Google échoue.
+Depuis un téléphone, avec l'adresse de la machine sur le réseau, Spotify ne peut pas être relié : il faudrait du
+`https`.
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `SPOTIFY_CLIENT_ID` | connecteurs seuls : identifiant de l'app Spotify | donné par Spotify | aucun : Spotify ne peut pas être relié |
+| `SPOTIFY_CLIENT_SECRET` | connecteurs seuls : secret de l'app, jamais affiché ; à donner avec `SPOTIFY_CLIENT_ID` | donné par Spotify | aucun |
 
 La connexion par Google passe par OIDC, que l'API mène elle-même (ADR 0008, ADR 0029) : elle échange le code, vérifie
 le jeton d'identité, puis jette les jetons de Google. Un compte est retrouvé par son identité Google, jamais par son

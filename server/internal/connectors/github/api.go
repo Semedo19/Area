@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -89,19 +88,6 @@ func githubFailure(resp *http.Response, failure *node.Error, notFound string) *n
 		return node.Permanent(node.CodeNotFound, notFound)
 	}
 	return failure
-}
-
-// decodeFailure tells a body that is not the JSON expected, a permanent
-// failure described by what, from a body cut by the network or by the size
-// limit. An empty body ends at io.EOF before any value; a cut one, at
-// io.ErrUnexpectedEOF.
-func decodeFailure(err error, what string) *node.Error {
-	var syntax *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &syntax) || errors.As(err, &typeErr) || errors.Is(err, io.EOF) {
-		return node.Permanent(node.CodeInvalidResponse, what)
-	}
-	return outbound.Classify(nil, err)
 }
 
 // nextPage returns the next page from the Link header, or "" on the last

@@ -126,6 +126,9 @@ services:
       # cannot be linked.
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      # Optional: the Spotify app (#89). Unset, Spotify cannot be linked.
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:

@@ -54,6 +54,9 @@ type Connectors struct {
 	// Discord is the application through which users add the bot to their
 	// server; unset, they cannot.
 	Discord Discord
+	// Spotify is the app through which users link Spotify; unset, they
+	// cannot.
+	Spotify Spotify
 	// DiscordBotToken is the token of the bot shared by every user
 	// (ADR 0019). Empty, the Discord nodes fail: Discord refuses their calls.
 	DiscordBotToken secret.Value
@@ -72,12 +75,13 @@ func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	tokens, tokensErr := parseCallerTokens(lookup)
 	gitHub, gitHubErr := parseGitHub(lookup)
 	discord, discordErr := parseDiscord(lookup)
+	spotify, spotifyErr := parseSpotify(lookup)
 	tokenKey, tokenKeyErr := parseTokenKey(lookup)
-	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr, tokenKeyErr); err != nil {
+	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr, spotifyErr, tokenKeyErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
 	bot, _ := read(lookup, EnvDiscordBotToken)
-	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord,
+	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord, Spotify: spotify,
 		DiscordBotToken: secret.New(cleanBotToken(bot)), TokenKey: tokenKey}, nil
 }
 
