@@ -709,6 +709,95 @@
         {
           "deprecated": false,
           "description": {
+            "en": "You receive a mail that matches a filter",
+            "fr": "Vous recevez un mail qui correspond à un filtre"
+          },
+          "id": "gmail.email_received",
+          "name": {
+            "en": "Mail received",
+            "fr": "Mail reçu"
+          },
+          "outputs": [
+            {
+              "id": "from",
+              "name": {
+                "en": "Sender",
+                "fr": "Expéditeur"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "subject",
+              "name": {
+                "en": "Subject",
+                "fr": "Objet"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "snippet",
+              "name": {
+                "en": "First words",
+                "fr": "Premiers mots"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "date",
+              "name": {
+                "en": "Date received",
+                "fr": "Date de réception"
+              },
+              "optional": false,
+              "type": "datetime"
+            },
+            {
+              "id": "message_id",
+              "name": {
+                "en": "Message id",
+                "fr": "Identifiant du message"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, never match.",
+                "fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, ne correspondent jamais."
+              },
+              "id": "filter",
+              "name": {
+                "en": "Filter",
+                "fr": "Filtre"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "description": {
+        "en": "The mails of your Gmail account",
+        "fr": "Les mails de votre compte Gmail"
+      },
+      "id": "gmail",
+      "name": {
+        "en": "Gmail",
+        "fr": "Gmail"
+      },
+      "reactions": [],
+      "subscription": "oauth2"
+    },
+    {
+      "actions": [
+        {
+          "deprecated": false,
+          "description": {
             "en": "You like a song on Spotify",
             "fr": "Vous likez un titre sur Spotify"
           },

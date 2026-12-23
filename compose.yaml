@@ -129,6 +129,10 @@ services:
       # Optional: the Spotify app (#89). Unset, Spotify cannot be linked.
       SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
       SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+      # Optional: the Google client of Gmail (#86), not the one of the OIDC
+      # login. Unset, Gmail cannot be linked.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       migrate:

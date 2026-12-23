@@ -27,7 +27,7 @@ La colonne « Clés publiées » donne ce que les nœuds suivants peuvent réfé
 | 2 | GitHub | Action | Run GitHub Actions en échec (`github.workflow_run_failed`) : `failure`, `timed_out` ou `startup_failure` | dépôt, branche (facultatif) | `workflow`, `title`, `branch`, `commit`, `author`, `conclusion`, `url`, `repo` | polling `GET /repos/{o}/{r}/actions/runs?status=completed&created=>=…` sur les 24 h avant le curseur, conclusion filtrée par le connecteur (#84) |
 | 3 | GitHub | REAction | Créer une issue (`github.create_issue`) | dépôt, titre, corps, labels | `number`, `url`, `labels` (ceux réellement posés) | `POST /repos/{o}/{r}/issues` |
 | 4 | GitHub | REAction | Commenter une issue ou une PR (`github.comment_issue`) | dépôt, numéro, texte | `comment_url` | `POST /repos/{o}/{r}/issues/{n}/comments` |
-| 5 | Gmail | Action | Mail reçu qui correspond à un filtre (`gmail.email_received`) | filtre en syntaxe de recherche Gmail (`from:… subject:…`) | `from`, `subject`, `snippet`, `date`, `message_id` | polling `users.history.list` (curseur `historyId`), ou push via Pub/Sub |
+| 5 | Gmail | Action | Mail reçu qui correspond à un filtre (`gmail.email_received`) | filtre en syntaxe de recherche Gmail (`from:… subject:…`) | `from`, `subject`, `snippet`, `date`, `message_id` | polling `GET /users/me/messages?q=…` sur la recherche de l'utilisateur depuis le curseur, puis lecture des en-têtes de chaque mail (#86) |
 | 6 | Gmail | REAction | Envoyer un mail (`gmail.send_email`) | destinataire, objet, corps | `message_id` | `users.messages.send` |
 | 7 | Google Calendar | Action | Événement qui commence dans N minutes (`calendar.event_starting`) | agenda, N | `title`, `start`, `location`, `link`, `event_id` | polling `events.list` sur l'intervalle [maintenant, maintenant + N] |
 | 8 | Google Calendar | REAction | Créer un événement (`calendar.create_event`) | agenda, titre, début, durée, description | `event_id`, `link` | `events.insert` |
@@ -104,6 +104,8 @@ développement, il faudrait donc une requête par artiste suivi, ce qui coûte c
 
 1. **Gmail et Calendar** font 2 services mais un seul client OAuth Google. Une Subscription par service (deux
    consentements) ou une par fournisseur ? Lié à la question du sujet sur le cycle de vie des jetons délégués.
+   **Tranché le 04/12 (ADR 0008)** : une Subscription par service, donc deux consentements, avec les seuls scopes de
+   chaque service. Gmail la met en œuvre (#86).
 2. **GitHub** : OAuth App ou GitHub App ? L'OAuth App impose le scope `repo`, qui donne un accès complet aux
    dépôts privés. La GitHub App a des permissions fines, mais elle s'installe dépôt par dépôt. Touche aussi
    SEC-CRYPTO (jetons stockés).

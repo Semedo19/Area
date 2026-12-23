@@ -57,6 +57,8 @@ type Connectors struct {
 	// Spotify is the app through which users link Spotify; unset, they
 	// cannot.
 	Spotify Spotify
+	// Google is the client through which users link Gmail; unset, they cannot.
+	Google Google
 	// DiscordBotToken is the token of the bot shared by every user
 	// (ADR 0019). Empty, the Discord nodes fail: Discord refuses their calls.
 	DiscordBotToken secret.Value
@@ -76,12 +78,13 @@ func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	gitHub, gitHubErr := parseGitHub(lookup)
 	discord, discordErr := parseDiscord(lookup)
 	spotify, spotifyErr := parseSpotify(lookup)
+	google, googleErr := parseGoogle(lookup)
 	tokenKey, tokenKeyErr := parseTokenKey(lookup)
-	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr, spotifyErr, tokenKeyErr); err != nil {
+	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr, spotifyErr, googleErr, tokenKeyErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
 	bot, _ := read(lookup, EnvDiscordBotToken)
-	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord, Spotify: spotify,
+	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord, Spotify: spotify, Google: google,
 		DiscordBotToken: secret.New(cleanBotToken(bot)), TokenKey: tokenKey}, nil
 }
 
