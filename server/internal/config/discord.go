@@ -1,10 +1,6 @@
 package config
 
-import (
-	"fmt"
-
-	"area/server/internal/secret"
-)
+import "area/server/internal/secret"
 
 // Environment variables of the Discord application (ADR 0019), read by
 // LoadConnectors only.
@@ -26,13 +22,6 @@ type Discord struct {
 // parseDiscord reads the application. Both variables are optional, so that
 // the services start without Discord, but one without the other is refused.
 func parseDiscord(lookup LookupFunc) (Discord, error) {
-	id, hasID := read(lookup, EnvDiscordClientID)
-	clientSecret, hasSecret := read(lookup, EnvDiscordClientSecret)
-	switch {
-	case hasID && !hasSecret:
-		return Discord{}, fmt.Errorf("%s is set, so %s must be set too", EnvDiscordClientID, EnvDiscordClientSecret)
-	case hasSecret && !hasID:
-		return Discord{}, fmt.Errorf("%s is set, so %s must be set too", EnvDiscordClientSecret, EnvDiscordClientID)
-	}
-	return Discord{ClientID: id, ClientSecret: secret.New(clientSecret)}, nil
+	id, clientSecret, err := parseClientPair(lookup, EnvDiscordClientID, EnvDiscordClientSecret)
+	return Discord{ClientID: id, ClientSecret: clientSecret}, err
 }
