@@ -83,7 +83,10 @@ paths:
       tags: [auth]
       summary: Créer un compte local
       description: |
-        Crée un compte non confirmé et envoie le lien de confirmation par e-mail (#79). Le
+        Crée un compte non confirmé et envoie le lien de confirmation par e-mail (ADR 0030). Le
+        lien vaut 24 heures et ne sert qu'une fois ; avant de l'avoir ouvert, le compte ne peut
+        pas se connecter (`account_not_confirmed`). L'e-mail part après la réponse : un `201` ne
+        dit pas qu'il est arrivé, et `POST /auth/confirm/resend` envoie un nouveau lien. Le
         serveur écrit ce lien à partir de l'adresse du client web, prise dans sa configuration :
         `<adresse du web>/confirm#token=<jeton>`. Le jeton passe dans le fragment, que ni les
         logs du serveur web ni l'en-tête `Referer` ne reçoivent. La page `/confirm` du web le
@@ -91,10 +94,16 @@ paths:
         L'e-mail compte au plus 254 caractères (`invalid_email`), le mot de passe de 8 à 128
         caractères Unicode (`password_too_short`, `password_too_long`).
 
-        `409 email_already_registered` révèle qu'un e-mail a déjà un compte. Risque accepté :
+        S'inscrire avec l'e-mail d'un compte jamais confirmé remplace cette inscription (`201`) :
+        le nouveau mot de passe remplace l'ancien, un nouveau lien part et l'ancien ne vaut plus.
+        Personne ne bloque donc l'e-mail d'un autre en s'inscrivant avec.
+
+        `409 email_already_registered` révèle qu'un e-mail a déjà un compte confirmé. Risque accepté :
         la connexion OIDC renvoie déjà ce code (ADR 0008), le cacher ici seul ne fermerait pas
         la fuite.
       security: []
+      parameters:
+        - $ref: "#/components/parameters/MailLanguage"
       requestBody:
         required: true
         content:
@@ -119,7 +128,10 @@ paths:
       operationId: confirmAccount
       tags: [auth]
       summary: Confirmer un compte
-      description: Consomme le jeton à usage unique du lien de confirmation.
+      description: |
+        Consomme le jeton à usage unique du lien de confirmation. Un jeton inconnu, déjà utilisé,
+        remplacé par un lien plus récent ou de plus de 24 heures est refusé
+        (`400 invalid_confirmation_token`), sans dire lequel de ces cas.
       security: []
       requestBody:
         required: true
@@ -140,10 +152,13 @@ paths:
       tags: [auth]
       summary: Renvoyer le lien de confirmation
       description: |
-        Envoie un nouveau lien si l'e-mail désigne un compte non confirmé ; l'ancien lien ne
-        vaut plus. Répond toujours `204`, que le compte existe, soit déjà confirmé ou non :
-        la réponse ne révèle rien.
+        Envoie un nouveau lien, valable 24 heures, si l'e-mail désigne un compte non confirmé ;
+        l'ancien lien ne vaut plus. Répond toujours `204`, que le compte existe, soit déjà
+        confirmé ou non : la réponse ne révèle rien. Le serveur répond avant de chercher le
+        compte, pour que la durée de la réponse ne révèle rien non plus.
       security: []
+      parameters:
+        - $ref: "#/components/parameters/MailLanguage"
       requestBody:
         required: true
         content:
@@ -1131,6 +1146,18 @@ components:
       scheme: bearer
       description: Session du client mobile, obtenue par `POST /auth/token` ou `POST /auth/oidc/token`.
   parameters:
+    MailLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: |
+        Langue de l'e-mail envoyé, au format de l'en-tête HTTP (`fr`, `en-GB,en;q=0.9`) : français
+        ou anglais. Sans en-tête, ou sans l'une de ces deux langues : français, comme le client
+        web. Le navigateur envoie de lui-même la langue de ses réglages ; un client dont
+        l'interface est dans une autre langue envoie la sienne.
+      schema:
+        type: string
+      example: en
     WorkflowId:
       name: workflow_id
       in: path
@@ -1346,7 +1373,7 @@ components:
         | `account_not_confirmed` | 403 | compte pas encore confirmé |
         | `account_disabled` | 403 | compte désactivé par un administrateur |
         | `not_found` | 404 | ressource introuvable, ou à un autre utilisateur |
-        | `email_already_registered` | 409 | e-mail déjà utilisé par un compte |
+        | `email_already_registered` | 409 | e-mail déjà utilisé par un compte ; à l'inscription, par un compte confirmé |
         | `workflow_active` | 409 | workflow actif : le désactiver d'abord |
         | `workflow_has_running_runs` | 409 | un run `queued`, `running` ou `retrying` n'est pas fini |
         | `workflow_modified` | 409 | le workflow a changé depuis sa lecture : le relire |
