@@ -114,21 +114,26 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
         <details class="keys">
           <summary>{{ 'builder.availableData' | transloco: { count: keys().length } }}</summary>
           <p>{{ 'builder.availableDataHint' | transloco: hintParams }}</p>
+          <!-- Visible to everyone: where a click on "Insérer" puts the data. -->
+          <p class="target" [id]="node().controls.id.value + '-target'">
+            @if (target(); as field) {
+              {{ 'builder.insertTarget' | transloco: { field: field.name } }}
+            } @else {
+              {{ 'builder.insertFirst' | transloco }}
+            }
+          </p>
           <ul>
             @for (key of keys(); track key.path) {
               <li>
-                @if (target(); as field) {
-                  <!-- Inserts where the caret was in the last field used, else in the first. -->
+                @if (insertable(key)) {
                   <button
                     mat-button
                     type="button"
                     [id]="node().controls.id.value + '-insert-' + key.node + '-' + key.key"
+                    [attr.aria-describedby]="node().controls.id.value + '-target'"
                     (click)="insert(key)"
                   >
                     {{ 'builder.insert' | transloco }} <code>{{ key.path }}</code>
-                    <span class="visually-hidden"
-                      >&nbsp;{{ 'builder.insertInto' | transloco: { field: field.name } }}</span
-                    >
                   </button>
                 } @else {
                   <code>{{ key.path }}</code>
@@ -215,6 +220,10 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
       justify-content: flex-end;
       gap: 0.5rem;
     }
+    .target {
+      margin: 0.25rem 0 0;
+      font-weight: 500;
+    }
     .keys li {
       margin: 0.125rem 0;
     }
@@ -270,13 +279,23 @@ export class NodeEditor implements OnInit {
   /** The last text field the user left, and where the caret was in it. */
   private readonly last = signal<{ id: string; start: number; end: number } | null>(null);
 
-  /** The field a key path goes into: the last one used, else the first text field. */
+  /**
+   * The field a key path goes into: the last one used, never a guess. The first parameter is
+   * often an identifier (a channel, a repository), where a title has nothing to do.
+   */
   protected readonly target = computed(() => {
-    const fields = (this.spec()?.params ?? []).filter((param) => param.type !== 'boolean');
     const last = this.last();
-    const param = fields.find((field) => field.id === last?.id) ?? fields[0];
-    return param ? { id: param.id, name: this.catalogue.text(param.name) } : null;
+    const param = (this.spec()?.params ?? []).find(
+      (field) => field.id === last?.id && field.type !== 'boolean',
+    );
+    return param ? { id: param.id, name: this.catalogue.text(param.name), type: param.type } : null;
   });
+
+  /** A number parameter takes a lone key path of type number (contract): only those fit. */
+  protected insertable(key: VisibleKey): boolean {
+    const target = this.target();
+    return target !== null && (target.type !== 'number' || key.type === 'number');
+  }
 
   protected remember(id: string, event: Event): void {
     const field = event.target as HTMLInputElement | HTMLTextAreaElement;
@@ -296,8 +315,13 @@ export class NodeEditor implements OnInit {
     const control = this.node().controls.params.controls[target.id];
     const value = String(control.value);
     const last = this.last();
+    // A number takes the key path alone: it replaces the whole value.
     const [start, end] =
-      last?.id === target.id ? [last.start, last.end] : [value.length, value.length];
+      target.type === 'number'
+        ? [0, value.length]
+        : last?.id === target.id
+          ? [last.start, last.end]
+          : [value.length, value.length];
     control.setValue(value.slice(0, start) + key.path + value.slice(end));
     control.markAsDirty();
     const caret = start + key.path.length;

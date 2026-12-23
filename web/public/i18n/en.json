@@ -200,7 +200,7 @@
     "chooseType": "Choose…",
     "oneItemPerLine": "One item per line.",
     "availableData": "Available data ({{count}})",
-    "availableDataHint": "Write one of these markers in a parameter to insert the value: for example {{example}}.",
+    "availableDataHint": "“Insert” puts a piece of data at the caret of the last parameter used. You can also type a marker such as {{example}}.",
     "remove": "Remove: {{node}}",
     "addReaction": "Add a reaction",
     "condition": "Condition",
@@ -240,10 +240,12 @@
     "editNotice": "Once saved, the workflow stays off. Turning it on checks it again, linked services included.",
     "moveUp": "Move up: {{node}}",
     "moveDown": "Move down: {{node}}",
-    "moved": "{{node}} is now in position {{n}}.",
+    "moved": "Reaction moved: {{node}}.",
     "insert": "Insert",
     "insertInto": "into {{field}}",
-    "dragHandle": "Drag to reorder"
+    "dragHandle": "Drag to reorder",
+    "insertTarget": "Data are inserted into: {{field}}",
+    "insertFirst": "First place the cursor in a parameter, then come back here to insert data into it."
   },
   "runs": {
     "back": "Back to my workflows",

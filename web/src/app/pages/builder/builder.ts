@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -58,6 +58,7 @@ interface Problem {
     CdkDrag,
     CdkDragHandle,
     CdkDropList,
+    NgTemplateOutlet,
     ReactiveFormsModule,
     RouterLink,
     MatButtonModule,
@@ -248,17 +249,18 @@ export class Builder implements OnInit {
 
   /** Said in a live region after a move, for screen reader users. */
   protected readonly moved = signal('');
-  /** The name of the drag handle, shown on hover: the buttons are the keyboard way. */
-  protected get dragHandle(): string {
-    return this.transloco.translate('builder.dragHandle');
-  }
-
   /**
    * Moves a reaction inside its list: the main chain or one branch, never from one to another.
    * What the moved node and its neighbours can read changes with their order: the server refuses
    * a key path to a node that now comes after (ADR 0007), and the summary names it.
    */
-  protected move(list: FormArray<NodeForm>, from: number, to: number, keepFocus = true): void {
+  protected move(
+    list: FormArray<NodeForm>,
+    from: number,
+    to: number,
+    labelKey: string,
+    keepFocus = true,
+  ): void {
     if (from === to || to < 0 || to >= list.length) {
       return;
     }
@@ -267,7 +269,9 @@ export class Builder implements OnInit {
     list.insert(to, node);
     this.changed();
     const id = node.controls.id.value;
-    this.moved.set(this.transloco.translate('builder.moved', { node: id, n: to + 1 }));
+    // The label of the node gives its list and its new position: « Si vrai · réaction 1 · node_4 ».
+    const label = this.transloco.translate(labelKey, { n: to + 1, id });
+    this.moved.set(this.transloco.translate('builder.moved', { node: label }));
     if (keepFocus) {
       // The moved node's buttons leave the DOM and come back: the focus goes back to the one
       // that moved it, or to the other one once the node reaches an end (WCAG 2.4.3).
@@ -279,8 +283,9 @@ export class Builder implements OnInit {
   protected drop(
     list: FormArray<NodeForm>,
     event: { previousIndex: number; currentIndex: number },
+    labelKey: string,
   ): void {
-    this.move(list, event.previousIndex, event.currentIndex, false);
+    this.move(list, event.previousIndex, event.currentIndex, labelKey, false);
   }
 
   private focusMoveButton(id: string, up: boolean): void {

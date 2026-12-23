@@ -260,7 +260,7 @@ describe('Builder page', () => {
     await page.settle();
     expect(document.activeElement?.id).toBe('node_3-up');
     expect(page.root().querySelector('[role="status"].moved')?.textContent).toContain(
-      'node_3 est maintenant en position 2',
+      'Réaction déplacée : Réaction 2 · node_3',
     );
 
     button(page.root(), 'node_1-down').click();
@@ -312,7 +312,9 @@ describe('Builder page', () => {
     text.dispatchEvent(new Event('blur'));
     await page.settle();
     const insert = page.root().querySelector('#node_1-insert-trigger-title') as HTMLButtonElement;
-    expect(insert.textContent?.replace(/\s+/g, ' ')).toContain('{{ trigger.title }} dans Texte');
+    // The field is the visible line the button points to, read by screen readers with it.
+    const target = page.root().querySelector('#' + insert.getAttribute('aria-describedby'));
+    expect(target?.textContent).toContain('Texte');
     insert.click();
     await page.settle();
     expect(text.value).toBe('Issue {{ trigger.title }} ouverte');
@@ -320,15 +322,44 @@ describe('Builder page', () => {
     expect(text.selectionStart).toBe('Issue {{ trigger.title }}'.length);
   });
 
-  it('inserts into the first text field when no field was used yet', async () => {
+  // The target is never guessed: the first parameter is often an identifier (a channel, a repository).
+  it('offers no insertion before a field is used, and says where to start', async () => {
     const page = await ready();
     await page.choose('trigger-type', 'github.issue_opened');
     await page.choose('node_1-type', 'discord.send_message');
+    expect(page.root().querySelector('[id^="node_1-insert-"]')).toBeNull();
+    expect(page.root().textContent).toContain("Placez-vous d'abord dans un paramètre");
+  });
+
+  it('shows the field the data go into, to everyone', async () => {
+    const page = await ready();
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.choose('node_1-type', 'discord.send_message');
+    (page.root().querySelector('#node_1-text') as HTMLInputElement).dispatchEvent(
+      new Event('blur'),
+    );
+    await page.settle();
+    const target = page.root().querySelector('#node_1-target');
+    expect(target?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      "Les données s'insèrent dans : Texte",
+    );
+    expect(target?.classList.contains('visually-hidden')).toBe(false);
+  });
+
+  // A number parameter takes a lone key path of type number (contract): nothing around it.
+  it('replaces a number parameter with a number key path, and offers only those', async () => {
+    const page = await ready();
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.choose('node_1-type', 'github.comment_issue');
+    await page.type('node_1-number', '12');
+    const number = page.root().querySelector('#node_1-number') as HTMLInputElement;
+    number.setSelectionRange(2, 2);
+    number.dispatchEvent(new Event('blur'));
+    await page.settle();
+    expect(page.root().querySelector('#node_1-insert-trigger-title')).toBeNull();
     (page.root().querySelector('#node_1-insert-trigger-number') as HTMLButtonElement).click();
     await page.settle();
-    expect((page.root().querySelector('#node_1-channel') as HTMLInputElement).value).toBe(
-      '{{ trigger.number }}',
-    );
+    expect(number.value).toBe('{{ trigger.number }}');
   });
 
   it('checks the form before calling the API', async () => {

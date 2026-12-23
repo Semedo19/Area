@@ -80,19 +80,17 @@
             id="chain-list"
             class="list"
             cdkDropList
-            (cdkDropListDropped)="drop(reactions, $event)"
+            (cdkDropListDropped)="drop(reactions, $event, 'builder.reactionN')"
           >
             @for (node of reactions.controls; track node; let i = $index) {
-              <div class="item" cdkDrag>
-                <div class="handle" cdkDragHandle aria-hidden="true" [title]="dragHandle">
-                  <svg viewBox="0 0 16 16" width="16" height="16">
-                    <circle cx="5" cy="3" r="1.5" />
-                    <circle cx="11" cy="3" r="1.5" />
-                    <circle cx="5" cy="8" r="1.5" />
-                    <circle cx="11" cy="8" r="1.5" />
-                    <circle cx="5" cy="13" r="1.5" />
-                    <circle cx="11" cy="13" r="1.5" />
-                  </svg>
+              <div class="item" cdkDrag cdkDragLockAxis="y">
+                <div
+                  class="handle"
+                  cdkDragHandle
+                  aria-hidden="true"
+                  [title]="'builder.dragHandle' | transloco"
+                >
+                  <ng-container [ngTemplateOutlet]="grip" />
                 </div>
                 <app-node-editor
                   [node]="node"
@@ -105,8 +103,8 @@
                   [movable]="reactions.length > 1"
                   [canMoveUp]="i > 0"
                   [canMoveDown]="i < reactions.length - 1"
-                  (moveUp)="move(reactions, i, i - 1)"
-                  (moveDown)="move(reactions, i, i + 1)"
+                  (moveUp)="move(reactions, i, i - 1, 'builder.reactionN')"
+                  (moveDown)="move(reactions, i, i + 1, 'builder.reactionN')"
                   (remove)="removeReaction(i)"
                   (typeChange)="changed()"
                 />
@@ -191,19 +189,19 @@
                   [id]="branch + '-list'"
                   class="list"
                   cdkDropList
-                  (cdkDropListDropped)="drop(cond.controls[branch], $event)"
+                  (cdkDropListDropped)="
+                    drop(cond.controls[branch], $event, 'builder.' + branch + 'N')
+                  "
                 >
                   @for (node of cond.controls[branch].controls; track node; let i = $index) {
-                    <div class="item" cdkDrag>
-                      <div class="handle" cdkDragHandle aria-hidden="true" [title]="dragHandle">
-                        <svg viewBox="0 0 16 16" width="16" height="16">
-                          <circle cx="5" cy="3" r="1.5" />
-                          <circle cx="11" cy="3" r="1.5" />
-                          <circle cx="5" cy="8" r="1.5" />
-                          <circle cx="11" cy="8" r="1.5" />
-                          <circle cx="5" cy="13" r="1.5" />
-                          <circle cx="11" cy="13" r="1.5" />
-                        </svg>
+                    <div class="item" cdkDrag cdkDragLockAxis="y">
+                      <div
+                        class="handle"
+                        cdkDragHandle
+                        aria-hidden="true"
+                        [title]="'builder.dragHandle' | transloco"
+                      >
+                        <ng-container [ngTemplateOutlet]="grip" />
                       </div>
                       <app-node-editor
                         [node]="node"
@@ -217,8 +215,10 @@
                         [movable]="cond.controls[branch].length > 1"
                         [canMoveUp]="i > 0"
                         [canMoveDown]="i < cond.controls[branch].length - 1"
-                        (moveUp)="move(cond.controls[branch], i, i - 1)"
-                        (moveDown)="move(cond.controls[branch], i, i + 1)"
+                        (moveUp)="move(cond.controls[branch], i, i - 1, 'builder.' + branch + 'N')"
+                        (moveDown)="
+                          move(cond.controls[branch], i, i + 1, 'builder.' + branch + 'N')
+                        "
                         (remove)="removeFromBranch(branch, i)"
                         (typeChange)="changed()"
                       />
@@ -251,3 +251,15 @@
     }
   }
 </section>
+
+<!-- The grip of the drag handle, shared by the main chain and the branches. -->
+<ng-template #grip>
+  <svg viewBox="0 0 16 16" width="16" height="16">
+    <circle cx="5" cy="3" r="1.5" />
+    <circle cx="11" cy="3" r="1.5" />
+    <circle cx="5" cy="8" r="1.5" />
+    <circle cx="11" cy="8" r="1.5" />
+    <circle cx="5" cy="13" r="1.5" />
+    <circle cx="11" cy="13" r="1.5" />
+  </svg>
+</ng-template>
