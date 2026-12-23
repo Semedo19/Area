@@ -45,8 +45,8 @@ func (addToPlaylist) Spec() node.Spec {
 				ID: "playlist", Type: node.TypeString, Required: true,
 				Name: node.Text{"en": "Playlist", "fr": "Playlist"},
 				Description: node.Text{
-					"en": "Its link, from Share > Copy link to playlist, or its spotify:playlist: URI. One you own or edit with others.",
-					"fr": "Son lien, depuis Partager > Copier le lien de la playlist, ou son URI spotify:playlist:. Une playlist que vous possédez ou modifiez à plusieurs.",
+					"en": "Its link, from Share > Copy link to playlist, its spotify:playlist: URI, or its id. One you own or edit with others.",
+					"fr": "Son lien, depuis Partager > Copier le lien de la playlist, son URI spotify:playlist:, ou son identifiant. Une playlist que vous possédez ou modifiez à plusieurs.",
 				},
 			},
 			{
@@ -71,7 +71,7 @@ func (addToPlaylist) Validate(params node.Values) []node.ParamError {
 	if playlist, ok := params["playlist"].(string); ok {
 		if _, valid := playlistID(playlist); !valid {
 			problems = append(problems, node.ParamError{Param: "playlist",
-				Reason: "must be the link of a playlist, as https://open.spotify.com/playlist/<id>, or spotify:playlist:<id>"})
+				Reason: "must be the link of a playlist, as https://open.spotify.com/playlist/<id>, spotify:playlist:<id>, or its id"})
 		}
 	}
 	if track, ok := params["track"].(string); ok {
@@ -115,8 +115,8 @@ func (r addToPlaylist) Execute(ctx context.Context, in node.ExecInput) (node.Val
 // playlistID reads the id of a playlist from its link, its URI, or the id
 // itself.
 func playlistID(value string) (string, bool) {
-	if spotifyID.MatchString(value) {
-		return value, true
+	if id := strings.TrimSpace(value); spotifyID.MatchString(id) {
+		return id, true
 	}
 	return idOf(value, "playlist")
 }

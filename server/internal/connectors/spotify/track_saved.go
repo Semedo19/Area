@@ -27,9 +27,11 @@ var accountRefusals = refusals{
 }
 
 // trackSaved detects the tracks the user likes, by polling the list of the
-// saved tracks (ADR 0010). Spotify does not document the order of the list:
-// Poll keeps every track saved since the cursor, and reads the next page
-// while the current one holds one. The occurrence id is the id of the track
+// saved tracks (ADR 0010). Spotify does not document the order of the list.
+// Within a page, Poll assumes none: it keeps every track saved since the
+// cursor. Across pages, it assumes that the newest come first: it stops at the
+// first page without a recent track, and would miss one further on. The
+// occurrence id is the id of the track
 // and the date it was saved: a track liked, unliked and liked again is a new
 // occurrence.
 type trackSaved struct {

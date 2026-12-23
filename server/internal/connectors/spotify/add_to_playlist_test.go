@@ -80,6 +80,7 @@ func TestExecuteReadsTheLinksOfSpotify(t *testing.T) {
 		{"links with a language", "https://open.spotify.com/intl-fr/playlist/" + playlistID, "https://open.spotify.com/intl-fr/track/" + idA},
 		{"URIs", "spotify:playlist:" + playlistID, "spotify:track:" + idA},
 		{"a bare playlist id", playlistID, "spotify:track:" + idA},
+		{"spaces around", " " + playlistID + "\n", " spotify:track:" + idA + " "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
