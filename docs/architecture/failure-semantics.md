@@ -62,9 +62,10 @@ Un `401` n'arrive pas au worker tel quel. Le connecteur renouvelle le jeton, s'i
 une fois (ADR 0008). Il conclut à un jeton refusé (`token_rejected`) sur :
 - `invalid_grant` au renouvellement ;
 - un `401` qui revient après le renouvellement ;
-- un `401` sur un jeton qu'on ne peut pas renouveler. Un jeton de GitHub OAuth App n'expire pas et n'a pas de refresh
-  token : révoqué, il ne renvoie que des `401`. Classer ce `401` définitif enverrait en dead letter chaque run de
-  chaque workflow GitHub, sans que l'utilisateur soit jamais invité à reconnecter le service ;
+- un `401` sur un jeton qu'on ne peut pas renouveler. Le jeton de notre OAuth App GitHub n'expire pas et n'a pas de
+  refresh token (limites : ADR 0019) : révoqué, il ne renvoie que des `401`. Classer ce `401` définitif
+  enverrait en dead letter chaque run de chaque workflow GitHub, sans que l'utilisateur soit jamais invité à
+  reconnecter le service ;
 - une Subscription déjà à reconnecter, sans appel au fournisseur.
 
 Mise en œuvre (#82), dans les connecteurs, pour l'exécution d'une REAction comme pour l'interrogation d'une Action :

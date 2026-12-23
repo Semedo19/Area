@@ -39,7 +39,7 @@
 | ------- | ------------- | ------------- |
 | Google (Gmail, Calendar) | 1 h | expire 7 jours après le consentement tant que l'app est en statut « Test » |
 | Spotify | 1 h | expire 6 mois après le consentement, sans prolongation |
-| GitHub, OAuth App | sans expiration | aucun |
+| GitHub, OAuth App | sans expiration, pour une app comme la nôtre (limite de date et d'option : ADR 0019) | aucun |
 | GitHub, GitHub App | 8 h | à usage unique : chaque renouvellement invalide le précédent |
 
 - Le choix entre OAuth App et GitHub App relève de #26 (tranché par l'ADR 0019 : OAuth App). Le refresh token à usage unique est le cas le plus strict, et
@@ -153,8 +153,8 @@ GitHub n'en fait pas partie : son OAuth ne délivre pas de jeton d'identité OID
      son tour.
 - Après une réponse `401` du service : un renouvellement, seulement si le jeton en base est encore celui qui a été
   refusé, puis un seul nouvel essai.
-- Un jeton sans expiration (GitHub OAuth App) n'est jamais renouvelé : une fois révoqué, il ne renvoie que des `401`,
-  jamais `invalid_grant`.
+- Un jeton sans expiration (GitHub OAuth App, dans les limites de l'ADR 0019) n'est jamais renouvelé : une fois
+  révoqué, il ne renvoie que des `401`, jamais `invalid_grant`.
 - Refus définitif : `invalid_grant`, `401` qui revient après le renouvellement, ou `401` sur un jeton qu'on ne peut
   pas renouveler (ADR 0013). La Subscription passe « à reconnecter », ce qui se voit sur le web et le mobile.
   Ses workflows sont en pause, sans changer leur état : aucun nouveau run n'est exécuté. Si c'est la Subscription du

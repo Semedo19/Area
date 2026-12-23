@@ -34,10 +34,10 @@ Critères d'acceptation du sujet (`area-additional_features.pdf`) et où les obs
   (§4.2). Ce sont les seules données de la base qui ouvrent un accès sans autre secret.
 - **Action :** lire le dump, décoder les colonnes `bytea` des jetons, puis appeler l'API du service avec le jeton.
 - **Impact sans protection :** l'attaquant agit sur GitHub au nom de chaque utilisateur relié, avec le scope
-  `public_repo` : écriture sur le code, les issues et les commentaires de ses dépôts publics (ADR 0019). Le jeton d'une
-  OAuth App GitHub n'expire pas : l'accès dure jusqu'à ce que l'utilisateur retire l'application, ou que GitHub le
-  révoque après un an sans usage. Les services de M3 (Gmail, Google Calendar, Spotify) ajouteront des jetons de
-  renouvellement, qui donnent de nouveaux jetons d'accès sans limite de durée.
+  `public_repo` : écriture sur le code, les issues et les commentaires de ses dépôts publics (ADR 0019). Le jeton de
+  notre OAuth App GitHub n'expire pas (limites : ADR 0019) : l'accès dure jusqu'à ce que l'utilisateur retire
+  l'application, ou que GitHub le révoque après un an sans usage. Les services de M3 (Gmail, Google Calendar, Spotify)
+  ajouteront des jetons de renouvellement, qui donnent de nouveaux jetons d'accès sans limite de durée.
 
 ## 3. Reproduction
 
