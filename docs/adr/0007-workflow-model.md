@@ -1,8 +1,8 @@
 # 0007. Modèle de workflow et validation à l'enregistrement
 
-- **Statut :** Accepté le 2026-12-05 (#141) ; modifié par l'ADR 0013 sur un point : un run en attente d'une reconnexion (`held`) ne
-  bloque pas la modification du workflow ; complété par l'ADR 0023 : les règles qui dépendent du catalogue sont
-  vérifiées par les connecteurs, à la demande de l'API
+- **Statut :** Accepté le 2026-12-05 (#141) ; modifié par l'ADR 0013 sur un point : un run en attente d'une reconnexion
+  (`held`) ne bloque pas la modification du workflow ; complété par l'ADR 0023 : les règles qui dépendent du catalogue
+  sont vérifiées par les connecteurs, à la demande de l'API
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base et worker), Guillaume (builder web) et Lucas (client
   mobile, nœud condition)

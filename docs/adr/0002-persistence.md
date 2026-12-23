@@ -1,8 +1,8 @@
 # 0002. Base de données du serveur d'application
 
-- **Statut :** Accepté le 2026-11-30 (PR #61 du dépôt de rendu) ; modifié par l'ADR 0010 (contraintes de déduplication des hooks) et par l'ADR 0014 (compte
-  des migrations, droits donnés par chaque migration) ; ses points ouverts sont tranchés par l'ADR 0005 (base
-  partagée) et l'ADR 0017 (pilote et outil de migration)
+- **Statut :** Accepté le 2026-11-30 (PR #61 du dépôt de rendu) ; modifié par l'ADR 0010 (contraintes de déduplication
+  des hooks) et par l'ADR 0014 (compte des migrations, droits donnés par chaque migration) ; ses points ouverts sont
+  tranchés par l'ADR 0005 (base partagée) et l'ADR 0017 (pilote et outil de migration)
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
 - **Pourquoi un ADR :** le schéma, les migrations, le pilote, les sauvegardes et le Docker Compose dépendent de la

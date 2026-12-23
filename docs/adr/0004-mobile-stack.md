@@ -1,7 +1,7 @@
 # 0004. Framework du client mobile Android
 
-- **Statut :** Accepté le 2026-11-30 (PR #58 du dépôt de rendu) ; corrigé par l'ADR 0024 sur un point : le HTTP en clair n'est pas limité au build debug pour
-  notre client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas
+- **Statut :** Accepté le 2026-11-30 (PR #58 du dépôt de rendu) ; corrigé par l'ADR 0024 sur un point : le HTTP en clair
+  n'est pas limité au build debug pour notre client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
 - **Pourquoi un ADR :** le framework mobile fixe le langage, la chaîne de build de l'APK, le client OpenAPI, l'outil

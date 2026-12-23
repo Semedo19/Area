@@ -1,6 +1,6 @@
 # 0003. Framework du client web
 
-- **Statut :** Accepté le 2026-11-30 (PR #62 du dépôt de rendu)
+- **Statut :** Accepté le 2026-11-30 (PR #62 du dépôt de rendu) ; précisé par l'ADR 0021 (Angular Material)
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
 - **Pourquoi un ADR :** le framework web fixe le langage, l'outillage (lint, tests, traduction, client HTTP) et le

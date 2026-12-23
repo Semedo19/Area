@@ -19,17 +19,23 @@ Vérification faite le 23/12/2026 sur les 28 ADR de `main` : chacun a la ligne �
 
 ## 2. Règles
 
-- **Statut.** Un ADR est écrit « Proposé ». Il passe « Accepté » quand sa PR est mergée avec l'approbation d'un autre
-  membre : c'est la validation de l'équipe. Le statut porte la date du merge et la PR. Un ADR qui en remplace un
+- **Statut.** Un ADR est accepté quand sa PR est mergée avec l'approbation d'un autre membre : c'est la validation
+  de l'équipe. Sa PR l'écrit donc déjà « Accepté le <date de la demande de relecture> (#N) », et met à jour l'index
+  et les totaux de cette page : changer le statut après l'approbation l'annulerait, et le faire après le merge
+  demanderait une seconde PR. Une PR refusée n'est pas mergée, son ADR n'est donc jamais accepté par erreur. Les 26
+  ADR acceptés par cette page portent la date de leur merge, retrouvée dans l'historique. Un ADR qui en remplace un
   autre passe l'ancien en « Remplacé par NNNN » ; l'ancien n'est jamais supprimé.
+- **Décideurs.** La ligne « à valider par… » liste les membres sollicités en relecture à la rédaction. Une
+  approbation suffit pour l'acceptation : tous les membres cités n'ont pas forcément approuvé la PR.
 - **Renvois.** Un ADR qui modifie, précise ou complète un ADR plus ancien ajoute le renvoi dans la ligne de statut de
   l'ancien, dans la même PR, et corrige les passages devenus faux. On cite un ADR par son numéro, jamais par son
   ticket.
 - **Coût.** Une décision sans conséquence négative acceptée n'est pas une décision : chaque ADR en a au moins une.
 - **Conditions écrites dans l'ADR.** Un ADR qui fixe lui-même ce qui doit être montré ou tranché avant son
   acceptation reste « Proposé » après le merge, jusqu'à ce que ce soit fait. Deux sont dans ce cas :
-  - **0010** : deux points restent à montrer (forme canonique des paramètres par l'API, rejeu après la suppression de
-    la tâche River, #135), et son passage en « Accepté » se décide en équipe ;
+  - **0010** : deux points restent à montrer, la forme canonique des paramètres par l'API (codée depuis #219, à
+    confirmer par Thiago) et le rejeu après la suppression de la tâche River (#281), et son passage en « Accepté » se
+    décide en équipe ;
   - **0028** : l'hébergeur, le TLS et le nom de domaine, et les secrets de production restent à trancher, suivis
     dans #113.
 
