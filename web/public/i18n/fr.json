@@ -56,13 +56,17 @@
     "title": "Créer un compte",
     "submit": "Créer mon compte",
     "passwordHint": "Entre {{min}} et {{max}} caractères.",
-    "checkEmail": "Compte créé. Ouvrez le lien envoyé à {{email}} pour le confirmer.",
+    "checkEmail": "Compte créé. Ouvrez le lien envoyé à {{email}} pour le confirmer avec votre mot de passe.",
     "haveAccount": "Déjà un compte ?",
     "toLogin": "Se connecter"
   },
   "confirm": {
     "title": "Confirmation du compte",
-    "confirming": "Confirmation en cours…",
+    "intro": "Saisissez le mot de passe choisi à l'inscription pour confirmer votre compte.",
+    "submit": "Confirmer mon compte",
+    "wrongPassword": "Mot de passe incorrect. Saisissez celui de votre dernière inscription.",
+    "unknownPassword": "Vous ne connaissez pas ce mot de passe ?",
+    "registerAgain": "Vous inscrire de nouveau",
     "confirmed": "Votre compte est confirmé.",
     "missing": "Ce lien de confirmation est incomplet.",
     "toLogin": "Se connecter"

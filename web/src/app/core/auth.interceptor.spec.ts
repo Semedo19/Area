@@ -73,6 +73,26 @@ describe('authInterceptor', () => {
     expect(router.navigate).not.toHaveBeenCalled();
   });
 
+  it('keeps the session and the page when a form gets a wrong password', async () => {
+    const session = TestBed.inject(SessionService);
+    const refreshed = session.refresh();
+    backend
+      .expectOne('/api/me')
+      .flush({ id: 'u1', email: 'ada@example.com', created_at: '2026-12-01T10:00:00Z' });
+    await refreshed;
+    let failed = false;
+    http.post('/api/auth/confirm', {}).subscribe({ error: () => (failed = true) });
+    backend
+      .expectOne('/api/auth/confirm')
+      .flush(
+        { code: 'invalid_credentials', message: 'x' },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+    expect(failed).toBe(true);
+    expect(session.signedIn()).toBe(true);
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('does not redirect when already on the login page', () => {
     vi.spyOn(router, 'url', 'get').mockReturnValue('/login?returnUrl=%2Fworkflows');
     http.post('/api/auth/session', {}).subscribe({ error: () => undefined });
