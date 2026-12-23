@@ -2,12 +2,15 @@ package outbound_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"area/server/internal/node"
 	"area/server/internal/outbound"
@@ -69,6 +72,42 @@ func TestClassifyError(t *testing.T) {
 
 func TestClassifyWithoutResponse(t *testing.T) {
 	assertCode(t, outbound.Classify(nil, nil), node.CodeInvalidResponse, false)
+}
+
+func TestDecodeFailure(t *testing.T) {
+	const what = "the answer is not a JSON object"
+	cutByTheLimit := io.MultiReader(strings.NewReader(`{"id": "`), iotest.ErrReader(outbound.ErrResponseTooLarge))
+	tests := []struct {
+		name      string
+		body      io.Reader
+		code      string
+		retryable bool
+		described bool // the message is what
+	}{
+		{"not JSON", strings.NewReader("<html>"), node.CodeInvalidResponse, false, true},
+		{"another type", strings.NewReader(`{"id": 1}`), node.CodeInvalidResponse, false, true},
+		{"empty", strings.NewReader(""), node.CodeInvalidResponse, false, true},
+		{"cut by the network", strings.NewReader(`{"id": "a`), node.CodeNetworkError, true, false},
+		{"over the size limit", cutByTheLimit, node.CodeInvalidResponse, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out struct {
+				ID string `json:"id"`
+			}
+			err := json.NewDecoder(tt.body).Decode(&out)
+			if err == nil {
+				t.Fatal("the body was decoded")
+			}
+
+			got := outbound.DecodeFailure(err, what)
+
+			assertCode(t, got, tt.code, tt.retryable)
+			if described := got.Message == what; described != tt.described {
+				t.Fatalf("message = %q", got.Message)
+			}
+		})
+	}
 }
 
 func TestUnreachableServiceIsANetworkErrorWithoutTheURL(t *testing.T) {

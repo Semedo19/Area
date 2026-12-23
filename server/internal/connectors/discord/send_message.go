@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -164,7 +163,7 @@ func (s sendMessage) call(ctx context.Context, client *http.Client, method, path
 	defer func() { _ = resp.Body.Close() }()
 	if out != nil {
 		if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-			return resp.StatusCode, decodeFailure(err)
+			return resp.StatusCode, outbound.DecodeFailure(err, "Discord did not answer the expected JSON object")
 		}
 	}
 	return resp.StatusCode, nil
@@ -179,19 +178,6 @@ func discordFailure(failure *node.Error) *node.Error {
 		return node.Permanent(node.CodeForbidden, "Discord refused the bot token")
 	}
 	return failure
-}
-
-// decodeFailure tells a body that is not the expected JSON object, a
-// permanent failure, from a body cut by the network or by the size limit.
-// An empty body ends at io.EOF before any value; a cut one, at
-// io.ErrUnexpectedEOF.
-func decodeFailure(err error) *node.Error {
-	var syntax *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &syntax) || errors.As(err, &typeErr) || errors.Is(err, io.EOF) {
-		return node.Permanent(node.CodeInvalidResponse, "Discord did not answer the expected JSON object")
-	}
-	return outbound.Classify(nil, err)
 }
 
 // truncate cuts a text longer than maxContent, and marks the cut with an
