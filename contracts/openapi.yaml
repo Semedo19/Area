@@ -90,13 +90,15 @@ paths:
         serveur écrit ce lien à partir de l'adresse du client web, prise dans sa configuration :
         `<adresse du web>/confirm#token=<jeton>`. Le jeton passe dans le fragment, que ni les
         logs du serveur web ni l'en-tête `Referer` ne reçoivent. La page `/confirm` du web le
-        lit, l'efface de l'adresse, puis appelle `POST /auth/confirm`.
+        lit, l'efface de l'adresse, demande le mot de passe, puis appelle `POST /auth/confirm`.
         L'e-mail compte au plus 254 caractères (`invalid_email`), le mot de passe de 8 à 128
         caractères Unicode (`password_too_short`, `password_too_long`).
 
         S'inscrire avec l'e-mail d'un compte jamais confirmé remplace cette inscription (`201`) :
         le nouveau mot de passe remplace l'ancien, un nouveau lien part et l'ancien ne vaut plus.
-        Personne ne bloque donc l'e-mail d'un autre en s'inscrivant avec.
+        Personne ne prend donc l'e-mail d'un autre en s'inscrivant avec : son propriétaire peut
+        toujours s'inscrire de nouveau, et la confirmation demande le mot de passe de
+        l'inscription.
 
         `409 email_already_registered` révèle qu'un e-mail a déjà un compte confirmé. Risque accepté :
         la connexion OIDC renvoie déjà ce code (ADR 0008), le cacher ici seul ne fermerait pas
@@ -132,6 +134,12 @@ paths:
         Consomme le jeton à usage unique du lien de confirmation. Un jeton inconnu, déjà utilisé,
         remplacé par un lien plus récent ou de plus de 24 heures est refusé
         (`400 invalid_confirmation_token`), sans dire lequel de ces cas.
+
+        Le mot de passe est celui de la dernière inscription avec cet e-mail. Il prouve que la
+        personne qui ouvre le lien est celle qui s'est inscrite : sinon, le propriétaire de
+        l'e-mail pourrait confirmer sans le savoir le mot de passe choisi par un tiers. Un mot de
+        passe incorrect, ou hors des longueurs permises, est refusé (`401 invalid_credentials`) et
+        ne consomme pas le lien. Il n'est vérifié qu'avec un lien valide.
       security: []
       requestBody:
         required: true
@@ -144,6 +152,12 @@ paths:
           description: Compte confirmé.
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Mot de passe incorrect (`invalid_credentials`). Le lien reste valable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "500":
           $ref: "#/components/responses/InternalError"
   /auth/confirm/resend:
@@ -1534,11 +1548,15 @@ components:
     AccountConfirmation:
       type: object
       additionalProperties: false
-      required: [token]
+      required: [token, password]
       properties:
         token:
           type: string
           description: Jeton à usage unique reçu dans le lien de confirmation.
+        password:
+          type: string
+          format: password
+          description: Mot de passe choisi à l'inscription.
     SessionToken:
       type: object
       additionalProperties: false
