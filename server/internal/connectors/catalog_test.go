@@ -11,6 +11,7 @@ import (
 	"area/server/internal/connectors"
 	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
+	"area/server/internal/connectors/spotify"
 	"area/server/internal/node"
 	"area/server/internal/secret"
 )
@@ -37,7 +38,7 @@ func TestNewProvidersMatchTheCatalogue(t *testing.T) {
 			oauth2 = append(oauth2, service.Spec.ID)
 		}
 	}
-	providers := connectors.NewProviders(config.GitHub{}, config.Discord{})
+	providers := connectors.NewProviders(config.GitHub{}, config.Discord{}, config.Spotify{})
 	for _, id := range oauth2 {
 		if _, ok := providers[id]; !ok {
 			t.Errorf("service %s is linked through OAuth2, but has no provider", id)
@@ -53,7 +54,7 @@ func TestNewProvidersMatchTheCatalogue(t *testing.T) {
 func TestNewProvidersGitHub(t *testing.T) {
 	app := config.GitHub{ClientID: "Ov23liAbCdEf", ClientSecret: secret.New("the-secret")}
 
-	got := connectors.NewProviders(app, config.Discord{})["github"]
+	got := connectors.NewProviders(app, config.Discord{}, config.Spotify{})["github"]
 
 	if got.AuthorizeURL != github.AuthorizeURL || got.TokenURL != github.TokenURL || !got.PKCE {
 		t.Fatalf("NewProviders()[github] = %+v, want the endpoints of GitHub with PKCE", got)
@@ -71,7 +72,7 @@ func TestNewProvidersGitHub(t *testing.T) {
 func TestNewProvidersDiscord(t *testing.T) {
 	app := config.Discord{ClientID: "1180000000000000009", ClientSecret: secret.New("the-secret")}
 
-	got := connectors.NewProviders(config.GitHub{}, app)["discord"]
+	got := connectors.NewProviders(config.GitHub{}, app, config.Spotify{})["discord"]
 
 	if got.AuthorizeURL != discord.AuthorizeURL || got.TokenURL != discord.TokenURL || !got.AddsBot {
 		t.Fatalf("NewProviders()[discord] = %+v, want the endpoints of Discord, adding the bot", got)
@@ -88,6 +89,24 @@ func TestNewProvidersDiscord(t *testing.T) {
 	}
 	if got.ClientID != app.ClientID || got.ClientSecret.Reveal() != "the-secret" {
 		t.Fatalf("the client of Discord is not the configured application: %+v", got)
+	}
+}
+
+// The link of Spotify asks for the saved tracks and the playlists, nothing
+// more, with PKCE, which Spotify asks of a client that keeps a secret.
+func TestNewProvidersSpotify(t *testing.T) {
+	app := config.Spotify{ClientID: "0123456789abcdef0123456789abcdef", ClientSecret: secret.New("the-secret")}
+
+	got := connectors.NewProviders(config.GitHub{}, config.Discord{}, app)["spotify"]
+
+	if got.AuthorizeURL != spotify.AuthorizeURL || got.TokenURL != spotify.TokenURL || !got.PKCE || got.AddsBot {
+		t.Fatalf("NewProviders()[spotify] = %+v, want the endpoints of Spotify with PKCE", got)
+	}
+	if want := []string{"user-library-read", "playlist-modify-public", "playlist-modify-private"}; !slices.Equal(got.Scopes, want) {
+		t.Fatalf("Scopes = %v, want %v", got.Scopes, want)
+	}
+	if got.ClientID != app.ClientID || got.ClientSecret.Reveal() != "the-secret" {
+		t.Fatalf("the client of Spotify is not the configured app: %+v", got)
 	}
 }
 
@@ -138,5 +157,19 @@ func TestNewCredentialsDiscord(t *testing.T) {
 	_, err = connectors.NewCredentials(secret.Value{})["discord"](&http.Client{}, sub)
 	if failure := (*node.Error)(nil); !errors.As(err, &failure) || failure.Code != node.CodeForbidden {
 		t.Fatalf("without a bot: %v, want forbidden", err)
+	}
+}
+
+func TestNewCredentialsSpotify(t *testing.T) {
+	credential := connectors.NewCredentials(secret.Value{})["spotify"]
+
+	call, err := credential(&http.Client{}, connectors.Subscription{State: "active", Access: secret.New("user-token")})
+	if err != nil || call.HTTP == nil || call.Account != "" {
+		t.Fatalf("got %+v, %v; want a client and no account", call, err)
+	}
+	// Linked without a token: only linking again can fix it.
+	_, err = credential(&http.Client{}, connectors.Subscription{State: "active"})
+	if failure := (*node.Error)(nil); !errors.As(err, &failure) || failure.Code != node.CodeTokenRejected {
+		t.Fatalf("without a token: %v, want token_rejected", err)
 	}
 }
