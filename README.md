@@ -23,6 +23,9 @@ créée, changer un mot de passe dans `.env` ne suffit plus (voir « Changer un 
 Sans application à soi chez GitHub et chez Discord, on peut s'inscrire, se connecter et enregistrer un workflow, mais
 ni relier ces services (l'API répond `404`) ni activer un workflow qui les utilise (voir « Configuration »).
 
+Un compte créé ne se connecte qu'après avoir ouvert le lien reçu par e-mail (ADR 0030). Avec `.env.example`, cet e-mail
+arrive dans Mailpit, sur `http://localhost:8025`, et non dans la vraie boîte de l'adresse.
+
 Une fois la stack lancée :
 
 | Adresse ou fichier | Contenu |
@@ -31,6 +34,7 @@ Une fois la stack lancée :
 | `http://localhost:8080/api/` | préfixe des opérations de l'API (l'adresse seule répond `404`, `GET /api/me` répond `401` sans session) |
 | `http://localhost:8080/api/docs/` | interface navigable de l'API (Swagger UI) |
 | `http://localhost:8080/api/openapi.yaml` | description OpenAPI de l'API |
+| `http://localhost:8025` | Mailpit, le serveur SMTP de développement : les e-mails de l'API, dont le lien de confirmation d'un compte. Aucun ne part vers l'extérieur, et la page n'est ouverte que depuis la machine |
 | `http://localhost:8080/api/health` | état de chaque dépendance : `200` si les dépendances requises vont bien, `503` si l'une d'elles échoue (SYS-HEALTH, voir `docs/features/SYS-HEALTH.md`) |
 | `artifacts/area.apk` | APK Android, à installer avec `adb install artifacts/area.apk`. Il joint cette stack par l'adresse IP locale du PC, `http://<IP du PC>:8080`, sur le même Wi-Fi (ADR 0024, voir `mobile/README.md`) |
 
@@ -74,7 +78,8 @@ La preuve vaut pour le niveau de log utilisé. Avec `LOG_LEVEL=debug`, il faut l
 Le job « Fresh clone » de la CI la lance sur chaque PR qui touche un service, le compose, `deploy/` ou
 `.env.example` :
 1. il part de `.env.example` inchangé et lance la stack sans le service `mobile` ;
-2. il crée un compte, se fait refuser un mauvais mot de passe, ouvre une session, se fait refuser un mauvais jeton,
+2. il crée un compte, se fait refuser la connexion, ouvre le lien de l'e-mail reçu par Mailpit, se fait refuser ce lien
+   une seconde fois, puis un mauvais mot de passe, ouvre une session, se fait refuser un mauvais jeton,
    puis se déconnecte ;
 3. il lance la commande sur les logs, avec ces mots de passe et ces jetons en plus.
 
@@ -86,6 +91,7 @@ connecteurs, le planificateur et le worker, et construit l'APK Android du client
 | `db` | PostgreSQL, joignable par les autres services du compose (voir « Base de données ») |
 | `migrate` | joue les migrations de `server/migrations/`, puis s'arrête (code 0) ; l'API ne démarre qu'après son succès (ADR 0017) |
 | `api` | l'API et son interface navigable (adresses ci-dessus), publiée sur toutes les interfaces pour qu'un téléphone du même réseau la joigne (voir « Serveur ») |
+| `mailpit` | serveur SMTP de développement : reçoit les e-mails de l'API et les montre (adresse ci-dessus), sans rien envoyer. Ils disparaissent à l'arrêt du conteneur (ADR 0030) |
 | `connectors` | les connecteurs, seuls à appeler les services tiers et à déchiffrer les jetons délégués (ADR 0005). Leur API interne, sous `/internal`, n'est pas publiée sur l'hôte : l'API, le planificateur et le worker la joignent, chacun avec son propre jeton (ADR 0022). Au démarrage, l'API journalise `connectors reachable`, ou `connectors not reachable` avec la cause |
 | `scheduler` | le planificateur : interroge les Actions toutes les `SCHEDULER_INTERVAL`, enregistre chaque élément une seule fois et crée ses runs (ADR 0010). Il interroge chaque Action à travers les connecteurs, avec la Subscription du propriétaire de la surveillance (#230) |
 | `worker` | exécute les runs mis en file dans River, au plus `WORKER_MAX_RUNS` à la fois (ADR 0010) : il parcourt le workflow, confie chaque REAction aux connecteurs et enregistre chaque étape (`run_step`, ADR 0013). Un essai dure au plus 5 minutes. À l'arrêt, il laisse 8 s aux runs en cours pour finir, puis 3 s aux runs coupés pour enregistrer leur échec |
@@ -93,7 +99,8 @@ connecteurs, le planificateur et le worker, et construit l'APK Android du client
 | `mobile` | construit `artifacts/area.apk` (ci-dessus ; voir `mobile/README.md`) |
 
 La première construction de l'APK télécharge la chaîne Android (plusieurs Go) et prend une dizaine de minutes ; les
-suivantes réutilisent le cache de Docker. Les ports 8080 (API) et 4200 (client web) de la machine doivent être libres.
+suivantes réutilisent le cache de Docker. Les ports 8080 (API), 4200 (client web) et 8025 (Mailpit) de la machine
+doivent être libres.
 
 Si une migration échoue, `docker compose up` sort en erreur et l'API reste arrêtée. La cause est dans
 `docker compose logs migrate`.
@@ -147,10 +154,11 @@ entière, mot de passe compris.
 ### Joindre la base depuis la machine
 
 Pour lancer un service hors de Docker pendant le développement (`go run ./cmd/api`), `compose.dev.yaml` publie la
-base sur `127.0.0.1:5432`, la boucle locale seulement : aucune autre machine du réseau ne peut s'y connecter.
+base sur `127.0.0.1:5432` et le serveur SMTP de Mailpit sur `127.0.0.1:1025`, la boucle locale seulement : aucune autre
+machine du réseau ne peut s'y connecter.
 
 ```sh
-docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
+docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db mailpit
 ```
 
 Le service se connecte alors à `localhost:5432` avec son propre compte. `docker compose up` sans `-f` ne charge pas
@@ -172,7 +180,8 @@ docker compose up -d --wait
 Go, un module dans `server/` (ADR 0001, ADR 0011). Un exécutable par service dans `server/cmd/`, et une image par
 service, construite par `server/Dockerfile` (une cible par service). Toutes les opérations
 du contrat sont montées sous `/api`, et répondent `500 internal_error` tant que leur fonctionnalité n'est pas écrite.
-Déjà écrites : l'inscription et la connexion locales, web et mobile, la déconnexion et `GET /me` (#37) ; la liaison
+Déjà écrites : l'inscription et la connexion locales, web et mobile, la déconnexion et `GET /me` (#37) ; la
+confirmation d'un compte par e-mail et le renvoi du lien (#79, ADR 0030) ; la liaison
 d'un service par OAuth2 et la liste des services reliés (`authorize`, `callback`, `complete`, `GET /subscriptions`,
 #39, ADR 0016) ; la connexion par Google en OIDC, web et mobile (#80, ADR 0029). Toute opération que le contrat ne
 déclare pas publique exige une session (ADR 0008) ; les mots de passe sont hachés par Argon2id (ADR 0020).
@@ -196,7 +205,8 @@ export CONNECTORS_TOKEN_API CONNECTORS_TOKEN_SCHEDULER CONNECTORS_TOKEN_WORKER T
 DB_USER=area_connectors DB_PASSWORD="$DB_CONNECTORS_PASSWORD" PORT=8081 go run ./cmd/connectors &
 export DB_USER=area_api DB_PASSWORD="$DB_API_PASSWORD"
 export CONNECTORS_URL=http://localhost:8081/internal CONNECTORS_TOKEN="$CONNECTORS_TOKEN_API"
-export API_PUBLIC_URL=http://localhost:8080
+export API_PUBLIC_URL=http://localhost:8080 WEB_ORIGIN
+export SMTP_HOST=localhost SMTP_PORT SMTP_TLS SMTP_FROM   # Mailpit, publié par compose.dev.yaml
 go run ./cmd/api                     # écoute sur le port 8080
 PORT=9090 LOG_LEVEL=debug go run ./cmd/api
 go test -race ./...
@@ -241,12 +251,12 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `CONNECTORS_URL` | API, worker et planificateur : adresse de l'API interne des connecteurs | URL `http` ou `https`, sans utilisateur, requête ni fragment (`http://connectors:8080/internal` dans le compose) | aucune : ni l'API, ni le worker, ni le planificateur ne démarrent sans elle |
 | `CONNECTORS_TOKEN` | API, worker et planificateur : le jeton du service auprès des connecteurs, jamais affiché | pour l'API, la valeur de `CONNECTORS_TOKEN_API` ; pour le worker, celle de `CONNECTORS_TOKEN_WORKER` ; pour le planificateur, celle de `CONNECTORS_TOKEN_SCHEDULER` | aucun : ni l'API, ni le worker, ni le planificateur ne démarrent sans lui |
 | `API_PUBLIC_URL` | API : son adresse telle que les navigateurs et les services la joignent ; après leur page de consentement, les services renvoient le navigateur sur `<API_PUBLIC_URL>/api/subscriptions/<service>/callback` (ADR 0016) | `http://localhost:8080`, sans chemin ; l'adresse de la machine sur le réseau pour relier un service depuis un téléphone | aucune : l'API ne démarre pas sans elle |
-| `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier |
+| `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008), et adresse des liens de confirmation (ADR 0030) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier, et aucun compte ne peut être confirmé |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID` et `SPOTIFY_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
-(`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
+(`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, ainsi que les variables `SMTP_*`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
 
@@ -380,6 +390,24 @@ document de découverte de Google à chaque tour, et une panne de Google fait r�
 | `OIDC_ISSUER` | API seule : émetteur du fournisseur, sous lequel se trouve son document de découverte | `https://accounts.google.com`, en `https` | aucun : pas de connexion OIDC |
 | `OIDC_CLIENT_ID` | API seule : identifiant du client OAuth | donné par Google | aucun |
 | `OIDC_CLIENT_SECRET` | API seule : secret du client OAuth, jamais affiché ; les trois variables vont ensemble, une ou deux sur trois empêchent l'API de démarrer | donné par Google | aucun |
+
+L'API envoie elle-même le lien de confirmation d'un compte (ADR 0030), en français ou en anglais selon l'en-tête
+`Accept-Language` de la requête. Le lien vaut 24 heures et ne sert qu'une fois ; un nouveau lien annule l'ancien. L'envoi
+part après la réponse, avec deux réessais si le serveur SMTP est injoignable ou refuse pour un temps. Un échec définitif
+est journalisé en `ERROR` (`background task failed`), sans l'adresse du destinataire : l'utilisateur demande alors un
+nouveau lien. Un envoi en cours quand l'API tombe est perdu de la même façon.
+
+Pour de vrais e-mails, remplacer dans `.env` les valeurs de Mailpit par celles d'un fournisseur SMTP : `SMTP_TLS=starttls`
+sur le port 587, ou `implicit` sur le port 465, avec son identifiant et son mot de passe. Mailpit démarre quand même avec
+la stack, sans rien recevoir.
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `SMTP_HOST` | API seule : serveur SMTP | `mailpit` dans `.env.example` | aucun : l'API ne démarre pas sans lui |
+| `SMTP_PORT` | API seule : port du serveur | 1 à 65535 ; `1025` pour Mailpit | `587` |
+| `SMTP_TLS` | API seule : chiffrement de la connexion | `starttls`, exigé du serveur ; `implicit`, TLS dès la connexion ; `none`, pour Mailpit seulement | `starttls` |
+| `SMTP_FROM` | API seule : expéditeur | adresse, avec ou sans nom (`AREA <no-reply@example.com>`) | aucun : l'API ne démarre pas sans lui |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | API seule : connexion au serveur ; à donner ensemble, refusés avec `SMTP_TLS=none`, mot de passe jamais affiché | donnés par le fournisseur | aucun |
 
 ### Logs
 
