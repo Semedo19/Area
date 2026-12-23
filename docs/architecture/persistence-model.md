@@ -181,7 +181,8 @@ l'écrit.
 | `expires_at` | `timestamptz` | | non nul ; 24 heures après la création du lien | ADR 0030 |
 
 - La base ne garde que l'empreinte du jeton : une copie de la table ne confirme aucun compte.
-- Ouvrir le lien supprime la ligne et date `confirmed_at`, en une seule instruction : le lien ne sert qu'une fois. Le
+- Le mot de passe de l'inscription est vérifié d'abord ; incorrect, il laisse la ligne en place (ADR 0030).
+- Confirmer supprime la ligne et date `confirmed_at`, en une seule instruction : le lien ne sert qu'une fois. Le
   compte est verrouillé d'abord, puis relu : un lien remplacé au même moment par une autre inscription est refusé.
 - Un lien expiré reste en base jusqu'au suivant, une ligne par compte au plus. Rien ne purge encore les comptes jamais
   confirmés.
@@ -780,7 +781,7 @@ vérifient la confirmation des comptes :
 
 | Test | Résultat attendu | Résultat (23/12/2026) |
 | ---- | ---------------- | --------------------- |
-| `TestPostgresStoreConfirmsAnAccountOnce` | lien inconnu, expiré ou déjà utilisé refusé ; compte confirmé par le bon lien | conforme |
+| `TestPostgresStoreConfirmsAnAccountOnce` | lien inconnu, expiré ou déjà utilisé refusé, sans donner de haché à vérifier ; compte confirmé par le bon lien | conforme |
 | `TestPostgresStoreReplacesALink` | ancien lien refusé, nouveau accepté ; aucun lien pour un compte confirmé ou inconnu | conforme |
 | `TestPostgresStoreReplacesAnAccountNeverConfirmed` | seconde inscription acceptée, même compte, nouveau haché, ancien lien refusé | conforme |
 | `TestPostgresStoreRefusesALinkReplacedMeanwhile` | lien ouvert pendant qu'une autre inscription le remplace : refusé, compte toujours à confirmer | conforme |

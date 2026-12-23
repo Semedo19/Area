@@ -29,19 +29,32 @@ func TestAnAccountLogsInOnlyOnceConfirmed(t *testing.T) {
 		}
 	}
 
-	if got := c.confirm(mailbox.LastTo(t, email).Token); got.Code != http.StatusNoContent {
+	if got := c.confirm(mailbox.LastTo(t, email).Token, password); got.Code != http.StatusNoContent {
 		t.Fatalf("confirm: status = %d, want 204: %s", got.Code, got.Body)
 	}
 	c.mobileLogin(email, password)
 	c.webLogin(email, password)
 }
 
+func TestAWrongPasswordDoesNotConfirm(t *testing.T) {
+	c := newClient(t)
+	c.registerUnconfirmed(email, password)
+	token := mailbox.LastTo(t, email).Token
+
+	wantAPIError(t, c.confirm(token, "wrong horse battery"), http.StatusUnauthorized, "invalid_credentials")
+	wantAPIError(t, c.confirm(token, ""), http.StatusUnauthorized, "invalid_credentials")
+
+	if got := c.confirm(token, password); got.Code != http.StatusNoContent {
+		t.Fatalf("confirm with the right password: status = %d, want 204: %s", got.Code, got.Body)
+	}
+}
+
 func TestAConfirmationLinkIsRefusedTheSecondTime(t *testing.T) {
 	c := newClient(t)
 	c.register(email, password)
 
-	wantAPIError(t, c.confirm(mailbox.LastTo(t, email).Token), http.StatusBadRequest, "invalid_confirmation_token")
-	wantAPIError(t, c.confirm("not-a-token"), http.StatusBadRequest, "invalid_confirmation_token")
+	wantAPIError(t, c.confirm(mailbox.LastTo(t, email).Token, password), http.StatusBadRequest, "invalid_confirmation_token")
+	wantAPIError(t, c.confirm("not-a-token", password), http.StatusBadRequest, "invalid_confirmation_token")
 }
 
 func TestResendAnswersTheSameWhateverTheAccount(t *testing.T) {
@@ -57,8 +70,8 @@ func TestResendAnswersTheSameWhateverTheAccount(t *testing.T) {
 		}
 	}
 
-	wantAPIError(t, c.confirm(first), http.StatusBadRequest, "invalid_confirmation_token")
-	if got := c.confirm(mailbox.LastTo(t, email).Token); got.Code != http.StatusNoContent {
+	wantAPIError(t, c.confirm(first, password), http.StatusBadRequest, "invalid_confirmation_token")
+	if got := c.confirm(mailbox.LastTo(t, email).Token, password); got.Code != http.StatusNoContent {
 		t.Fatalf("confirm with the new link: status = %d, want 204: %s", got.Code, got.Body)
 	}
 }

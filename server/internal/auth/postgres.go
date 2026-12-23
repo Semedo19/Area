@@ -69,6 +69,24 @@ func (s *PostgresStore) Register(ctx context.Context, email, passwordHash string
 	return account, nil
 }
 
+func (s *PostgresStore) PasswordToConfirm(ctx context.Context, tokenHash TokenHash, now time.Time) (string, error) {
+	var hash string
+	err := s.db.QueryRow(ctx,
+		`SELECT coalesce(a.password_hash, '')
+		   FROM user_account a
+		   JOIN account_confirmation c ON c.user_id = a.id
+		  WHERE c.token_hash = $1 AND c.expires_at > $2 AND a.confirmed_at IS NULL`,
+		tokenHash[:], now,
+	).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("select password to confirm: %w", err)
+	}
+	return hash, nil
+}
+
 func (s *PostgresStore) ConfirmAccount(ctx context.Context, tokenHash TokenHash, now time.Time) error {
 	// The account is locked first, then its link, in the order of Register:
 	// the two cannot deadlock. When a registration replaces the account

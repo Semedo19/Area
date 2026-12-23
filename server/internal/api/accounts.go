@@ -38,12 +38,15 @@ func (s *Server) Register(ctx context.Context, request publicapi.RegisterRequest
 }
 
 func (s *Server) ConfirmAccount(ctx context.Context, request publicapi.ConfirmAccountRequestObject) (publicapi.ConfirmAccountResponseObject, error) {
-	err := s.accounts.ConfirmAccount(ctx, request.Body.Token)
+	err := s.accounts.ConfirmAccount(ctx, request.Body.Token, request.Body.Password)
 	if errors.Is(err, auth.ErrInvalidConfirmation) {
 		return publicapi.ConfirmAccount400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{
 			Code:    publicapi.ApiErrorCodeInvalidConfirmationToken,
 			Message: "confirmation link unknown, expired or already used",
 		}}, nil
+	}
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return publicapi.ConfirmAccount401JSONResponse(invalidCredentials), nil
 	}
 	if err != nil {
 		return nil, err

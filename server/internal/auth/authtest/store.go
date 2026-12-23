@@ -62,18 +62,38 @@ func (s *Store) Register(_ context.Context, email, passwordHash string, confirma
 	return created, nil
 }
 
+func (s *Store) PasswordToConfirm(_ context.Context, tokenHash auth.TokenHash, now time.Time) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, ok := s.toConfirm(tokenHash, now)
+	if !ok {
+		return "", auth.ErrNotFound
+	}
+	return s.accounts[key].passwordHash, nil
+}
+
 func (s *Store) ConfirmAccount(_ context.Context, tokenHash auth.TokenHash, now time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for key, found := range s.accounts {
-		if found.confirmed || found.confirmation.TokenHash != tokenHash || !found.confirmation.ExpiresAt.After(now) {
-			continue
-		}
-		found.confirmed, found.confirmation = true, auth.Confirmation{}
-		s.accounts[key] = found
-		return nil
+	key, ok := s.toConfirm(tokenHash, now)
+	if !ok {
+		return auth.ErrNotFound
 	}
-	return auth.ErrNotFound
+	found := s.accounts[key]
+	found.confirmed, found.confirmation = true, auth.Confirmation{}
+	s.accounts[key] = found
+	return nil
+}
+
+// toConfirm returns the key of the account that the link of tokenHash
+// confirms at now. The caller holds the lock.
+func (s *Store) toConfirm(tokenHash auth.TokenHash, now time.Time) (string, bool) {
+	for key, found := range s.accounts {
+		if !found.confirmed && found.confirmation.TokenHash == tokenHash && found.confirmation.ExpiresAt.After(now) {
+			return key, true
+		}
+	}
+	return "", false
 }
 
 func (s *Store) ReplaceConfirmation(_ context.Context, email string, confirmation auth.Confirmation) (string, error) {

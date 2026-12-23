@@ -105,15 +105,16 @@ func credentials(email, password string) string {
 func (c *client) register(email, password string) {
 	c.t.Helper()
 	c.registerUnconfirmed(email, password)
-	if got := c.confirm(mailbox.LastTo(c.t, email).Token); got.Code != http.StatusNoContent {
+	if got := c.confirm(mailbox.LastTo(c.t, email).Token, password); got.Code != http.StatusNoContent {
 		c.t.Fatalf("confirm: status = %d, want 204: %s", got.Code, got.Body)
 	}
 }
 
-// confirm opens the confirmation link that carries token, as the web does.
-func (c *client) confirm(token string) *httptest.ResponseRecorder {
+// confirm opens the confirmation link that carries token and gives the
+// password, as the web does.
+func (c *client) confirm(token, password string) *httptest.ResponseRecorder {
 	c.t.Helper()
-	body, _ := json.Marshal(map[string]string{"token": token})
+	body, _ := json.Marshal(map[string]string{"token": token, "password": password})
 	return c.do(http.MethodPost, "/api/auth/confirm", string(body))
 }
 

@@ -56,7 +56,7 @@ func registerConfirmed(t *testing.T, service *auth.Service, mailer *authtest.Mai
 	if _, err := service.Register(t.Context(), email, password, auth.French); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	if err := service.ConfirmAccount(t.Context(), mailer.LastTo(t, email).Token); err != nil {
+	if err := service.ConfirmAccount(t.Context(), mailer.LastTo(t, email).Token, password); err != nil {
 		t.Fatalf("ConfirmAccount: %v", err)
 	}
 }

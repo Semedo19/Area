@@ -31,6 +31,19 @@ func registerConfirmedIn(t *testing.T, store *auth.PostgresStore, address string
 	}
 }
 
+// wantPasswordToConfirm fails the test unless the link confirms, at now, the
+// account of the password hash want, or no account when want is empty.
+func wantPasswordToConfirm(t *testing.T, store *auth.PostgresStore, confirmation auth.Confirmation, now time.Time, want string) {
+	t.Helper()
+	var wantErr error
+	if want == "" {
+		wantErr = auth.ErrNotFound
+	}
+	if got, err := store.PasswordToConfirm(t.Context(), confirmation.TokenHash, now); got != want || !errors.Is(err, wantErr) {
+		t.Fatalf("PasswordToConfirm = %q, %v, want %q, %v", got, err, want, wantErr)
+	}
+}
+
 func TestPostgresStoreConfirmsAnAccountOnce(t *testing.T) {
 	ctx, store := postgresStore(t)
 	if _, err := store.Register(ctx, email, argonHash, link(1)); err != nil {
@@ -43,9 +56,13 @@ func TestPostgresStoreConfirmsAnAccountOnce(t *testing.T) {
 	if err := store.ConfirmAccount(ctx, link(1).TokenHash, link(1).ExpiresAt); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("expired link: got %v, want ErrNotFound", err)
 	}
+	wantPasswordToConfirm(t, store, link(2), linkTime, "")
+	wantPasswordToConfirm(t, store, link(1), link(1).ExpiresAt, "")
+	wantPasswordToConfirm(t, store, link(1), linkTime, argonHash)
 	if err := store.ConfirmAccount(ctx, link(1).TokenHash, linkTime); err != nil {
 		t.Fatalf("ConfirmAccount: %v", err)
 	}
+	wantPasswordToConfirm(t, store, link(1), linkTime, "")
 	if got, err := store.Credentials(ctx, email); err != nil || !got.Confirmed {
 		t.Fatalf("Credentials = %+v, %v, want a confirmed account", got, err)
 	}

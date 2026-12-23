@@ -21,7 +21,8 @@ var (
 	// A registration only meets it for a confirmed account.
 	ErrEmailTaken = errors.New("email already registered")
 	// ErrInvalidCredentials: unknown address or wrong password. The two are
-	// never told apart.
+	// never told apart. For a confirmation, whose link is valid: wrong
+	// password.
 	ErrInvalidCredentials = errors.New("invalid credentials")
 	// ErrNotConfirmed: the password is right, but the link sent to the
 	// address was never opened.
@@ -85,6 +86,9 @@ type Store interface {
 	// account never confirmed is free: that account takes the new address,
 	// password and link. The one of a confirmed account gives ErrEmailTaken.
 	Register(ctx context.Context, email, passwordHash string, confirmation Confirmation) (Account, error)
+	// PasswordToConfirm returns the password hash of the account that the link
+	// of tokenHash would confirm at now, or ErrNotFound when there is none.
+	PasswordToConfirm(ctx context.Context, tokenHash TokenHash, now time.Time) (string, error)
 	// ConfirmAccount confirms the account of the link of tokenHash and
 	// deletes the link, both or neither. It returns ErrNotFound when no
 	// account to confirm has this link, or when it has expired at now.
@@ -100,8 +104,8 @@ type Store interface {
 	// ErrNotFound.
 	AccountByIdentity(ctx context.Context, issuer, subject string) (Account, error)
 	// CreateAccountWithIdentity adds an account without password, already
-	// confirmed, and links identity to it, both or neither. It returns ErrEmailTaken or
-	// ErrIdentityTaken.
+	// confirmed, and links identity to it, both or neither. It returns
+	// ErrEmailTaken or ErrIdentityTaken.
 	CreateAccountWithIdentity(ctx context.Context, identity Identity) (Account, error)
 	// CreateSession records a new session, with its account, creation date
 	// and date of last use.

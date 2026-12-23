@@ -69,7 +69,8 @@ var confirmationTexts = map[auth.Language]text{
 	auth.French: {
 		subject: "Confirmez votre compte AREA",
 		before: "Bonjour,\n\n" +
-			"Un compte AREA vient d'être créé avec cette adresse. Pour le confirmer, ouvrez ce lien :",
+			"Un compte AREA vient d'être créé avec cette adresse. Pour le confirmer, ouvrez ce lien et " +
+			"saisissez le mot de passe choisi à l'inscription :",
 		after: "Ce lien ne sert qu'une fois et vaut %d heures. Passé ce délai, connectez-vous pour en demander un nouveau.\n\n" +
 			"Si vous n'avez pas créé ce compte, n'ouvrez pas le lien et ignorez ce message : sans confirmation, " +
 			"personne ne peut s'y connecter.",
@@ -77,7 +78,8 @@ var confirmationTexts = map[auth.Language]text{
 	auth.English: {
 		subject: "Confirm your AREA account",
 		before: "Hello,\n\n" +
-			"An AREA account has just been created with this address. To confirm it, open this link:",
+			"An AREA account has just been created with this address. To confirm it, open this link " +
+			"and enter the password you chose when signing up:",
 		after: "This link works once, for %d hours. After that, log in to ask for a new one.\n\n" +
 			"If you did not create this account, do not open the link and ignore this message: without confirmation, " +
 			"nobody can log in to it.",
