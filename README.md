@@ -340,11 +340,21 @@ sans prolongation : il faut alors relier Spotify à nouveau.
 et il en reste 2, dont une pour l'évaluateur. Un membre qui a Premium peut créer sa propre app pour travailler en local,
 sur [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard), *Create app*, avec l'API *Web API*.
 
+**Spotify ne vérifie cette liste qu'aux appels, pas au consentement.** Un compte absent de *User Management* relie donc
+Spotify sans erreur, puis rien ne se déclenche : l'échec n'apparaît que dans les logs (`poll failed`). Ajouter chaque
+compte avant de le relier, avec l'e-mail exact de son compte Spotify.
+
+**Limite connue : le quota.** Spotify limite les appels de toutes les apps d'un même propriétaire, sans publier le
+chiffre. Quota épuisé, la REAction échoue sans nouvel essai, mais le planificateur rappelle l'Action à chaque
+`SCHEDULER_INTERVAL`, sans attendre le délai de `Retry-After`. Laisser tourner la stack une journée avant une démo.
+
 **Spotify refuse `localhost` comme adresse de retour**, et `http` hors d'une adresse de bouclage. L'adresse à déclarer
 est donc `http://127.0.0.1:8080/api/subscriptions/spotify/callback`, et relier Spotify demande
-`API_PUBLIC_URL=http://127.0.0.1:8080`. Les adresses de retour de GitHub et de Discord changent alors de la même
-façon : ajouter `http://127.0.0.1:8080/api/subscriptions/<service>/callback` à leurs apps. Depuis un téléphone, avec
-l'adresse de la machine sur le réseau, Spotify ne peut pas être relié : il faudrait du `https`.
+`API_PUBLIC_URL=http://127.0.0.1:8080`. Les autres adresses de retour changent alors de la même façon : ajouter
+`http://127.0.0.1:8080/api/subscriptions/<service>/callback` aux apps GitHub et Discord, et
+`http://127.0.0.1:8080/api/auth/oidc/callback` au client OAuth de Google, sans quoi la connexion Google échoue.
+Depuis un téléphone, avec l'adresse de la machine sur le réseau, Spotify ne peut pas être relié : il faudrait du
+`https`.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
