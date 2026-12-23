@@ -1,6 +1,6 @@
 # 0004. Framework du client mobile Android
 
-- **Statut :** Proposé ; corrigé par l'ADR 0024 sur un point : le HTTP en clair n'est pas limité au build debug pour
+- **Statut :** Accepté le 2026-11-30 (PR #58 du dépôt de rendu) ; corrigé par l'ADR 0024 sur un point : le HTTP en clair n'est pas limité au build debug pour
   notre client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago

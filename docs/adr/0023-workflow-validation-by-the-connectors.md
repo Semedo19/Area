@@ -1,6 +1,6 @@
 # 0023. Validation d'un workflow contre le catalogue : par les connecteurs, à la demande de l'API
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-12 (#218)
 - **Date :** 2026-12-12
 - **Décideurs :** Orion (proposition et choix, #42), à valider par Thiago (connecteurs) et Guillaume (builder web, qui
   affiche les erreurs)

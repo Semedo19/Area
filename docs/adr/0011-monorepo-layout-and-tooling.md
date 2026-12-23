@@ -1,6 +1,6 @@
 # 0011. Arborescence du monorepo, lint, format et tests par zone
 
-- **Statut :** Proposé ; précisé par l'ADR 0014 (migrations jouées avec le rôle `area_migrator`) et par l'ADR 0017
+- **Statut :** Accepté le 2026-12-07 (#145) ; précisé par l'ADR 0014 (migrations jouées avec le rôle `area_migrator`) et par l'ADR 0017
   (`cmd/migrate` et goose retenus)
 - **Date :** 2026-12-06
 - **Décideurs :** Thiago (proposition), à valider par Orion (serveur), Guillaume (client web) et Lucas (client mobile)

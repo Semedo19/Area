@@ -1,6 +1,6 @@
 # 0001. Langage du serveur d'application
 
-- **Statut :** Proposé ; ses trois points laissés ouverts sont tranchés par l'ADR 0006 (contrat écrit en premier),
+- **Statut :** Accepté le 2026-11-30 (PR #59 du dépôt de rendu) ; ses trois points laissés ouverts sont tranchés par l'ADR 0006 (contrat écrit en premier),
   l'ADR 0015 (routeur) et l'ADR 0017 (pilote PostgreSQL)
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago

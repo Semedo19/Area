@@ -1,6 +1,6 @@
 # 0022. Appels internes aux connecteurs : un jeton par service appelant
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-11 (#206)
 - **Date :** 2026-12-11
 - **Décideurs :** Orion (proposition, #205), à valider par Thiago (connecteurs, compose), Guillaume (SYS-HEALTH) et
   Lucas (SYS-SECRETS)

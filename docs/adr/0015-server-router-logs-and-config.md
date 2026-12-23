@@ -1,6 +1,6 @@
 # 0015. Routeur, journalisation et configuration du serveur
 
-- **Statut :** Proposé ; complété par l'ADR 0017 sur un point : les variables de la base, dont quatre sans valeur
+- **Statut :** Accepté le 2026-12-08 (#161) ; complété par l'ADR 0017 sur un point : les variables de la base, dont quatre sans valeur
   par défaut
 - **Date :** 2026-12-07
 - **Décideurs :** Orion (serveur, proposition), à valider par Thiago (serveur, CI) et Lucas (code généré, #36)

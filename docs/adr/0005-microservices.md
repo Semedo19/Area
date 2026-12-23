@@ -1,6 +1,6 @@
 # 0005. Découpage du serveur en microservices et accès à la base
 
-- **Statut :** Proposé ; modifié par l'ADR 0010 (droits en base : le planificateur crée aussi les runs) et par
+- **Statut :** Accepté le 2026-12-04 (#139) ; modifié par l'ADR 0010 (droits en base : le planificateur crée aussi les runs) et par
   l'ADR 0016 (le client termine la liaison OAuth2) ; droits précisés par les ADR 0013, 0014 et 0017 ;
   authentification des appels internes tranchée par l'ADR 0022 (un jeton par service appelant) ; précisé par
   l'ADR 0029 : l'API parle elle-même au fournisseur OIDC, sans garder aucun de ses jetons

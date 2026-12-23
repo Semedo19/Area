@@ -1,6 +1,6 @@
 # 0029. Connexion OIDC terminée par le client qui l'a lancée
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-22 (#279)
 - **Date :** 2026-12-21
 - **Décideurs :** Orion (proposition et choix, #80), à valider par Guillaume (client web, #95), Lucas (client mobile,
   #99) et Thiago (base)

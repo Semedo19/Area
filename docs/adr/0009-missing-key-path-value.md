@@ -1,6 +1,6 @@
 # 0009. Valeur manquante à l'exécution d'un key path
 
-- **Statut :** Proposé ; précisé par l'ADR 0012 (format du champ `optional` dans `about.json`) et par l'ADR 0013
+- **Statut :** Accepté le 2026-12-07 (#143) ; précisé par l'ADR 0012 (format du champ `optional` dans `about.json`) et par l'ADR 0013
   (état du run après l'échec d'un nœud)
 - **Date :** 2026-12-05 ; complété le 2026-12-09 : key path hors déclaration à l'exécution (#171, #177)
 - **Décideurs :** Orion (proposition), à valider par Thiago (worker et connecteurs), Lucas (nœud condition) et

@@ -1,6 +1,6 @@
 # 0008. Sessions, liaison OIDC et cycle de vie des jetons délégués
 
-- **Statut :** Proposé ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
+- **Statut :** Accepté le 2026-12-05 (#142) ; modifié par l'ADR 0016 sur un point : le retour OAuth2 d'un service ne relie plus rien, le
   client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR 0019 ; complété par
   l'ADR 0013 : un `401` après le renouvellement, ou sur un jeton qu'on ne peut pas renouveler, met aussi la
   Subscription « à reconnecter » ; algorithme de hachage des mots de passe tranché par l'ADR 0020 (Argon2id) ;
