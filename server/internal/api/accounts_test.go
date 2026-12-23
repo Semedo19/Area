@@ -35,6 +35,10 @@ const (
 	password = "correct horse battery"
 )
 
+// mailbox receives the confirmation e-mails of every server of this package,
+// whose tests run one at a time.
+var mailbox = &authtest.Mailer{}
+
 // newServer returns the operations of the API on empty in-memory stores.
 func newServer() *api.Server {
 	return newServerWith(webOrigin, &fakeLinker{}, subscriptionstest.NewStore())
@@ -62,7 +66,7 @@ func newServerWithCatalogue(origin string, linker subscriptions.Linker, store *s
 // kept in history.
 func newServerWithRuns(origin string, linker subscriptions.Linker, store *subscriptionstest.Store, flows *workflows.Service, catalogue api.Catalogue, history *runstest.Store) *api.Server {
 	discard := slog.New(slog.DiscardHandler)
-	accounts := auth.NewService(authtest.NewStore(), discard)
+	accounts := auth.NewService(authtest.NewStore(), mailbox, authtest.Inline{}, discard)
 	links := subscriptions.NewService(store, linker, publicURL, origin)
 	return api.NewServer(accounts, links, flows, runs.NewService(history), catalogue, &fakeHealth{healthy: true}, nil, origin, discard)
 }
@@ -96,8 +100,25 @@ func credentials(email, password string) string {
 	return string(body)
 }
 
-// register creates the account of email, or fails the test.
+// register creates the account of email and opens its confirmation link, or
+// fails the test.
 func (c *client) register(email, password string) {
+	c.t.Helper()
+	c.registerUnconfirmed(email, password)
+	if got := c.confirm(mailbox.LastTo(c.t, email).Token); got.Code != http.StatusNoContent {
+		c.t.Fatalf("confirm: status = %d, want 204: %s", got.Code, got.Body)
+	}
+}
+
+// confirm opens the confirmation link that carries token, as the web does.
+func (c *client) confirm(token string) *httptest.ResponseRecorder {
+	c.t.Helper()
+	body, _ := json.Marshal(map[string]string{"token": token})
+	return c.do(http.MethodPost, "/api/auth/confirm", string(body))
+}
+
+// registerUnconfirmed creates the account of email, or fails the test.
+func (c *client) registerUnconfirmed(email, password string) {
 	c.t.Helper()
 	if got := c.do(http.MethodPost, "/api/auth/register", credentials(email, password)); got.Code != http.StatusCreated {
 		c.t.Fatalf("register: status = %d, want 201: %s", got.Code, got.Body)

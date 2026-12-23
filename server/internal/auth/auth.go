@@ -1,6 +1,6 @@
 // Package auth holds the local accounts and the sessions of the clients
-// (ADR 0008): registration, login with a password hashed by Argon2id
-// (ADR 0020), and opaque session tokens of which only the SHA-256 is stored.
+// (ADR 0008): registration, confirmation of the address by a single-use link
+// (ADR 0030), login with a password hashed by Argon2id (ADR 0020), and opaque session tokens of which only the SHA-256 is stored.
 //
 // Service holds the rules; Store keeps the data, in PostgreSQL through
 // PostgresStore. The API turns the errors of this package into the codes of
@@ -18,14 +18,21 @@ import (
 // Errors returned by Service and Store.
 var (
 	// ErrEmailTaken: an account already has this address, whatever its case.
+	// A registration only meets it for a confirmed account.
 	ErrEmailTaken = errors.New("email already registered")
 	// ErrInvalidCredentials: unknown address or wrong password. The two are
 	// never told apart.
 	ErrInvalidCredentials = errors.New("invalid credentials")
+	// ErrNotConfirmed: the password is right, but the link sent to the
+	// address was never opened.
+	ErrNotConfirmed = errors.New("account not confirmed")
+	// ErrInvalidConfirmation: confirmation token unknown, malformed, expired,
+	// replaced or already used. The cases are never told apart.
+	ErrInvalidConfirmation = errors.New("invalid confirmation token")
 	// ErrUnauthenticated: session token unknown, malformed, expired or
 	// deleted.
 	ErrUnauthenticated = errors.New("unauthenticated")
-	// ErrNotFound: a Store found no such account or session.
+	// ErrNotFound: a Store found no such account, session or confirmation.
 	ErrNotFound = errors.New("not found")
 	// ErrIdentityTaken: an account already has this external identity. Two
 	// first logins of one identity at once: the second one finds the
@@ -41,6 +48,15 @@ type Account struct {
 	ID        uuid.UUID
 	Email     string
 	CreatedAt time.Time
+}
+
+// Credentials are what a login checks.
+type Credentials struct {
+	Account Account
+	// PasswordHash is empty for an account without password (OIDC).
+	PasswordHash string
+	// Confirmed tells whether the address was confirmed.
+	Confirmed bool
 }
 
 // Identity is an external identity, proved by an OIDC provider (ADR 0008):
@@ -64,18 +80,27 @@ type Session struct {
 // Store keeps the accounts and the sessions. It applies no rule: Service
 // decides, for example, when a session has expired.
 type Store interface {
-	// CreateAccount adds an account and returns it, or ErrEmailTaken.
-	// passwordHash is in the format of HashPassword.
-	CreateAccount(ctx context.Context, email, passwordHash string) (Account, error)
-	// Credentials returns the account of email, whatever its case, and its
-	// password hash, empty for an account without password (OIDC). It
-	// returns ErrNotFound when no account has this address.
-	Credentials(ctx context.Context, email string) (Account, string, error)
+	// Register adds an account to confirm, with its link, both or neither.
+	// passwordHash is in the format of HashPassword. The address of an
+	// account never confirmed is free: that account takes the new address,
+	// password and link. The one of a confirmed account gives ErrEmailTaken.
+	Register(ctx context.Context, email, passwordHash string, confirmation Confirmation) (Account, error)
+	// ConfirmAccount confirms the account of the link of tokenHash and
+	// deletes the link, both or neither. It returns ErrNotFound when no
+	// account to confirm has this link, or when it has expired at now.
+	ConfirmAccount(ctx context.Context, tokenHash TokenHash, now time.Time) error
+	// ReplaceConfirmation gives a new link to the account of email, whatever
+	// its case, and returns the address as registered. It returns ErrNotFound
+	// when no account to confirm has this address.
+	ReplaceConfirmation(ctx context.Context, email string, confirmation Confirmation) (string, error)
+	// Credentials returns the credentials of the account of email, whatever
+	// its case, or ErrNotFound when no account has this address.
+	Credentials(ctx context.Context, email string) (Credentials, error)
 	// AccountByIdentity returns the account of an external identity, or
 	// ErrNotFound.
 	AccountByIdentity(ctx context.Context, issuer, subject string) (Account, error)
-	// CreateAccountWithIdentity adds an account without password and links
-	// identity to it, both or neither. It returns ErrEmailTaken or
+	// CreateAccountWithIdentity adds an account without password, already
+	// confirmed, and links identity to it, both or neither. It returns ErrEmailTaken or
 	// ErrIdentityTaken.
 	CreateAccountWithIdentity(ctx context.Context, identity Identity) (Account, error)
 	// CreateSession records a new session, with its account, creation date

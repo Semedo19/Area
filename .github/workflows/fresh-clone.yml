@@ -61,6 +61,7 @@ jobs:
     timeout-minutes: 30
     env:
       API: http://localhost:8080/api
+      MAILPIT: http://localhost:8025
     steps:
       # Third-party actions are pinned to a commit, not a movable tag (SEC-DEPS).
       # The job pushes nothing: the token is not kept after the checkout.
@@ -84,10 +85,11 @@ jobs:
         run: docker compose up -d --build --wait api connectors scheduler worker web
 
       # A running product, on its success and failure paths, where secrets
-      # leak most often: an account is created, a wrong password is refused,
-      # a session is opened and reads the workflows, the catalogue and the
+      # leak most often: an account is created, it cannot log in before the
+      # link of its e-mail is opened, the link is refused the second time, a
+      # wrong password is refused, a session is opened and reads the workflows, the catalogue and the
       # web page, a wrong token is refused, then the session is closed.
-      # The password, the token and the wrong values are masked in the CI
+      # The password, the tokens and the wrong values are masked in the CI
       # log, and kept in a file readable by the runner only, for the log
       # checker. The credentials go to curl through files, never on its
       # command line.
@@ -120,11 +122,30 @@ jobs:
           json=(-H 'Content-Type: application/json')
 
           expect "$(status POST "$API/auth/register" "${json[@]}" -d "@$credentials")" 201 "register"
+          expect "$(status POST "$API/auth/token" "${json[@]}" -d "@$credentials")" 403 "login before the confirmation"
+
+          # The link leaves in the background: mailpit may get it a little
+          # after the answer.
+          link_token=""
+          for _ in $(seq 20); do
+            link_token="$(curl -sS "$MAILPIT/api/v1/message/latest" |
+              jq -r '.Text // "" | capture("/confirm#token=(?<token>[A-Za-z0-9_-]+)").token' 2>/dev/null || true)"
+            [ -z "$link_token" ] || break
+            sleep 0.5
+          done
+          [ -n "$link_token" ] || { echo "::error::no confirmation link in mailpit"; exit 1; }
+          echo "::add-mask::$link_token"
+          confirmation="$RUNNER_TEMP/confirmation.json"
+          install -m 600 /dev/null "$confirmation"
+          jq -n --arg t "$link_token" '{token: $t}' >"$confirmation"
+          expect "$(status POST "$API/auth/confirm" "${json[@]}" -d "@$confirmation")" 204 "confirm"
+          expect "$(status POST "$API/auth/confirm" "${json[@]}" -d "@$confirmation")" 400 "link used twice"
+
           expect "$(status POST "$API/auth/token" "${json[@]}" -d "@$wrong_credentials")" 401 "wrong password"
           token="$(curl --fail-with-body -sS "${json[@]}" -d "@$credentials" "$API/auth/token" | jq -er .token)"
           echo "::add-mask::$token"
-          printf 'USER_PASSWORD=%s\nWRONG_PASSWORD=%s\nSESSION_TOKEN=%s\nWRONG_TOKEN=%s\n' \
-            "$password" "$wrong_password" "$token" "$wrong_token" >"$secrets"
+          printf 'USER_PASSWORD=%s\nWRONG_PASSWORD=%s\nCONFIRMATION_TOKEN=%s\nSESSION_TOKEN=%s\nWRONG_TOKEN=%s\n' \
+            "$password" "$wrong_password" "$link_token" "$token" "$wrong_token" >"$secrets"
 
           # The token goes to curl through a header file, as the password.
           header="$RUNNER_TEMP/authorization"

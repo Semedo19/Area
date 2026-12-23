@@ -26,8 +26,9 @@ type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// PostgresStore keeps the accounts and the sessions in the tables
-// user_account and user_session, as the role area_api.
+// PostgresStore keeps the accounts, their confirmation links and the sessions
+// in the tables user_account, account_confirmation and user_session, as the
+// role area_api.
 type PostgresStore struct {
 	db Querier
 }
@@ -39,14 +40,27 @@ func NewPostgresStore(db Querier) *PostgresStore {
 	return &PostgresStore{db: db}
 }
 
-func (s *PostgresStore) CreateAccount(ctx context.Context, email, passwordHash string) (Account, error) {
+func (s *PostgresStore) Register(ctx context.Context, email, passwordHash string, confirmation Confirmation) (Account, error) {
+	// One statement, so one transaction: an account is never left without a
+	// link. No row comes back when the address belongs to a confirmed account:
+	// the condition of the update leaves it as it is.
 	account := Account{Email: email}
 	err := s.db.QueryRow(ctx,
-		`INSERT INTO user_account (email, password_hash) VALUES ($1, $2) RETURNING id, created_at`,
-		email, passwordHash,
+		`WITH account AS (
+		     INSERT INTO user_account AS a (email, password_hash) VALUES ($1, $2)
+		     ON CONFLICT (lower(email)) DO UPDATE
+		        SET email = EXCLUDED.email, password_hash = EXCLUDED.password_hash, created_at = EXCLUDED.created_at
+		      WHERE a.confirmed_at IS NULL
+		     RETURNING id, created_at
+		 ), confirmation AS (
+		     INSERT INTO account_confirmation (user_id, token_hash, expires_at) SELECT id, $3, $4 FROM account
+		     ON CONFLICT (user_id) DO UPDATE
+		        SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
+		 )
+		 SELECT id, created_at FROM account`,
+		email, passwordHash, confirmation.TokenHash[:], confirmation.ExpiresAt,
 	).Scan(&account.ID, &account.CreatedAt)
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == emailKey {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Account{}, ErrEmailTaken
 	}
 	if err != nil {
@@ -55,24 +69,74 @@ func (s *PostgresStore) CreateAccount(ctx context.Context, email, passwordHash s
 	return account, nil
 }
 
-func (s *PostgresStore) Credentials(ctx context.Context, email string) (Account, string, error) {
-	var (
-		account Account
-		hash    string
+func (s *PostgresStore) ConfirmAccount(ctx context.Context, tokenHash TokenHash, now time.Time) error {
+	// The account is locked first, then its link, in the order of Register:
+	// the two cannot deadlock. When a registration replaces the account
+	// meanwhile, the link is read again once it commits: its hash has
+	// changed, nothing is deleted, and the old link does not confirm the new
+	// password.
+	tag, err := s.db.Exec(ctx,
+		`WITH account AS (
+		     SELECT a.id
+		       FROM user_account a
+		       JOIN account_confirmation c ON c.user_id = a.id
+		      WHERE c.token_hash = $1 AND c.expires_at > $2 AND a.confirmed_at IS NULL
+		        FOR NO KEY UPDATE OF a
+		 ), used AS (
+		     DELETE FROM account_confirmation c
+		      USING account
+		      WHERE c.user_id = account.id AND c.token_hash = $1
+		     RETURNING c.user_id
+		 )
+		 UPDATE user_account a SET confirmed_at = $2 FROM used WHERE a.id = used.user_id`,
+		tokenHash[:], now,
 	)
+	if err != nil {
+		return fmt.Errorf("confirm account: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *PostgresStore) ReplaceConfirmation(ctx context.Context, email string, confirmation Confirmation) (string, error) {
+	var address string
 	err := s.db.QueryRow(ctx,
-		`SELECT id, email, created_at, coalesce(password_hash, '')
+		`WITH account AS (
+		     SELECT id, email FROM user_account WHERE lower(email) = lower($1) AND confirmed_at IS NULL
+		 ), confirmation AS (
+		     INSERT INTO account_confirmation (user_id, token_hash, expires_at) SELECT id, $2, $3 FROM account
+		     ON CONFLICT (user_id) DO UPDATE
+		        SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at
+		 )
+		 SELECT email FROM account`,
+		email, confirmation.TokenHash[:], confirmation.ExpiresAt,
+	).Scan(&address)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("upsert confirmation: %w", err)
+	}
+	return address, nil
+}
+
+func (s *PostgresStore) Credentials(ctx context.Context, email string) (Credentials, error) {
+	var found Credentials
+	err := s.db.QueryRow(ctx,
+		`SELECT id, email, created_at, coalesce(password_hash, ''), confirmed_at IS NOT NULL
 		   FROM user_account
 		  WHERE lower(email) = lower($1)`,
 		email,
-	).Scan(&account.ID, &account.Email, &account.CreatedAt, &hash)
+	).Scan(&found.Account.ID, &found.Account.Email, &found.Account.CreatedAt, &found.PasswordHash, &found.Confirmed)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Account{}, "", ErrNotFound
+		return Credentials{}, ErrNotFound
 	}
 	if err != nil {
-		return Account{}, "", fmt.Errorf("select account: %w", err)
+		return Credentials{}, fmt.Errorf("select account: %w", err)
 	}
-	return account, hash, nil
+	return found, nil
 }
 
 func (s *PostgresStore) AccountByIdentity(ctx context.Context, issuer, subject string) (Account, error) {
@@ -99,7 +163,7 @@ func (s *PostgresStore) CreateAccountWithIdentity(ctx context.Context, identity 
 	account := Account{Email: identity.Email}
 	err := s.db.QueryRow(ctx,
 		`WITH account AS (
-		     INSERT INTO user_account (email) VALUES ($3) RETURNING id, created_at
+		     INSERT INTO user_account (email, confirmed_at) VALUES ($3, now()) RETURNING id, created_at
 		 ), identity AS (
 		     INSERT INTO user_identity (issuer, subject, user_id) SELECT $1, $2, id FROM account
 		 )

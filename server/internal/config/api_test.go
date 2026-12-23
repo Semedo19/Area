@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"log/slog"
+	"net/mail"
 	"strings"
 	"testing"
 
@@ -14,6 +15,8 @@ func withConnectorsClient(vars map[string]string) map[string]string {
 		"CONNECTORS_URL":   "http://connectors:8080/internal",
 		"CONNECTORS_TOKEN": callerCanary,
 		"API_PUBLIC_URL":   "http://localhost:8080/",
+		"SMTP_HOST":        "mail.example.com",
+		"SMTP_FROM":        "AREA <no-reply@example.com>",
 	})
 	for key, value := range vars {
 		all[key] = value
@@ -32,6 +35,10 @@ func TestLoadAPIReadsTheConnectorsClient(t *testing.T) {
 		},
 		PublicURL:  "http://localhost:8080",
 		Connectors: config.ConnectorsClient{URL: "http://connectors:8080/internal", Token: secret.New(callerCanary)},
+		SMTP: config.SMTP{
+			Host: "mail.example.com", Port: 587, TLS: config.SMTPStartTLS,
+			From: mail.Address{Name: "AREA", Address: "no-reply@example.com"},
+		},
 	}
 	if got != want {
 		t.Fatalf("LoadAPI() = %+v, want %+v", got, want)

@@ -12,13 +12,16 @@ import (
 	"syscall"
 	"time"
 
+	"area/server/internal/accountmail"
 	"area/server/internal/api"
 	"area/server/internal/auth"
+	"area/server/internal/background"
 	"area/server/internal/config"
 	"area/server/internal/connectorsclient"
 	"area/server/internal/database"
 	"area/server/internal/health"
 	"area/server/internal/logging"
+	"area/server/internal/mail"
 	"area/server/internal/oidc"
 	"area/server/internal/runs"
 	"area/server/internal/subscriptions"
@@ -30,6 +33,17 @@ import (
 const (
 	connectorsCheckDuration = 30 * time.Second
 	connectorsCheckInterval = 2 * time.Second
+)
+
+// The e-mails are sent in the background (ADR 0030).
+const (
+	mailWorkers = 4
+	// mailsWaiting bounds the e-mails that wait for a worker.
+	mailsWaiting = 100
+	// mailDrainTimeout is how long the API lets the last e-mails leave when
+	// it stops. It adds up to the 8 s given to the requests in progress
+	// (httpserver): both stay under the stop_grace_period of compose.yaml.
+	mailDrainTimeout = 4 * time.Second
 )
 
 func main() {
@@ -63,9 +77,13 @@ func run() int {
 	}
 	defer pool.Close()
 	if cfg.WebOrigin == "" {
-		logger.Warn("WEB_ORIGIN is unset: the web client can neither log in nor change data")
+		logger.Warn("WEB_ORIGIN is unset: the web client can neither log in nor change data, and no account can be confirmed")
 	}
-	accounts := auth.NewService(auth.NewPostgresStore(pool), logger)
+	// Closed before the pool: the last tasks still use the database.
+	mails := background.NewQueue(mailWorkers, mailsWaiting, logger)
+	defer mails.Close(mailDrainTimeout)
+	mailer := accountmail.New(mail.NewClient(cfg.SMTP), cfg.WebOrigin)
+	accounts := auth.NewService(auth.NewPostgresStore(pool), mailer, mails, logger)
 
 	connectors, err := connectorsclient.New(cfg.Connectors)
 	if err != nil {

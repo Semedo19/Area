@@ -29,21 +29,36 @@ var discard = slog.New(slog.DiscardHandler)
 
 // newService returns a service on an empty in-memory store, with its clock.
 func newService() (*auth.Service, *authtest.Store, *clock) {
-	store := authtest.NewStore()
-	service := auth.NewService(store, discard)
-	c := &clock{now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
-	service.SetClock(c.Now)
+	service, store, c, _ := newMailedService()
 	return service, store, c
 }
 
-// registered returns a service that holds the account of email.
+// newMailedService is newService, with the e-mails it sends.
+func newMailedService() (*auth.Service, *authtest.Store, *clock, *authtest.Mailer) {
+	store, mailer := authtest.NewStore(), &authtest.Mailer{}
+	service := auth.NewService(store, mailer, authtest.Inline{}, discard)
+	c := &clock{now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
+	service.SetClock(c.Now)
+	return service, store, c, mailer
+}
+
+// registered returns a service that holds the account of email, confirmed.
 func registered(t *testing.T) (*auth.Service, *authtest.Store, *clock) {
 	t.Helper()
-	service, store, c := newService()
-	if _, err := service.Register(t.Context(), email, password); err != nil {
+	service, store, c, mailer := newMailedService()
+	registerConfirmed(t, service, mailer)
+	return service, store, c
+}
+
+// registerConfirmed creates the account of email and opens its link.
+func registerConfirmed(t *testing.T, service *auth.Service, mailer *authtest.Mailer) {
+	t.Helper()
+	if _, err := service.Register(t.Context(), email, password, auth.French); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	return service, store, c
+	if err := service.ConfirmAccount(t.Context(), mailer.LastTo(t, email).Token); err != nil {
+		t.Fatalf("ConfirmAccount: %v", err)
+	}
 }
 
 func TestLoginWithTheRightPasswordOpensASession(t *testing.T) {
@@ -100,12 +115,12 @@ func TestLoginRefusesAnUnknownAddressLikeAWrongPassword(t *testing.T) {
 // an address with a NUL byte.
 type unreachableStore struct{ auth.Store }
 
-func (unreachableStore) Credentials(context.Context, string) (auth.Account, string, error) {
-	return auth.Account{}, "", errors.New("credentials looked up")
+func (unreachableStore) Credentials(context.Context, string) (auth.Credentials, error) {
+	return auth.Credentials{}, errors.New("credentials looked up")
 }
 
 func TestLoginRefusesAnInvalidAddressWithoutLookingItUp(t *testing.T) {
-	service := auth.NewService(unreachableStore{authtest.NewStore()}, discard)
+	service := auth.NewService(unreachableStore{authtest.NewStore()}, &authtest.Mailer{}, authtest.Inline{}, discard)
 
 	for _, address := range []string{"alice\x00@example.com", "alice", strings.Repeat("a", 250) + "@example.com"} {
 		if _, err := service.Login(t.Context(), address, password); !errors.Is(err, auth.ErrInvalidCredentials) {
@@ -127,7 +142,7 @@ func TestLoginRefusesAPasswordOutOfBounds(t *testing.T) {
 func TestRegisterRefusesATakenAddressWhateverItsCase(t *testing.T) {
 	service, _, _ := registered(t)
 
-	_, err := service.Register(t.Context(), "ALICE@example.com", "another password")
+	_, err := service.Register(t.Context(), "ALICE@example.com", "another password", auth.French)
 
 	if !errors.Is(err, auth.ErrEmailTaken) {
 		t.Fatalf("got %v, want ErrEmailTaken", err)
@@ -137,7 +152,7 @@ func TestRegisterRefusesATakenAddressWhateverItsCase(t *testing.T) {
 func TestRegisterReportsEveryViolation(t *testing.T) {
 	service, _, _ := newService()
 
-	_, err := service.Register(t.Context(), "alice", "short")
+	_, err := service.Register(t.Context(), "alice", "short", auth.French)
 
 	var invalid *auth.ValidationError
 	if !errors.As(err, &invalid) || len(invalid.Violations) != 2 {
@@ -147,11 +162,12 @@ func TestRegisterReportsEveryViolation(t *testing.T) {
 
 func TestRegisterNeverStoresThePassword(t *testing.T) {
 	service, store, _ := newService()
-	if _, err := service.Register(t.Context(), email, password); err != nil {
+	if _, err := service.Register(t.Context(), email, password, auth.French); err != nil {
 		t.Fatalf("Register: %v", err)
 	}
 
-	_, hash, err := store.Credentials(t.Context(), email)
+	stored, err := store.Credentials(t.Context(), email)
+	hash := stored.PasswordHash
 	if err != nil {
 		t.Fatalf("Credentials: %v", err)
 	}
@@ -277,12 +293,11 @@ func (failingWrites) DeleteSession(context.Context, auth.TokenHash) error {
 func loggedIn(t *testing.T) (*auth.Service, *clock, *bytes.Buffer, string) {
 	t.Helper()
 	logs := &bytes.Buffer{}
-	service := auth.NewService(failingWrites{authtest.NewStore()}, slog.New(slog.NewTextHandler(logs, nil)))
+	mailer := &authtest.Mailer{}
+	service := auth.NewService(failingWrites{authtest.NewStore()}, mailer, authtest.Inline{}, slog.New(slog.NewTextHandler(logs, nil)))
 	c := &clock{now: time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)}
 	service.SetClock(c.Now)
-	if _, err := service.Register(t.Context(), email, password); err != nil {
-		t.Fatalf("Register: %v", err)
-	}
+	registerConfirmed(t, service, mailer)
 	token, err := service.Login(t.Context(), email, password)
 	if err != nil {
 		t.Fatalf("Login: %v", err)

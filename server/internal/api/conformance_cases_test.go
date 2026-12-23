@@ -26,27 +26,6 @@ func TestListsWithoutASessionAreUnauthenticated(t *testing.T) {
 	}
 }
 
-// The public operations that no feature implements yet (notImplementedYet)
-// answer the 500 ApiError of the contract. Those that need a session are
-// called by TestEveryOperationWithASessionIsChecked (isolation_test.go), with
-// no database, and checked there.
-func TestPublicOperationsNotImplementedAnswerTheirError(t *testing.T) {
-	for _, op := range []struct{ name, method, path, body string }{
-		{"confirmAccount", http.MethodPost, "/api/auth/confirm", `{"token":"a-token-from-a-link"}`},
-		{"resendConfirmation", http.MethodPost, "/api/auth/confirm/resend", `{"email":"someone@example.com"}`},
-	} {
-		t.Run(op.name, func(t *testing.T) {
-			c := newClient(t)
-
-			recorder := c.do(op.method, op.path, op.body)
-
-			if code, _ := apiError(t, recorder); recorder.Code != http.StatusInternalServerError || code != "internal_error" {
-				t.Fatalf("%s = %d %s, want 500 internal_error", op.name, recorder.Code, code)
-			}
-		})
-	}
-}
-
 // The checker itself: an answer that differs from the contract fails it, so
 // that changing an answer without changing the contract breaks a test (#83).
 func TestDivergenceFindsAnAnswerThatLeavesTheContract(t *testing.T) {
