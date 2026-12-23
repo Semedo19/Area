@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"area/server/internal/node"
+	"area/server/internal/outbound"
 )
 
 // maxCommentRunes is the longest comment GitHub accepts.
@@ -92,7 +93,7 @@ func (c commentIssue) Execute(ctx context.Context, in node.ExecInput) (node.Valu
 		HTMLURL string `json:"html_url"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
-		return nil, decodeFailure(err, "the created comment is not a JSON object")
+		return nil, outbound.DecodeFailure(err, "the created comment is not a JSON object")
 	}
 	// An empty link counts as missing: the registry then fails the node.
 	out := node.Values{}

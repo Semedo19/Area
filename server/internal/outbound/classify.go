@@ -2,8 +2,10 @@ package outbound
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 
@@ -70,4 +72,18 @@ func classifyStatus(status int) *node.Error {
 	default:
 		return node.Permanent(node.CodeBadRequest, message)
 	}
+}
+
+// DecodeFailure classifies err, the error of decoding the body of a success:
+// a body that is not the JSON expected is a permanent failure described by
+// what; a body cut by the network or by the size limit is classified as
+// Classify does. An empty body ends at io.EOF before any value; a cut one,
+// at io.ErrUnexpectedEOF.
+func DecodeFailure(err error, what string) *node.Error {
+	var syntax *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &syntax) || errors.As(err, &typeErr) || errors.Is(err, io.EOF) {
+		return node.Permanent(node.CodeInvalidResponse, what)
+	}
+	return Classify(nil, err)
 }

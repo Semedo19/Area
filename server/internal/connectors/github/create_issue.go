@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"area/server/internal/node"
+	"area/server/internal/outbound"
 )
 
 // maxBodyRunes is the longest issue description GitHub accepts, as for a
@@ -124,7 +125,7 @@ func (c createIssue) Execute(ctx context.Context, in node.ExecInput) (node.Value
 		Labels  []struct{ Name string } `json:"labels"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&created); err != nil {
-		return nil, decodeFailure(err, "the created issue is not a JSON object")
+		return nil, outbound.DecodeFailure(err, "the created issue is not a JSON object")
 	}
 	labels := make([]string, len(created.Labels))
 	for i, l := range created.Labels {
