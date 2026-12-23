@@ -319,6 +319,6 @@ cet ADR ne change pas ici : son passage en « Accepté » se décide en équipe.
   - l'intervalle de polling est configurable (`SCHEDULER_INTERVAL`), comme la marge de recouvrement. Il est le même
     pour toutes les Actions : un intervalle par Action, prévu ici au départ, n'a pas été retenu (#49), rien dans le
     MVP ne le demandant ;
-  - les Actions qui passent par le bot Discord commun n'ont pas d'abonnement propre : leur rattachement à une
-    surveillance reste à préciser avec #85 ;
+  - l'Action du bot Discord commun se rattache à une surveillance comme les autres (#85) : la Subscription Discord de
+    l'utilisateur, qui retient son serveur (ADR 0019), en est la Subscription ;
   - la politique de retry relève de l'ADR 0013 et d'ENG-RETRY (#135).

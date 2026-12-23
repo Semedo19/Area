@@ -28,8 +28,8 @@ const (
 	// server (integration_type 0), not on a user, with the permissions the
 	// bot asks for there (ADR 0019): 68608 is View Channels (1 << 10), Send
 	// Messages (1 << 11), and Read Message History (1 << 16) for the Action
-	// of #85. They are all asked for now: one added later would make every
-	// user add the bot again. A test checks the sum.
+	// discord.message_posted. They are all asked for now: one added later
+	// would make every user add the bot again. A test checks the sum.
 	AuthorizeURL = "https://discord.com/oauth2/authorize?integration_type=0&permissions=68608"
 	TokenURL     = "https://discord.com/api/oauth2/token" //nolint:gosec // a public endpoint, not a credential
 	Scope        = "bot"
@@ -49,6 +49,11 @@ func IsID(id string) bool {
 // webURL is the address of the links to messages that the nodes publish.
 const webURL = "https://discord.com"
 
+// messageURL is the link to a message, which opens it in Discord.
+func messageURL(guild, channelID, messageID string) string {
+	return webURL + "/channels/" + guild + "/" + channelID + "/" + messageID
+}
+
 // userAgent names the bot as Discord asks every bot to: "DiscordBot ($url,
 // $versionNumber)".
 const userAgent = "DiscordBot (https://github.com/Semedo19/Area, 0.1)"
@@ -65,6 +70,7 @@ func NewService(apiURL string) node.Service {
 			// only a member who can manage that server do it (ADR 0019).
 			Subscription: node.SubscriptionOAuth2,
 		},
+		Actions:   []node.Action{messagePosted{apiURL: apiURL}},
 		Reactions: []node.Reaction{sendMessage{apiURL: apiURL}},
 	}
 }

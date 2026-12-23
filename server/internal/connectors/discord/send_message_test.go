@@ -28,8 +28,8 @@ const (
 	botCanary   = "bot-token-canary"
 )
 
-// fakeDiscord answers each "METHOD /path" with a status and a body, and
-// records the requests it received.
+// fakeDiscord answers each "METHOD /path?query", or else "METHOD /path",
+// with a status and a body, and records the requests it received.
 type fakeDiscord struct {
 	mu       sync.Mutex
 	answers  map[string]answer
@@ -42,15 +42,18 @@ type answer struct {
 }
 
 type request struct {
-	route, auth, agent, body string
+	route, auth, agent, body, query string
 }
 
 func (f *fakeDiscord) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	route := r.Method + " " + r.URL.Path
 	f.mu.Lock()
-	f.requests = append(f.requests, request{route, r.Header.Get("Authorization"), r.Header.Get("User-Agent"), string(body)})
-	a, ok := f.answers[route]
+	f.requests = append(f.requests, request{route, r.Header.Get("Authorization"), r.Header.Get("User-Agent"), string(body), r.URL.RawQuery})
+	a, ok := f.answers[route+"?"+r.URL.RawQuery]
+	if !ok {
+		a, ok = f.answers[route]
+	}
 	f.mu.Unlock()
 	if !ok {
 		a = answer{http.StatusNotFound, `{"message": "404: Not Found", "code": 0}`}

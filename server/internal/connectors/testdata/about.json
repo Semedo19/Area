@@ -258,7 +258,64 @@
   "schema_version": "1.0",
   "services": [
     {
-      "actions": [],
+      "actions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "A member posts a message in a channel of your server",
+            "fr": "Un membre publie un message dans un salon de votre serveur"
+          },
+          "id": "discord.message_posted",
+          "name": {
+            "en": "New message",
+            "fr": "Nouveau message"
+          },
+          "outputs": [
+            {
+              "id": "content",
+              "name": {
+                "en": "Message",
+                "fr": "Message"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "author",
+              "name": {
+                "en": "Author",
+                "fr": "Auteur"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "message_url",
+              "name": {
+                "en": "Message link",
+                "fr": "Lien du message"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "17 to 20 digits. In Discord, turn on Developer Mode, then right-click the channel and choose Copy Channel ID. The channel must be in the server where you added the bot.",
+                "fr": "17 à 20 chiffres. Dans Discord, activez le mode développeur, puis faites un clic droit sur le salon et choisissez « Copier l'identifiant du salon ». Le salon doit être dans le serveur où vous avez ajouté le bot."
+              },
+              "id": "channel",
+              "name": {
+                "en": "Channel id",
+                "fr": "Identifiant du salon"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
       "description": {
         "en": "Messages in the server where you add the bot",
         "fr": "Messages dans le serveur où vous ajoutez le bot"
