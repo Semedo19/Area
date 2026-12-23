@@ -200,7 +200,7 @@
     "chooseType": "Choisir…",
     "oneItemPerLine": "Un élément par ligne.",
     "availableData": "Données disponibles ({{count}})",
-    "availableDataHint": "Écrivez un de ces repères dans un paramètre pour y mettre la donnée : par exemple {{example}}.",
+    "availableDataHint": "« Insérer » met une donnée au curseur du dernier paramètre utilisé. Vous pouvez aussi écrire un repère comme {{example}}.",
     "remove": "Retirer : {{node}}",
     "addReaction": "Ajouter une réaction",
     "condition": "Condition",
@@ -237,7 +237,15 @@
     "activeNotice": "Ce workflow est actif : désactivez-le pour pouvoir le modifier.",
     "reload": "Recharger le workflow (vos changements non enregistrés seront perdus)",
     "deactivate": "Désactiver le workflow",
-    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris."
+    "editNotice": "Après l'enregistrement, le workflow reste désactivé. Sa réactivation le vérifie de nouveau, services reliés compris.",
+    "moveUp": "Monter : {{node}}",
+    "moveDown": "Descendre : {{node}}",
+    "moved": "Réaction déplacée : {{node}}.",
+    "insert": "Insérer",
+    "insertInto": "dans {{field}}",
+    "dragHandle": "Glisser pour réordonner",
+    "insertTarget": "Les données s'insèrent dans : {{field}}",
+    "insertFirst": "Placez-vous d'abord dans un paramètre, puis revenez ici pour y insérer une donnée."
   },
   "runs": {
     "back": "Retour à mes workflows",

@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
 import { AbstractControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -81,6 +82,7 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
                     [id]="node().controls.id.value + '-' + param.id"
                     [formControlName]="param.id"
                     [required]="param.required"
+                    (blur)="remember(param.id, $event)"
                   ></textarea>
                 } @else {
                   <input
@@ -88,6 +90,7 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
                     [id]="node().controls.id.value + '-' + param.id"
                     [formControlName]="param.id"
                     [required]="param.required"
+                    (blur)="remember(param.id, $event)"
                   />
                 }
                 <mat-hint>
@@ -111,10 +114,30 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
         <details class="keys">
           <summary>{{ 'builder.availableData' | transloco: { count: keys().length } }}</summary>
           <p>{{ 'builder.availableDataHint' | transloco: hintParams }}</p>
+          <!-- Visible to everyone: where a click on "Insérer" puts the data. -->
+          <p class="target" [id]="node().controls.id.value + '-target'">
+            @if (target(); as field) {
+              {{ 'builder.insertTarget' | transloco: { field: field.name } }}
+            } @else {
+              {{ 'builder.insertFirst' | transloco }}
+            }
+          </p>
           <ul>
             @for (key of keys(); track key.path) {
               <li>
-                <code>{{ key.path }}</code>
+                @if (insertable(key)) {
+                  <button
+                    mat-button
+                    type="button"
+                    [id]="node().controls.id.value + '-insert-' + key.node + '-' + key.key"
+                    [attr.aria-describedby]="node().controls.id.value + '-target'"
+                    (click)="insert(key)"
+                  >
+                    {{ 'builder.insert' | transloco }} <code>{{ key.path }}</code>
+                  </button>
+                } @else {
+                  <code>{{ key.path }}</code>
+                }
                 — {{ catalogue.name(key.nodeType) }} · {{ keyName(key) }}
               </li>
             }
@@ -122,11 +145,34 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
         </details>
       }
 
-      @if (removable()) {
+      @if (movable() || removable()) {
         <div class="actions">
-          <button mat-stroked-button type="button" (click)="remove.emit()">
-            {{ 'builder.remove' | transloco: { node: label() } }}
-          </button>
+          @if (movable()) {
+            <!-- Keyboard reordering; the mouse can also drag the node by its handle. -->
+            <button
+              mat-button
+              type="button"
+              [id]="node().controls.id.value + '-up'"
+              [disabled]="!canMoveUp()"
+              (click)="moveUp.emit()"
+            >
+              {{ 'builder.moveUp' | transloco: { node: label() } }}
+            </button>
+            <button
+              mat-button
+              type="button"
+              [id]="node().controls.id.value + '-down'"
+              [disabled]="!canMoveDown()"
+              (click)="moveDown.emit()"
+            >
+              {{ 'builder.moveDown' | transloco: { node: label() } }}
+            </button>
+          }
+          @if (removable()) {
+            <button mat-stroked-button type="button" (click)="remove.emit()">
+              {{ 'builder.remove' | transloco: { node: label() } }}
+            </button>
+          }
         </div>
       }
     </fieldset>
@@ -170,12 +216,22 @@ import { NodeForm, setNodeType, VisibleKey } from './draft';
     }
     .actions {
       display: flex;
+      flex-wrap: wrap;
       justify-content: flex-end;
+      gap: 0.5rem;
+    }
+    .target {
+      margin: 0.25rem 0 0;
+      font-weight: 500;
+    }
+    .keys li {
+      margin: 0.125rem 0;
     }
   `,
 })
 export class NodeEditor implements OnInit {
   protected readonly catalogue = inject(Catalogue);
+  private readonly document = inject(DOCUMENT);
   protected readonly messages = messages;
   /** Written here, not in the template: braces inside an interpolation would end it. */
   protected readonly hintParams = { example: '{{ trigger.title }}' };
@@ -187,6 +243,12 @@ export class NodeEditor implements OnInit {
   readonly keys = input<readonly VisibleKey[]>([]);
   readonly removable = input(false);
   readonly remove = output<void>();
+  /** Whether the node can be moved in its list, and to which side. */
+  readonly movable = input(false);
+  readonly canMoveUp = input(false);
+  readonly canMoveDown = input(false);
+  readonly moveUp = output<void>();
+  readonly moveDown = output<void>();
   /** Emitted when the type changes, so the page can refresh what later nodes can read. */
   readonly typeChange = output<void>();
 
@@ -212,6 +274,63 @@ export class NodeEditor implements OnInit {
     setNodeType(this.node(), this.catalogue.nodeType(type));
     this.typeValue.set(type);
     this.typeChange.emit();
+  }
+
+  /** The last text field the user left, and where the caret was in it. */
+  private readonly last = signal<{ id: string; start: number; end: number } | null>(null);
+
+  /**
+   * The field a key path goes into: the last one used, never a guess. The first parameter is
+   * often an identifier (a channel, a repository), where a title has nothing to do.
+   */
+  protected readonly target = computed(() => {
+    const last = this.last();
+    const param = (this.spec()?.params ?? []).find(
+      (field) => field.id === last?.id && field.type !== 'boolean',
+    );
+    return param ? { id: param.id, name: this.catalogue.text(param.name), type: param.type } : null;
+  });
+
+  /** A number parameter takes a lone key path of type number (contract): only those fit. */
+  protected insertable(key: VisibleKey): boolean {
+    const target = this.target();
+    return target !== null && (target.type !== 'number' || key.type === 'number');
+  }
+
+  protected remember(id: string, event: Event): void {
+    const field = event.target as HTMLInputElement | HTMLTextAreaElement;
+    const end = field.value.length;
+    this.last.set({ id, start: field.selectionStart ?? end, end: field.selectionEnd ?? end });
+  }
+
+  /**
+   * Puts the key path where the caret was, replacing a selection, then gives the field back the
+   * focus with the caret after the key path: the keyboard user goes on typing (#93).
+   */
+  protected insert(key: VisibleKey): void {
+    const target = this.target();
+    if (!target) {
+      return;
+    }
+    const control = this.node().controls.params.controls[target.id];
+    const value = String(control.value);
+    const last = this.last();
+    // A number takes the key path alone: it replaces the whole value.
+    const [start, end] =
+      target.type === 'number'
+        ? [0, value.length]
+        : last?.id === target.id
+          ? [last.start, last.end]
+          : [value.length, value.length];
+    control.setValue(value.slice(0, start) + key.path + value.slice(end));
+    control.markAsDirty();
+    const caret = start + key.path.length;
+    this.last.set({ id: target.id, start: caret, end: caret });
+    const field = this.document.getElementById(`${this.node().controls.id.value}-${target.id}`);
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      field.focus();
+      field.setSelectionRange(caret, caret);
+    }
   }
 
   protected param$(id: string): AbstractControl {

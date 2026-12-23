@@ -60,3 +60,39 @@ legend {
   margin: 0;
   flex: 1 1 20rem;
 }
+
+/* Reordering: each reaction with its drag handle; the buttons of the node are the keyboard way. */
+.list {
+  display: grid;
+  gap: 0.75rem;
+}
+.item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem;
+  align-items: start;
+}
+.handle {
+  padding: 1rem 0.25rem;
+  cursor: grab;
+  fill: var(--mat-sys-on-surface-variant);
+  touch-action: none;
+}
+.cdk-drag-preview {
+  border-radius: 12px;
+  background: var(--mat-sys-surface-container);
+  box-shadow: var(--mat-sys-level3);
+}
+.cdk-drag-placeholder {
+  opacity: 0.3;
+}
+.cdk-drag-animating,
+.list.cdk-drop-list-dragging .item:not(.cdk-drag-placeholder) {
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cdk-drag-animating,
+  .list.cdk-drop-list-dragging .item:not(.cdk-drag-placeholder) {
+    transition: none;
+  }
+}
