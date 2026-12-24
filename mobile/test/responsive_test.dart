@@ -2,6 +2,7 @@ import 'package:area_api/api.dart';
 import 'package:area_mobile/app.dart';
 import 'package:area_mobile/layout/readable_width.dart';
 import 'package:area_mobile/settings/server_settings.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -212,6 +213,26 @@ void main() {
 
   for (final screen in _screens) {
     group(screen.name, () {
+      testWidgets('saved address refused since, then its reason', (
+        tester,
+      ) async {
+        await _start(tester, screen, address: 'http://area.example.com:8080');
+        await tester.ensureVisible(find.text('Set the server'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Set the server'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+
+        // The reason under the field is whole, not cut at its line limit.
+        final reason = find.textContaining('http:// is only accepted');
+        expect(
+          tester.renderObject<RenderParagraph>(reason).didExceedMaxLines,
+          isFalse,
+        );
+      });
+
       testWidgets('first start, then the settings', (tester) async {
         await _start(tester, screen);
 

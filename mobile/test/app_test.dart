@@ -73,6 +73,64 @@ void main() {
     expect(settings.address, 'https://old.test');
   });
 
+  testWidgets('http:// to a public address is refused with its reason', (
+    tester,
+  ) async {
+    final settings = await _settings();
+    await tester.pumpWidget(await _app(settings));
+    await tester.pumpAndSettle();
+    await _openSettings(tester);
+
+    await tester.enterText(find.byType(TextFormField), 'http://area.test');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('http:// is only accepted to a local address'),
+      findsOneWidget,
+    );
+    expect(settings.address, isNull);
+  });
+
+  testWidgets('a saved address refused since leads to the settings at launch', (
+    tester,
+  ) async {
+    // Signed in to that server by a previous version of the app: the fake
+    // server fails the test on any call.
+    final settings = await _settings({'server_address': 'http://area.test'});
+    final store = MemoryTokenStore('old-token');
+    final session = await fakeSession(settings, store: store);
+    await tester.pumpWidget(AreaApp(settings: settings, session: session));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'The saved server address, http://area.test, is no longer accepted.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('http:// is only accepted to a local address'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Set the server'));
+    await tester.pumpAndSettle();
+    expect(
+      find.widgetWithText(TextFormField, 'http://area.test'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byType(TextFormField), 'https://area.test');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // The token of the refused address is not sent to the new one.
+    expect(find.text('Server: https://area.test'), findsOneWidget);
+    expect(store.token, isNull);
+  });
+
   testWidgets('a failed write shows an error, not a confirmation', (
     tester,
   ) async {

@@ -4,6 +4,16 @@ import '../l10n/app_localizations.dart';
 import '../layout/readable_width.dart';
 import 'server_settings.dart';
 
+/// The translated message of [error], a refused server address.
+String serverAddressErrorMessage(
+  AppLocalizations l10n,
+  ServerAddressError error,
+) => switch (error) {
+  ServerAddressError.empty => l10n.errorAddressEmpty,
+  ServerAddressError.invalid => l10n.errorAddressInvalid,
+  ServerAddressError.notLocal => l10n.errorAddressNotLocal,
+};
+
 /// Lets the user change the server address.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.settings});
@@ -15,9 +25,12 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  /// Enough for the longest reason on a small screen with the text at 200%.
+  static const _errorMaxLines = 12;
+
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _address = TextEditingController(
-    text: widget.settings.address ?? '',
+    text: widget.settings.address ?? widget.settings.refusedAddress ?? '',
   );
 
   @override
@@ -27,12 +40,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   String? _validate(String? value) {
-    final l10n = AppLocalizations.of(context);
-    return switch (validateServerAddress(value ?? '')) {
-      ServerAddressError.empty => l10n.errorAddressEmpty,
-      ServerAddressError.invalid => l10n.errorAddressInvalid,
-      null => null,
-    };
+    final error = validateServerAddress(value ?? '');
+    return error == null
+        ? null
+        : serverAddressErrorMessage(AppLocalizations.of(context), error);
   }
 
   Future<void> _save() async {
@@ -75,6 +86,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 decoration: InputDecoration(
                   labelText: l10n.settingsServerLabel,
                   hintText: l10n.settingsServerHint,
+                  // One line by default: the reason would be cut.
+                  errorMaxLines: _errorMaxLines,
                 ),
                 keyboardType: TextInputType.url,
                 autocorrect: false,

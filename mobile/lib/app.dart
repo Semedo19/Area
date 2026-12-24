@@ -36,8 +36,8 @@ class AreaApp extends StatelessWidget {
   }
 }
 
-/// What the app shows: the settings until a server address is saved, then
-/// the sign-in screen, then the workflow list.
+/// What the app shows: the way to the settings until a usable server address
+/// is saved, then the sign-in screen, then the workflow list.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.settings, required this.session});
 
@@ -69,6 +69,8 @@ class _NoServerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final refused = settings.refusedAddress;
+    final reason = refused == null ? null : validateServerAddress(refused);
     void openSettings() => Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => SettingsScreen(settings: settings),
@@ -86,12 +88,20 @@ class _NoServerScreen extends StatelessWidget {
         ],
       ),
       body: ReadableSafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l10n.homeNoServer),
+              Text(
+                refused == null
+                    ? l10n.homeNoServer
+                    : l10n.homeServerRefused(refused),
+              ),
+              if (reason != null) ...[
+                const SizedBox(height: 8),
+                Text(serverAddressErrorMessage(l10n, reason)),
+              ],
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: openSettings,

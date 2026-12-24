@@ -1,8 +1,16 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'local_address.dart';
+
 /// Why a server address was refused.
-enum ServerAddressError { empty, invalid }
+enum ServerAddressError {
+  empty,
+  invalid,
+
+  /// `http://` to an address that is not local (ADR 0024).
+  notLocal,
+}
 
 /// Checks a server address typed by the user.
 ///
@@ -10,9 +18,10 @@ enum ServerAddressError { empty, invalid }
 /// URL with a host, no user name or password, and nothing after the path (no
 /// query, no fragment).
 ///
-/// `http://` is accepted here, but only debug and profile builds allow
-/// cleartext traffic (ADR 0004): a release build refuses it at the first
-/// request.
+/// `http://` is accepted only to a local address, in every build (ADR 0024):
+/// the password and the session token never leave in clear for a public one.
+/// This check is the only protection: Android's cleartext rules do not apply
+/// to the `HttpClient` of `dart:io`.
 ServerAddressError? validateServerAddress(String input) {
   final value = input.trim();
   if (value.isEmpty) {
@@ -26,6 +35,9 @@ ServerAddressError? validateServerAddress(String input) {
       uri.hasQuery ||
       uri.hasFragment) {
     return ServerAddressError.invalid;
+  }
+  if (uri.scheme == 'http' && !isLocalAddress(uri.host)) {
+    return ServerAddressError.notLocal;
   }
   return null;
 }
@@ -57,8 +69,21 @@ class ServerSettings extends ChangeNotifier {
     ),
   );
 
-  /// The saved address, or `null` if the user has not set one yet.
-  String? get address => _prefs.getString(_key);
+  /// The saved address, or `null` if the user has not set one yet, or if it
+  /// is [refusedAddress].
+  String? get address => _isRefused ? null : _saved;
+
+  /// The saved address when [validateServerAddress] refuses it, `null`
+  /// otherwise: a previous version of the app accepted it. The app never calls
+  /// it, and asks for another one.
+  String? get refusedAddress => _isRefused ? _saved : null;
+
+  String? get _saved => _prefs.getString(_key);
+
+  bool get _isRefused {
+    final saved = _saved;
+    return saved != null && validateServerAddress(saved) != null;
+  }
 
   /// Validates, normalizes and saves [input].
   ///

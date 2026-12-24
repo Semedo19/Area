@@ -11,6 +11,8 @@
   "settingsSaveFailed": "L'adresse n'a pas pu être enregistrée. Réessayez.",
   "errorAddressEmpty": "Saisissez l'adresse du serveur.",
   "errorAddressInvalid": "Saisissez une adresse complète, commençant par http:// ou https://, sans identifiant ni mot de passe.",
+  "errorAddressNotLocal": "http:// n'est accepté que vers une adresse locale : localhost ou une adresse IP privée, comme http://192.168.1.20:8080. Utilisez https:// pour tout autre serveur.",
+  "homeServerRefused": "L'adresse de serveur enregistrée, {address}, n'est plus acceptée.",
   "homeOpenSettings": "Régler le serveur",
   "loginTitle": "Connexion",
   "loginEmail": "E-mail",
