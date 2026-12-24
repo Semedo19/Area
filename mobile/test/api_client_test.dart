@@ -1,10 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:area_mobile/api/api_client.dart';
+import 'package:area_mobile/api/api_failure.dart';
 import 'package:area_api/api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 
 // A catalogue with one service, in the shape of ADR 0012.
@@ -103,7 +104,55 @@ void main() {
   });
 
   test('the default network client bounds the connection time', () {
-    expect(defaultHttpClient(), isA<IOClient>());
+    expect(defaultHttpClient(), isA<NoRedirectClient>());
     expect(connectingClient().connectionTimeout, connectTimeout);
+  });
+
+  // On real sockets: a mock client would not follow a redirection anyway.
+  group('a redirection is an error, and its target is never called', () {
+    for (final status in [301, 302, 303, 307, 308]) {
+      test('$status', () async {
+        final calls = <String>[];
+        final target = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() async {
+          await target.close(force: true);
+          await server.close(force: true);
+        });
+        target.listen((request) {
+          calls.add('target');
+          request.response.close();
+        });
+        server.listen((request) {
+          calls.add('${request.method} ${request.uri.path}');
+          request.response
+            ..statusCode = status
+            ..headers.set('location', 'http://127.0.0.1:${target.port}/')
+            ..close();
+        });
+        final client = buildApiClient(
+          'http://127.0.0.1:${server.port}',
+          sessionToken: () => 'session-token',
+        );
+        addTearDown(client.client.close);
+        final refused = throwsA(
+          isA<UnexpectedAnswer>().having((e) => e.status, 'status', status),
+        );
+
+        await expectLater(
+          callApi((abort) => AuthApi(client).getMe(abortTrigger: abort)),
+          refused,
+        );
+        // Without a body to decode, it would pass for a success.
+        await expectLater(
+          callApiWithoutResult(
+            (abort) => AuthApi(client).deleteSession(abortTrigger: abort),
+          ),
+          refused,
+        );
+
+        expect(calls, ['GET /api/me', 'DELETE /api/auth/session']);
+      });
+    }
   });
 }

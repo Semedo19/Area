@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:area_api/api.dart';
@@ -41,9 +42,43 @@ ApiClient buildApiClient(
   )..client = httpClient ?? defaultHttpClient();
 }
 
-/// The network client of [buildApiClient], over [connectingClient].
-http.Client defaultHttpClient() => IOClient(connectingClient());
+/// The network client of [buildApiClient], over [connectingClient], without
+/// any redirection.
+http.Client defaultHttpClient() =>
+    NoRedirectClient(IOClient(connectingClient()));
 
 /// The Dart client under [defaultHttpClient], with [connectTimeout].
 HttpClient connectingClient() =>
     HttpClient()..connectionTimeout = connectTimeout;
+
+/// Follows no redirection and refuses it with a [RedirectRefused] (ADR 0024):
+/// it could lead to an address that the settings would refuse, and the
+/// contract declares none.
+class NoRedirectClient extends http.BaseClient {
+  NoRedirectClient(this._inner);
+
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    request.followRedirects = false;
+    final response = await _inner.send(request);
+    if (response.statusCode >= 300 && response.statusCode < 400) {
+      // The body is not read: this closes the connection.
+      unawaited(response.stream.listen(null).cancel());
+      throw RedirectRefused(response.statusCode, request.url);
+    }
+    return response;
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
+/// The server answered with a redirection, a 3xx [status].
+class RedirectRefused extends http.ClientException {
+  RedirectRefused(this.status, Uri uri)
+    : super('redirection refused (status $status)', uri);
+
+  final int status;
+}
