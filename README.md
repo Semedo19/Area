@@ -378,6 +378,9 @@ connexion OIDC (ADR 0008) :
   `http://localhost:8080/api/subscriptions/gmail/callback`. Avec `API_PUBLIC_URL=http://127.0.0.1:8080`, que demande
   Spotify, ajouter aussi `http://127.0.0.1:8080/api/subscriptions/gmail/callback`.
 
+Google refuse une adresse de retour en `http` ou sur une adresse IP, sauf en local : depuis un téléphone, avec l'adresse
+de la machine sur le réseau, Gmail ne peut pas être relié.
+
 **L'app reste au statut *Testing* : l'accès expire 7 jours après le consentement.** La Subscription passe alors « à
 reconnecter », et ses workflows sont en pause jusqu'à ce que l'utilisateur relie Gmail. Relier Gmail moins de 7 jours
 avant une démo.

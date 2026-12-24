@@ -50,10 +50,11 @@ func (emailReceived) Spec() node.Spec {
 			},
 		},
 		Outputs: []node.Output{
-			// A mail may have no sender nor subject: they are then empty.
+			// Every mail received has a sender, but not always a subject, nor a
+			// text to take the first words of (ADR 0009).
 			{ID: "from", Type: node.TypeString, Name: node.Text{"en": "Sender", "fr": "Expéditeur"}},
-			{ID: "subject", Type: node.TypeString, Name: node.Text{"en": "Subject", "fr": "Objet"}},
-			{ID: "snippet", Type: node.TypeString, Name: node.Text{"en": "First words", "fr": "Premiers mots"}},
+			{ID: "subject", Type: node.TypeString, Optional: true, Name: node.Text{"en": "Subject", "fr": "Objet"}},
+			{ID: "snippet", Type: node.TypeString, Optional: true, Name: node.Text{"en": "First words", "fr": "Premiers mots"}},
 			{ID: "date", Type: node.TypeDatetime, Name: node.Text{"en": "Date received", "fr": "Date de réception"}},
 			{ID: "message_id", Type: node.TypeString, Name: node.Text{"en": "Message id", "fr": "Identifiant du message"}},
 		},
@@ -116,7 +117,7 @@ func (a emailReceived) read(ctx context.Context, client *http.Client, id string)
 type mail struct {
 	ID       string   `json:"id"`
 	LabelIDs []string `json:"labelIds"`
-	Snippet  string   `json:"snippet"`
+	Snippet  *string  `json:"snippet"`
 	// InternalDate is when Google accepted the mail, in Unix milliseconds.
 	InternalDate int64 `json:"internalDate,string"`
 	Payload      struct {
@@ -140,24 +141,30 @@ func (m mail) date() time.Time {
 	return time.UnixMilli(m.InternalDate).UTC()
 }
 
-// header returns the first header called name, or an empty text.
-func (m mail) header(name string) string {
+// header returns the first header called name, and whether the mail has one.
+func (m mail) header(name string) (string, bool) {
 	for _, h := range m.Payload.Headers {
 		if strings.EqualFold(h.Name, name) {
-			return h.Value
+			return h.Value, true
 		}
 	}
-	return ""
+	return "", false
 }
 
-// occurrence publishes the keys of the declaration. Gmail escapes the
+// occurrence publishes the keys of the declaration, and leaves out those the
+// mail does not have (ADR 0009): without a sender, which is not optional, the
+// registry rejects the occurrence, which the scheduler logs. Gmail escapes the
 // snippet for HTML, which would show &#39; in a Discord message.
 func (m mail) occurrence() node.Occurrence {
-	return node.Occurrence{ID: m.ID, At: m.date(), Outputs: node.Values{
-		"from":       m.header("From"),
-		"subject":    m.header("Subject"),
-		"snippet":    html.UnescapeString(m.Snippet),
-		"date":       m.date(),
-		"message_id": m.ID,
-	}}
+	outputs := node.Values{"date": m.date(), "message_id": m.ID}
+	if from, ok := m.header("From"); ok {
+		outputs["from"] = from
+	}
+	if subject, ok := m.header("Subject"); ok {
+		outputs["subject"] = subject
+	}
+	if m.Snippet != nil {
+		outputs["snippet"] = html.UnescapeString(*m.Snippet)
+	}
+	return node.Occurrence{ID: m.ID, At: m.date(), Outputs: outputs}
 }

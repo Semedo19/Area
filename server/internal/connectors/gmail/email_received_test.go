@@ -185,6 +185,43 @@ func TestEmailReceivedSkipsAMailDeletedSinceTheSearch(t *testing.T) {
 	}
 }
 
+// A mail without a subject nor a text is a usual one: the optional keys are
+// then missing, not empty (ADR 0009).
+func TestEmailReceivedWithoutASubject(t *testing.T) {
+	_, result, err := poll(t, map[string]answer{
+		search: listJSON("m1"),
+		search + "/m1": {http.StatusOK, fmt.Sprintf(`{"id": "m1", "internalDate": "%d",
+			"payload": {"headers": [{"name": "From", "value": "alice@example.com"}]}}`, since.UnixMilli())},
+	}, filter)
+
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	want := []node.Occurrence{{ID: "m1", At: since, Outputs: node.Values{
+		"from": "alice@example.com", "date": since, "message_id": "m1",
+	}}}
+	if !reflect.DeepEqual(result.Occurrences, want) || len(result.Rejected) != 0 {
+		t.Fatalf("Poll() = %+v, want %+v", result, want)
+	}
+}
+
+// Without a sender, the answer of Gmail is incomplete: the mail is rejected,
+// which the scheduler logs, rather than published with an empty key.
+func TestEmailReceivedRejectsAMailWithoutASender(t *testing.T) {
+	_, result, err := poll(t, map[string]answer{
+		search: listJSON("m1"),
+		search + "/m1": {http.StatusOK, fmt.Sprintf(`{"id": "m1", "internalDate": "%d",
+			"payload": {"headers": [{"name": "Subject", "value": "bug: login"}]}}`, since.UnixMilli())},
+	}, filter)
+
+	if err != nil || len(result.Occurrences) != 0 || len(result.Rejected) != 1 {
+		t.Fatalf("Poll() = %+v, %v, want m1 rejected", result, err)
+	}
+	if reason := result.Rejected[0].Reason; !strings.Contains(reason, "from") {
+		t.Errorf("reason = %q, want the missing key from", reason)
+	}
+}
+
 // Without a date, the mail is rejected, which the scheduler logs, rather than
 // lost in silence.
 func TestEmailReceivedRejectsAMailWithoutADate(t *testing.T) {

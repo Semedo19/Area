@@ -733,7 +733,7 @@
                 "en": "Subject",
                 "fr": "Objet"
               },
-              "optional": false,
+              "optional": true,
               "type": "string"
             },
             {
@@ -742,7 +742,7 @@
                 "en": "First words",
                 "fr": "Premiers mots"
               },
-              "optional": false,
+              "optional": true,
               "type": "string"
             },
             {
