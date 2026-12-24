@@ -33,12 +33,24 @@ describe('Confirm page', () => {
     page.backend.expectNone('/api/auth/confirm');
   });
 
+  it('describes the password field with the instructions of the page', async () => {
+    const page = await openPage('/confirm#token=abc123');
+    await page.settle();
+    expect(page.root().querySelector('#confirm-intro')).not.toBeNull();
+    expect(page.root().querySelector('#password')?.getAttribute('aria-describedby')).toContain(
+      'confirm-intro',
+    );
+  });
+
   it('asks for the password without calling the API when it is empty', async () => {
     const page = await confirmWith('');
     await page.settle();
     expect(page.root().querySelector('#password-error')?.textContent).toContain(
       'Ce champ est obligatoire.',
     );
+    const description = page.root().querySelector('#password')?.getAttribute('aria-describedby');
+    expect(description).toContain('confirm-intro');
+    expect(description).toContain('password-error');
     page.backend.expectNone('/api/auth/confirm');
   });
 
@@ -64,7 +76,7 @@ describe('Confirm page', () => {
     expect(retry.request.body).toEqual({ token: 'abc123', password: 'secret-pass' });
   });
 
-  it('lets the user try again after a server error', async () => {
+  it('keeps the password to try again after a server error', async () => {
     const page = await confirmWith('secret-pass');
     page.backend
       .expectOne('/api/auth/confirm')
@@ -73,8 +85,12 @@ describe('Confirm page', () => {
       await page.settle();
       expect(page.root().querySelector('[role="alert"]')).not.toBeNull();
     });
-    expect(page.root().querySelector('#password')).not.toBeNull();
+    expect((page.root().querySelector('#password') as HTMLInputElement).value).toBe('secret-pass');
     expect(page.root().querySelector('#resend-email')).toBeNull();
+
+    await page.submit();
+    const retry = page.backend.expectOne('/api/auth/confirm');
+    expect(retry.request.body).toEqual({ token: 'abc123', password: 'secret-pass' });
   });
 
   it('explains an expired link and offers a new one', async () => {

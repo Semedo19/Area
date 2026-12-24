@@ -48,13 +48,7 @@ type State = 'password' | 'confirmed' | 'unusable';
           @switch (state()) {
             @case ('password') {
               <p id="confirm-intro">{{ 'confirm.intro' | transloco }}</p>
-              <form
-                class="auth-form"
-                [formGroup]="form"
-                (ngSubmit)="submit()"
-                aria-describedby="confirm-intro"
-                novalidate
-              >
+              <form class="auth-form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
                 <mat-form-field appearance="outline">
                   <mat-label>{{ 'auth.password' | transloco }}</mat-label>
                   <input
@@ -63,6 +57,7 @@ type State = 'password' | 'confirmed' | 'unusable';
                     type="password"
                     autocomplete="current-password"
                     formControlName="password"
+                    aria-describedby="confirm-intro"
                   />
                   <mat-error id="password-error">
                     @for (m of messages(form.controls.password); track m.key) {
@@ -149,12 +144,17 @@ export class Confirm implements OnInit {
   }
 
   private fail(error: UiError): void {
+    const wrongPassword = error.code === 'invalid_credentials';
+    const unusableLink = error.code === 'invalid_confirmation_token';
     // The page has no address field: the text of the login page would not fit.
-    this.errorKey.set(error.code === 'invalid_credentials' ? 'confirm.wrongPassword' : error.key);
-    if (error.code === 'invalid_confirmation_token') {
+    this.errorKey.set(wrongPassword ? 'confirm.wrongPassword' : error.key);
+    if (unusableLink) {
       this.state.set('unusable');
     }
-    this.form.reset();
+    // Any other failure says nothing about the password: it stays, ready to be sent again.
+    if (wrongPassword || unusableLink) {
+      this.form.reset();
+    }
     this.focus(this.summary);
   }
 
