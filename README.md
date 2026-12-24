@@ -325,6 +325,10 @@ remplace le serveur.
   l'application peut ajouter le bot, et activer *Message Content Intent*, sans quoi l'Action « nouveau message »
   publie un texte vide (#85).
 
+**Garder au bot la permission « Lire l'historique des messages »**, sur le serveur et sur le salon surveillé. Sans elle,
+Discord répond une liste vide au lieu d'un refus : l'Action « nouveau message » ne trouve rien, sans erreur, et les
+messages postés entre-temps sont perdus.
+
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
 | `DISCORD_CLIENT_ID` | connecteurs seuls : identifiant de l'application Discord | donné par Discord | aucun : Discord ne peut pas être relié |

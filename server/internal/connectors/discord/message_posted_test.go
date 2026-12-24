@@ -214,6 +214,41 @@ func TestMessagePostedReadsFivePagesAtMost(t *testing.T) {
 	}
 }
 
+// A full page that holds nothing after the cursor would be asked for again,
+// up to the bound: the poll stops there.
+func TestMessagePostedStopsWhenAPageDoesNotMoveTheCursor(t *testing.T) {
+	old, _ := fullPage(since.Add(-time.Hour))
+	answers := happyAnswers()
+	answers[listMessages] = answer{http.StatusOK, old}
+	fake, reg, client := startDiscord(t, answers)
+
+	result, err := poll(reg, client, channelID)
+
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if listed := fake.listed(); len(listed) != 1 || len(result.Occurrences) != 0 {
+		t.Errorf("read %d pages and found %d messages, want 1 and 0", len(listed), len(result.Occurrences))
+	}
+}
+
+// Without a valid id, a message cannot be told from another: it is rejected,
+// which the scheduler logs, and the other messages are kept.
+func TestMessagePostedRejectsAnInvalidID(t *testing.T) {
+	at := since.Add(time.Second)
+	list := page(postedJSON("not-an-id", at, "broken", ""), postedJSON(idAt(at, 0), at, "hello", ""))
+	_, reg, client := startDiscord(t, channelAnswers(list))
+
+	result, err := poll(reg, client, channelID)
+
+	if err != nil {
+		t.Fatalf("Poll: %v", err)
+	}
+	if len(result.Rejected) != 1 || len(result.Occurrences) != 1 || result.Occurrences[0].ID != idAt(at, 0) {
+		t.Errorf("result = %+v, want the message without a valid id rejected, and the other one", result)
+	}
+}
+
 // Discord filters by id: the cursor becomes the id just before the first one
 // of its millisecond. The documented example: the id 175928847299117063 was
 // made at 1462015105796 ms.
@@ -266,7 +301,7 @@ func TestMessagePostedRefusedByDiscord(t *testing.T) {
 		want  string
 	}{
 		{"bot removed from the server", forbidden, node.CodeTokenRejected},
-		{"no right to read the history", answer{http.StatusOK, `{"id": "` + guildID + `"}`}, node.CodeForbidden},
+		{"voice channel without the right to connect", answer{http.StatusOK, `{"id": "` + guildID + `"}`}, node.CodeForbidden},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

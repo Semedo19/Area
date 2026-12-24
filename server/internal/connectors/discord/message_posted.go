@@ -32,10 +32,12 @@ const (
 // member who joins, a pinned message or a new thread.
 var postedTypes = map[int]bool{0: true, 19: true}
 
-// readForbidden is the failure of a bot that may not read the channel.
-// Discord also answers 403 for a channel of a server where the bot was never
-// added: the message names that case too.
-const readForbidden = "the bot may not see this channel or read its message history, or the channel is in a server where the bot was not added"
+// readForbidden is the failure of a bot that may not read the channel: it does
+// not see it, or lacks the right to connect to a voice channel. Discord also
+// answers 403 for a channel of a server where the bot was never added: the
+// message names that case too. A bot that may not read the message history
+// gets no 403, but an empty list: Poll cannot tell it from a quiet channel.
+const readForbidden = "the bot may not see this channel, or connect to it if it is a voice channel, or the channel is in a server where the bot was not added"
 
 // messagePosted detects the messages posted by members in a channel of the
 // server that the user linked, by polling the list of its messages with the
@@ -57,7 +59,9 @@ func (messagePosted) Spec() node.Spec {
 		Description: node.Text{"en": "A member posts a message in a channel of your server", "fr": "Un membre publie un message dans un salon de votre serveur"},
 		Params:      []node.Param{channelParam()},
 		Outputs: []node.Output{
-			// Empty for a message with only a file or an embed.
+			// Empty for a message without text: a file alone, a voice message or
+			// a forwarded one. An empty text is a value, not a missing one
+			// (ADR 0009): the key is not optional.
 			{ID: "content", Type: node.TypeString, Name: node.Text{"en": "Message", "fr": "Message"}},
 			{ID: "author", Type: node.TypeString, Name: node.Text{"en": "Author", "fr": "Auteur"}},
 			{ID: "message_url", Type: node.TypeString, Name: node.Text{"en": "Message link", "fr": "Lien du message"}},
