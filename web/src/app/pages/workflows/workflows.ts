@@ -171,18 +171,26 @@ type Announcement = 'workflows.deleted' | 'workflows.vanished';
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
+      margin-bottom: 2rem;
     }
+    .heading h1 {
+      margin: 0;
+    }
+    /* Same width and margins as the builder: the list and the editor read as one place. */
     .workflows {
-      max-width: 48rem;
+      max-width: 52rem;
       margin: 0 auto;
-      padding: 2rem 1rem;
+      padding: 3rem 1.25rem;
     }
     .list {
       list-style: none;
       margin: 0;
       padding: 0;
       display: grid;
-      gap: 0.75rem;
+      gap: 1rem;
+    }
+    mat-card-content > p {
+      margin: 0;
     }
     .item {
       display: flex;
@@ -194,15 +202,18 @@ type Announcement = 'workflows.deleted' | 'workflows.vanished';
       min-width: 0;
     }
     h2 {
-      font: var(--mat-sys-title-medium);
       margin: 0;
+      font-size: 1.125rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--area-ink);
       overflow-wrap: anywhere;
     }
     .summary,
     .paused {
       margin: 0.25rem 0 0;
       font: var(--mat-sys-body-medium);
-      color: var(--mat-sys-on-surface-variant);
+      color: var(--area-muted);
     }
     .paused {
       color: var(--mat-sys-tertiary);
