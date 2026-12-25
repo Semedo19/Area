@@ -14,6 +14,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '@api';
+import { Logo } from '../../shared/logo/logo';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { firstValueFrom } from 'rxjs';
 import { toUiError, UiError } from '../../core/api-errors';
@@ -24,6 +25,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
 @Component({
   selector: 'app-register',
   imports: [
+    Logo,
     ReactiveFormsModule,
     RouterLink,
     TranslocoPipe,
@@ -37,6 +39,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
     <div class="page">
       <mat-card class="card" appearance="outlined">
         <mat-card-content>
+          <app-logo class="card-mark" [size]="44" />
           <h1>{{ 'register.title' | transloco }}</h1>
           @if (registeredEmail(); as email) {
             <div #done class="form-success" role="status" tabindex="-1">
