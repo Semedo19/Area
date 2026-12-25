@@ -95,15 +95,15 @@ Précisions :
   change** (de `ok` à `failing`, ou l'inverse) : une base arrêtée écrit une ligne à la panne et une au retour, pas une
   toutes les 2 secondes.
 
+Le rôle de l'API reçoit le droit de lire `river_leader` (une migration). Cette table ne contient ni donnée
+d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéance de son bail.
+
 Options écartées, pour ce projet :
 - **Battement de cœur dans une table** : il vérifierait aussi le planificateur, mais demande une table et du code dans
   deux services de plus pour un seul critère, que le bail River remplit déjà sans rien ajouter.
 - **Tables de River seulement joignables** : un worker arrêté passerait inaperçu, alors que le critère vise ce qui
   fait tourner les hooks.
 - **Un endpoint par service** : l'évaluateur devrait en interroger quatre, et aucun ne verrait les autres.
-
-Le rôle de l'API reçoit le droit de lire `river_leader` (une migration). Cette table ne contient ni donnée
-d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéance de son bail.
 
 ## Conséquences
 

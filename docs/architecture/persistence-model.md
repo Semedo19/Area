@@ -643,7 +643,7 @@ Pour les tables des hooks (ADR 0010) :
 - le planificateur crée les runs, et ne change que le statut des runs en attente ; le worker lit les runs et écrit
   leur statut (#48). L'ADR 0010 donne au worker « lecture, écriture » : il n'a sur `run` que `UPDATE` sur `status`
   et `finished_at`, ce dont l'exécuteur a besoin. Il écrit les étapes (`run_step`), et les remplace quand un nœud est
-  réessayé, sans jamais en supprimer. Le rejeu (#135) ajoutera ses droits avec sa tâche ;
+  réessayé, sans jamais en supprimer. Le rejeu (#281) ajoutera ses droits avec sa tâche ;
 - l'API lit l'historique des runs (#73).
 
 ## 6. Choix et coûts acceptés

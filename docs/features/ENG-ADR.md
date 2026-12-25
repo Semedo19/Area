@@ -11,7 +11,7 @@ Les ADR sont dans `docs/adr/`, numérotés à partir de `0001`. Tickets : #114 (
 | Au moins trois ADR significatifs, dont un sur le moteur de workflow, chacun disant pourquoi il mérite un ADR | 28 ADR mergés, dont 26 acceptés (§3). Moteur de workflow : 0007 (modèle et validation), 0009 (valeur manquante), 0010 (exécution des hooks), 0013 (échec d'un nœud). Chacun a sa ligne « Pourquoi un ADR » en tête | fait |
 | Chacun donne le contexte, de vraies alternatives, la décision et les conséquences acceptées | les parties « Contexte », « Options envisagées », « Décision » et « Conséquences » de chaque ADR ; chaque ADR a au moins une conséquence négative | fait |
 | Les alternatives sont rejetées pour ce projet, pas déclarées mauvaises en général | « Options écartées, pour ce projet » dans la décision (tableau « Écarté, et pourquoi » pour l'ADR 0013) | fait |
-| Les ADR sont datés, ont un statut, et une décision remplacée pointe vers la suivante | chaque ADR : « Date », « Statut » avec la date d'acceptation et la PR ; les renvois dans la ligne de statut (§2) | fait |
+| Les ADR sont datés, ont un statut, et une décision remplacée pointe vers la suivante | chaque ADR : « Date », « Statut » avec la date de la demande de relecture et la PR (la date du merge pour les 26 ADR acceptés par cette page) ; les renvois dans la ligne de statut (§2) | fait |
 | Chaque membre peut dire à quoi ressemblerait le produit avec une option rejetée choisie par l'évaluateur | répétition #120, le 11/01 | à faire |
 
 Vérification faite le 23/12/2026 sur les 28 ADR de `main` : chacun a la ligne « Pourquoi un ADR », les parties
@@ -33,11 +33,10 @@ Vérification faite le 23/12/2026 sur les 28 ADR de `main` : chacun a la ligne �
 - **Coût.** Une décision sans conséquence négative acceptée n'est pas une décision : chaque ADR en a au moins une.
 - **Conditions écrites dans l'ADR.** Un ADR qui fixe lui-même ce qui doit être montré ou tranché avant son
   acceptation reste « Proposé » après le merge, jusqu'à ce que ce soit fait. Deux sont dans ce cas :
-  - **0010** : deux points restent à montrer, la forme canonique des paramètres par l'API (codée depuis #219, à
-    confirmer par Thiago) et le rejeu après la suppression de la tâche River (#281), et son passage en « Accepté » se
-    décide en équipe ;
-  - **0028** : l'hébergeur, le TLS et le nom de domaine, et les secrets de production restent à trancher, suivis
-    dans #113.
+  - **0010** : un point reste à montrer, le rejeu après la suppression de la tâche River (#281), et son passage en
+    « Accepté » se décide en équipe. La forme canonique des paramètres est montrée depuis #219 ;
+  - **0028** : l'hébergeur, le TLS et le nom de domaine, les secrets de production et la clé de signature de l'APK
+    pour la CI restent à trancher, suivis dans #113.
 
 Aucun ADR n'est remplacé en entier aujourd'hui. Les décisions changées en partie le sont par des renvois, par exemple
 l'ADR 0004 corrigé par l'ADR 0024 sur le HTTP en clair. L'ADR 0025 (identité visuelle, pas encore mergé) remplacera la
