@@ -49,6 +49,19 @@
   "@errorAddressInvalid": {
     "description": "Validation error: malformed server address."
   },
+  "errorAddressNotLocal": "http:// is only accepted to a local address: localhost or a private IP address, such as http://192.168.1.20:8080. Use https:// for any other server.",
+  "@errorAddressNotLocal": {
+    "description": "Validation error: http:// to a public address or to a host name other than localhost (ADR 0024)."
+  },
+  "homeServerRefused": "The saved server address, {address}, is no longer accepted.",
+  "@homeServerRefused": {
+    "description": "First screen, when the saved address breaks a rule added since. The reason follows, in its own paragraph.",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "homeOpenSettings": "Set the server",
   "@homeOpenSettings": {
     "description": "Button on the first screen, when no server address is saved: opens the settings."

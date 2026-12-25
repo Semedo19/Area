@@ -32,7 +32,7 @@ Une fois la stack lancée :
 | `http://localhost:8080/api/docs/` | interface navigable de l'API (Swagger UI) |
 | `http://localhost:8080/api/openapi.yaml` | description OpenAPI de l'API |
 | `http://localhost:8080/api/health` | état de chaque dépendance : `200` si les dépendances requises vont bien, `503` si l'une d'elles échoue (SYS-HEALTH, voir `docs/features/SYS-HEALTH.md`) |
-| `artifacts/area.apk` | APK Android, à installer avec `adb install artifacts/area.apk`. Il ne joint pas encore cette stack : c'est un APK release, qui refuse `http://` (#156, voir `mobile/README.md`) |
+| `artifacts/area.apk` | APK Android, à installer avec `adb install artifacts/area.apk`. Il joint cette stack par l'adresse IP locale du PC, `http://<IP du PC>:8080`, sur le même Wi-Fi (ADR 0024, voir `mobile/README.md`) |
 
 `docker compose ps -a` montre l'état de chaque service : tous `Up` (`healthy` pour ceux qui ont un healthcheck), sauf
 `migrate`, `Exited (0)` une fois les migrations jouées. `docker compose down` arrête la stack et garde les données

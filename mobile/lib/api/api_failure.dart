@@ -68,6 +68,9 @@ sealed class ApiFailure implements Exception {
     // in innerException. It also sets innerException on a decoding failure,
     // as a 500: the status tells them apart.
     if (error.innerException case final cause?) {
+      if (cause is RedirectRefused) {
+        return UnexpectedAnswer(cause.status, cause);
+      }
       return error.code == 400
           ? ServerUnreachable(cause)
           : UnexpectedAnswer(error.code, cause);
@@ -158,7 +161,8 @@ final class FieldError {
 }
 
 /// An answer that is not in the contract, or that this build cannot read: a
-/// plain-text error, a page that is not JSON, a value unknown to this build.
+/// plain-text error, a page that is not JSON, a redirection, a value unknown to
+/// this build.
 /// [status] is null when the answer was a success that could not be decoded.
 final class UnexpectedAnswer extends ApiFailure {
   const UnexpectedAnswer(this.status, [this.cause]);

@@ -144,9 +144,15 @@ de passe est refusée.
 - Depuis l'émulateur Android, la machine hôte est joignable à `10.0.2.2`.
 - Depuis un vrai téléphone, utiliser l'adresse IP locale du PC (par exemple `192.168.1.20`), sur le même Wi-Fi.
 
-**`http://` ne fonctionne qu'en debug et en profile** (`flutter run`) : seuls leurs manifestes autorisent le HTTP en
-clair (ADR 0004). L'APK release suit le comportement par défaut d'Android et le refuse : il lui faut une adresse
-`https://`. L'APK du compose est un release : la façon dont il joint un serveur local reste à décider (#156).
+**`http://` n'est accepté que vers une adresse locale**, dans tous les builds (ADR 0024) : `localhost`, la boucle locale
+(`127.x.x.x`, `::1`) et les adresses privées (`10.x`, `172.16.x` à `172.31.x`, `192.168.x`, `fc00::/7`). Un autre nom
+d'hôte est refusé, même s'il mène au réseau local (`monpc.local`) : il faut son adresse IP. Partout ailleurs, il faut
+`https://`. L'APK du compose joint donc une stack locale, sans rien régler de plus.
+
+La règle est dans l'application (`lib/settings/local_address.dart`), pas dans les manifestes Android, qui ne contrôlent
+pas le client HTTP de Dart. Une adresse déjà enregistrée est vérifiée à nouveau au lancement : si elle n'est plus
+acceptée, l'application ne l'appelle pas, dit pourquoi et renvoie aux Réglages. Une redirection n'est jamais suivie :
+elle pourrait mener à une adresse refusée.
 
 ## Traductions
 
