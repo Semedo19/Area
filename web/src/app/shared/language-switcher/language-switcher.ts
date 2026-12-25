@@ -26,7 +26,11 @@ import { Language, LANGUAGES, LanguageService } from '../../core/language';
   `,
   styles: `
     mat-button-toggle-group {
-      --mat-button-toggle-height: 36px;
+      --mat-button-toggle-height: 30px;
+      --mat-button-toggle-shape: 999px;
+      --mat-button-toggle-label-text-size: 0.75rem;
+      --mat-button-toggle-label-text-weight: 600;
+      border-color: var(--area-hairline);
     }
   `,
 })
