@@ -46,7 +46,8 @@
     "builder": "New workflow",
     "editWorkflow": "Edit the workflow",
     "workflowRuns": "Workflow history",
-    "run": "Run details"
+    "run": "Run details",
+    "oidcCallback": "Sign in with Google"
   },
   "auth": {
     "email": "Email address",
@@ -322,5 +323,25 @@
       "unknown_node_type": "This type of step is no longer available."
     },
     "retryPlanned": "Another attempt is planned."
+  },
+  "oidc": {
+    "or": "or",
+    "continue": "Continue with Google",
+    "title": "Sign in with Google",
+    "signingIn": "Signing in…",
+    "toLogin": "Back to the login page",
+    "notOffered": "This server does not offer signing in with Google. Log in with your password.",
+    "emailTaken": "An account already uses this email address. Log in with your password.",
+    "expired": "This sign-in has expired, or was started in another tab. Start again from the login page.",
+    "refused": "Google could not confirm who you are. Start again from the login page.",
+    "oauth": {
+      "access_denied": "You cancelled signing in with Google.",
+      "invalid_request": "Google refused the sign-in request. Start again from the login page.",
+      "unauthorized_client": "Google does not allow this application. Tell the administrator.",
+      "unsupported_response_type": "Google refused the sign-in request. Tell the administrator.",
+      "invalid_scope": "Google refused the information asked for. Tell the administrator.",
+      "server_error": "Google ran into an error. Try again later.",
+      "temporarily_unavailable": "Google is temporarily unavailable. Try again later, or log in with your password."
+    }
   }
 }

@@ -19,6 +19,7 @@ import { firstValueFrom } from 'rxjs';
 import { toUiError, UiError } from '../../core/api-errors';
 import { applyServerErrors, messages, PASSWORD_LIMITS } from '../../core/form-errors';
 import { codePointLength } from '../../core/validators';
+import { OidcButton } from '../../shared/oidc-button/oidc-button';
 import { ResendConfirmation } from '../../shared/resend-confirmation/resend-confirmation';
 
 @Component({
@@ -32,6 +33,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
     MatFormFieldModule,
     MatInputModule,
     ResendConfirmation,
+    OidcButton,
   ],
   template: `
     <div class="page">
@@ -95,6 +97,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
                 </button>
               </div>
             </form>
+            <app-oidc-button />
             <p class="card-footer">
               {{ 'register.haveAccount' | transloco }}
               <a routerLink="/login">{{ 'register.toLogin' | transloco }}</a>

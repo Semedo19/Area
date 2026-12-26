@@ -1,6 +1,6 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Routes } from '@angular/router';
 import { ErrorStateMatcher } from '@angular/material/core';
@@ -23,7 +23,7 @@ const routes: Routes = [
   { path: '', component: Target },
 ];
 
-export async function openPage(url: string) {
+export async function openPage(url: string, providers: Provider[] = []) {
   TestBed.configureTestingModule({
     imports: [translocoTesting],
     providers: [
@@ -31,6 +31,7 @@ export async function openPage(url: string) {
       provideHttpClient(withInterceptors([authInterceptor])),
       provideHttpClientTesting(),
       { provide: ErrorStateMatcher, useClass: TouchedErrorStateMatcher },
+      ...providers,
     ],
   });
   const harness = await RouterTestingHarness.create(url);

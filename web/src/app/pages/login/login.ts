@@ -18,6 +18,7 @@ import { toUiError, UiError } from '../../core/api-errors';
 import { messages } from '../../core/form-errors';
 import { safeReturnUrl } from '../../core/return-url';
 import { SessionService } from '../../core/session';
+import { OidcButton } from '../../shared/oidc-button/oidc-button';
 import { ResendConfirmation } from '../../shared/resend-confirmation/resend-confirmation';
 
 @Component({
@@ -31,6 +32,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
     MatFormFieldModule,
     MatInputModule,
     ResendConfirmation,
+    OidcButton,
   ],
   template: `
     <div class="page">
@@ -81,6 +83,7 @@ import { ResendConfirmation } from '../../shared/resend-confirmation/resend-conf
               </button>
             </div>
           </form>
+          <app-oidc-button />
 
           @if (error()?.code === 'account_not_confirmed') {
             <section aria-labelledby="resend-title">
