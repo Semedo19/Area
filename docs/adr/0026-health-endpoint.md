@@ -1,6 +1,6 @@
 # 0026. Endpoint de santé : une vérification par dépendance, bornée dans le temps
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-17 (#256)
 - **Date :** 2026-12-17
 - **Décideurs :** Guillaume (SYS-HEALTH), à valider par Thiago (serveur, base, hooks) et Orion (serveur)
 - **Relations :** ajoute une opération au contrat public (ADR 0006) ; complète le tableau des droits de l'ADR 0010
@@ -97,6 +97,13 @@ Précisions :
 
 Le rôle de l'API reçoit le droit de lire `river_leader` (une migration). Cette table ne contient ni donnée
 d'utilisateur ni secret : seulement l'identifiant du worker leader et l'échéance de son bail.
+
+Options écartées, pour ce projet :
+- **Battement de cœur dans une table** : il vérifierait aussi le planificateur, mais demande une table et du code dans
+  deux services de plus pour un seul critère, que le bail River remplit déjà sans rien ajouter.
+- **Tables de River seulement joignables** : un worker arrêté passerait inaperçu, alors que le critère vise ce qui
+  fait tourner les hooks.
+- **Un endpoint par service** : l'évaluateur devrait en interroger quatre, et aucun ne verrait les autres.
 
 ## Conséquences
 

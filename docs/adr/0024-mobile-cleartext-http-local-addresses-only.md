@@ -1,6 +1,6 @@
 # 0024. Client mobile : `http://` seulement vers une adresse locale
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-14 (#237)
 - **Date :** 2026-12-13
 - **Décideurs :** Lucas (client mobile, proposition, #156), à valider par Guillaume, Orion et Thiago
 - **Pourquoi un ADR :** l'adresse du serveur fixe par où passent le mot de passe et le jeton de session du mobile

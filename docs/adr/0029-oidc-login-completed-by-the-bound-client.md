@@ -1,7 +1,7 @@
 # 0029. Connexion OIDC terminée par le client qui l'a lancée
 
-- **Statut :** Proposé
-- **Date :** 2026-12-21
+- **Statut :** Accepté le 2026-12-22 (#279)
+- **Date :** 2026-12-21 ; complété le 2026-12-22 : une adresse e-mail non vérifiée par le fournisseur est refusée (#284)
 - **Décideurs :** Orion (proposition et choix, #80), à valider par Guillaume (client web, #95), Lucas (client mobile,
   #99) et Thiago (base)
 - **Pourquoi un ADR :** l'ADR 0016 laisse ce choix à #80 (« la connexion OIDC (#80) a le même problème si elle se

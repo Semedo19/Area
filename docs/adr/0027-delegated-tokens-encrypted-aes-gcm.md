@@ -1,6 +1,6 @@
 # 0027. Jetons délégués chiffrés au repos : AES-256-GCM, clé dans l'environnement des connecteurs
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-17 (#263)
 - **Date :** 2026-12-17
 - **Décideurs :** Orion (proposition et choix, #75), à valider par Thiago (base, migrations, connecteurs) et Lucas
   (SYS-SECRETS)
