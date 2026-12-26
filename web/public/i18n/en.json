@@ -56,13 +56,17 @@
     "title": "Sign up",
     "submit": "Create my account",
     "passwordHint": "Between {{min}} and {{max}} characters.",
-    "checkEmail": "Account created. Open the link sent to {{email}} to confirm it.",
+    "checkEmail": "Account created. Open the link sent to {{email}} to confirm it with your password.",
     "haveAccount": "Already have an account?",
     "toLogin": "Log in"
   },
   "confirm": {
     "title": "Account confirmation",
-    "confirming": "Confirming…",
+    "intro": "Enter the password you chose when signing up to confirm your account.",
+    "submit": "Confirm my account",
+    "wrongPassword": "Wrong password. Enter the one of your latest sign-up.",
+    "unknownPassword": "Don't know this password?",
+    "registerAgain": "Sign up again",
     "confirmed": "Your account is confirmed.",
     "missing": "This confirmation link is incomplete.",
     "toLogin": "Log in"
