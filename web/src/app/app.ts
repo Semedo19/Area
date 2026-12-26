@@ -3,12 +3,12 @@ import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { filter, map } from 'rxjs';
 import { SessionService } from './core/session';
 import { LanguageSwitcher } from './shared/language-switcher/language-switcher';
+import { Logo } from './shared/logo/logo';
 
 const NARROW = '(max-width: 640px)';
 
@@ -19,10 +19,10 @@ const NARROW = '(max-width: 640px)';
     RouterLink,
     RouterLinkActive,
     TranslocoPipe,
-    MatToolbarModule,
     MatButtonModule,
     MatMenuModule,
     LanguageSwitcher,
+    Logo,
   ],
   templateUrl: './app.html',
   styleUrl: './app.css',
@@ -48,6 +48,11 @@ export class App {
   }
 
   protected readonly logoutFailed = signal(false);
+
+  /** The first letter of the e-mail, for the profile bubble. */
+  protected initial(email: string): string {
+    return [...email][0]?.toUpperCase() ?? '?';
+  }
 
   protected async logout(): Promise<void> {
     this.logoutFailed.set(false);

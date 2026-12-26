@@ -12,7 +12,9 @@
     "logout": "Log out",
     "menu": "Menu",
     "workflows": "My workflows",
-    "services": "My services"
+    "services": "My services",
+    "account": "My account ({{email}})",
+    "profile": "My profile"
   },
   "language": {
     "label": "Language",
@@ -20,9 +22,26 @@
     "en": "English"
   },
   "home": {
-    "title": "Automate your services",
-    "intro": "Connect an Action from a service to one or more REActions.",
-    "toWorkflows": "See my workflows"
+    "title": "Your services, on autopilot.",
+    "intro": "When something happens on one service, AREA acts on the others. Describe the path once, and it runs on its own.",
+    "toWorkflows": "See my workflows",
+    "start": "Get started",
+    "howTitle": "One workflow, three steps.",
+    "servicesTitle": "Works with",
+    "steps": {
+      "trigger": {
+        "title": "A trigger",
+        "text": "An issue opened, a message received: an event on a service starts the workflow."
+      },
+      "condition": {
+        "title": "A condition",
+        "text": "Optional: go on only if the title contains “urgent”, if a number passes a threshold…"
+      },
+      "reactions": {
+        "title": "Reactions",
+        "text": "Post a message, comment, create a task: as many actions as needed, in order."
+      }
+    }
   },
   "login": {
     "title": "Log in",
@@ -46,7 +65,8 @@
     "builder": "New workflow",
     "editWorkflow": "Edit the workflow",
     "workflowRuns": "Workflow history",
-    "run": "Run details"
+    "run": "Run details",
+    "profile": "My profile"
   },
   "auth": {
     "email": "Email address",
@@ -170,11 +190,19 @@
     "catalogueUnavailable": "The list of services is unavailable right now.",
     "state": {
       "linked": "Linked",
-      "reconnect": "To reconnect: the service refused access. Your workflows that use it are paused.",
+      "reconnect": "To reconnect",
       "unlinked": "Not linked",
       "none": "No link needed"
     },
-    "notLinkable": "This server cannot link this service yet. Tell the administrator."
+    "notLinkable": "This server cannot link this service yet. Tell the administrator.",
+    "summary": {
+      "one": "{{linked}} of {{total}} service linked",
+      "other": "{{linked}} of {{total}} services linked"
+    },
+    "triggers": "Triggers",
+    "reactions": "Reactions",
+    "ready": "Ready for your workflows.",
+    "reconnectHelp": "The service refused access. Your workflows that use it are paused until you reconnect."
   },
   "callback": {
     "title": "Linking a service",
@@ -249,7 +277,17 @@
     "insertInto": "into {{field}}",
     "dragHandle": "Drag to reorder",
     "insertTarget": "Data are inserted into: {{field}}",
-    "insertFirst": "First place the cursor in a parameter, then come back here to insert data into it."
+    "insertFirst": "First place the cursor in a parameter, then come back here to insert data into it.",
+    "when": "When",
+    "then": "Then",
+    "namePlaceholder": "Workflow name",
+    "valueType": {
+      "string": "text",
+      "number": "number",
+      "boolean": "yes / no",
+      "datetime": "date",
+      "string_list": "list"
+    }
   },
   "runs": {
     "back": "Back to my workflows",
@@ -322,5 +360,12 @@
       "unknown_node_type": "This type of step is no longer available."
     },
     "retryPlanned": "Another attempt is planned."
+  },
+  "profile": {
+    "title": "My profile",
+    "since": "Member since {{date}}",
+    "language": "Language",
+    "shortcuts": "Shortcuts",
+    "session": "Session"
   }
 }

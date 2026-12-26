@@ -1,69 +1,138 @@
 .builder {
-  max-width: 48rem;
+  max-width: 52rem;
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: 3rem 1.25rem 0;
 }
-.workflow,
-.chain,
-.branch {
+
+.workflow {
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* The name reads as the page title, and is edited in place. */
+.title-field label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--area-muted);
+}
+.title-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.25rem;
+  padding: 0.25rem 0;
+  border: none;
+  border-bottom: 2px solid var(--area-hairline);
+  background: transparent;
+  font: inherit;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: var(--area-ink);
+  transition: border-color 200ms var(--area-ease);
+}
+.title-input::placeholder {
+  color: var(--area-hairline);
+}
+.title-input:focus {
+  outline: none;
+  border-bottom-color: var(--area-accent);
+}
+.title-input[aria-invalid='true'] {
+  border-bottom-color: var(--mat-sys-error);
+}
+.field-error {
+  min-height: 1.25rem;
+  margin: 0.375rem 0 0;
+  font-size: 0.875rem;
+  color: var(--mat-sys-error);
+}
+
+/* --- The flow: a rail on the left, one node per step, like the logo. --- */
+.flow {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 2.5rem;
   display: grid;
   gap: 1rem;
 }
-.branch {
-  padding-left: 1rem;
-  border-left: 3px solid var(--mat-sys-outline-variant);
+.flow::before {
+  content: '';
+  position: absolute;
+  left: 0.6875rem;
+  top: 0.75rem;
+  bottom: 1.5rem;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--area-hairline);
 }
-h2 {
-  font: var(--mat-sys-title-large);
-  margin: 0.5rem 0 0;
+.flow-step {
+  position: relative;
 }
-h3 {
-  font: var(--mat-sys-title-medium);
-  margin: 0;
+.flow-step::before {
+  content: '';
+  position: absolute;
+  left: -2.5rem;
+  top: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--area-canvas);
+  border: 3px solid var(--area-ink);
 }
-.node {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 1rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 12px;
+.flow-step[data-node='trigger']::before {
+  border: none;
+  background: var(--area-accent);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--area-accent) 18%, transparent);
 }
-legend {
-  padding: 0 0.25rem;
-  font: var(--mat-sys-title-small);
+.flow-step[data-node='reaction']::before {
+  top: 1.5rem;
 }
-.add,
-.actions {
-  display: flex;
-  justify-content: flex-start;
+.flow-step[data-node='condition']::before {
+  border-radius: 4px;
+  transform: rotate(45deg) scale(0.85);
 }
-.actions {
-  justify-content: flex-end;
+.flow-step[data-node='add']::before {
+  width: 0.75rem;
+  height: 0.75rem;
+  left: -2.125rem;
+  /* Centred on the 52 px add button. */
+  top: calc(26px - 0.375rem);
+  border: 2px dashed var(--area-muted);
 }
-.summary ul {
-  margin: 0;
-  padding-left: 1.25rem;
+.flow-step[data-node='none']::before {
+  display: none;
 }
 
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.75rem 1rem;
-  border-radius: 12px;
-  background: var(--mat-sys-secondary-container);
-  color: var(--mat-sys-on-secondary-container);
+.flow-label {
+  display: block;
+  margin: 0 0 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--area-muted);
 }
-.notice p {
-  margin: 0;
-  flex: 1 1 20rem;
+.heading .flow-label {
+  margin: 0.5rem 0 0;
 }
 
 /* Reordering: each reaction with its drag handle; the buttons of the node are the keyboard way. */
+.flow-group,
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .list {
   display: grid;
+  gap: 1rem;
+}
+.branch .list {
   gap: 0.75rem;
 }
 .item {
@@ -73,26 +142,190 @@ legend {
   align-items: start;
 }
 .handle {
-  padding: 1rem 0.25rem;
+  padding: 1.5rem 0.25rem;
   cursor: grab;
-  fill: var(--mat-sys-on-surface-variant);
+  fill: var(--area-muted);
   touch-action: none;
 }
+.handle:hover {
+  fill: var(--area-accent);
+}
 .cdk-drag-preview {
-  border-radius: 12px;
-  background: var(--mat-sys-surface-container);
-  box-shadow: var(--mat-sys-level3);
+  border-radius: 24px;
+  background: var(--area-card);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--area-ink) 18%, transparent);
+}
+/* The dot of the rail stays on the rail, not on the moving copy. */
+.cdk-drag-preview::before {
+  display: none;
 }
 .cdk-drag-placeholder {
   opacity: 0.3;
 }
 .cdk-drag-animating,
 .list.cdk-drop-list-dragging .item:not(.cdk-drag-placeholder) {
-  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+  transition: transform 200ms var(--area-ease);
 }
 @media (prefers-reduced-motion: reduce) {
   .cdk-drag-animating,
   .list.cdk-drop-list-dragging .item:not(.cdk-drag-placeholder) {
     transition: none;
   }
+}
+
+/* A step still to add: a dashed tile, solid when pointed at. */
+.add-step {
+  width: 100%;
+  min-height: 52px;
+  border: 2px dashed var(--area-hairline);
+  border-radius: 18px;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  color: var(--area-muted);
+  cursor: pointer;
+  transition:
+    border-color 200ms var(--area-ease),
+    color 200ms var(--area-ease),
+    background 200ms var(--area-ease);
+}
+.add-step:hover {
+  border-color: var(--area-accent);
+  color: var(--area-accent);
+  background: color-mix(in srgb, var(--area-accent) 6%, transparent);
+}
+
+/* The condition card and its comparison. */
+.node {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1.5rem;
+  border: none;
+  border-radius: 24px;
+  background: var(--area-card);
+}
+legend {
+  /* Floated, the legend sits inside the card instead of across its top edge. */
+  float: left;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--area-ink);
+}
+legend + * {
+  clear: both;
+}
+.comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* The two branches, side by side when there is room. */
+.branches {
+  margin-top: 1rem;
+  display: grid;
+  /* An empty branch stays as short as its content. */
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1rem;
+}
+.branch {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--area-card) 50%, transparent);
+  border: 1px solid var(--area-hairline);
+}
+.branch-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--area-ink);
+}
+.branch-title::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--area-accent);
+}
+.branch-title[data-branch='else']::before {
+  background: transparent;
+  border: 2px solid var(--area-muted);
+  box-sizing: border-box;
+}
+
+/* Actions stay at hand at the bottom of the screen. */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin: 0 -1.25rem;
+  padding: 1rem 1.25rem;
+  background: color-mix(in srgb, var(--area-canvas) 80%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: 1px solid var(--area-hairline);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--area-accent) 10%, var(--area-card));
+  color: var(--area-ink);
+}
+.notice p {
+  margin: 0;
+  flex: 1 1 20rem;
+}
+.summary ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+@media (max-width: 480px) {
+  .flow {
+    padding-left: 1.75rem;
+  }
+  .flow::before {
+    left: 0.4375rem;
+  }
+  .flow-step::before {
+    left: -1.75rem;
+    width: 1rem;
+    height: 1rem;
+    border-width: 2px;
+  }
+  .flow-step[data-node='add']::before {
+    left: -1.5625rem;
+  }
+}
+
+/* The page title stays for screen readers and the tab, quietly: the name is the real title. */
+.builder > h1 {
+  margin: 0 0 1.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--area-accent);
 }
