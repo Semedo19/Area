@@ -7,17 +7,17 @@ import (
 	"strconv"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
+	"golang.org/x/text/language"
 
 	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
 )
 
-// Operations of the local accounts and of the sessions (#37, ADR 0008).
-// The confirmation of accounts (#79) is not checked yet: an account can log
-// in as soon as it is registered.
+// Operations of the local accounts, of their confirmation (ADR 0030) and of
+// the sessions (ADR 0008).
 
 func (s *Server) Register(ctx context.Context, request publicapi.RegisterRequestObject) (publicapi.RegisterResponseObject, error) {
-	_, err := s.accounts.Register(ctx, request.Body.Email, request.Body.Password)
+	_, err := s.accounts.Register(ctx, request.Body.Email, request.Body.Password, mailLanguage(request.Params.AcceptLanguage))
 	var invalid *auth.ValidationError
 	switch {
 	case errors.As(err, &invalid):
@@ -37,6 +37,52 @@ func (s *Server) Register(ctx context.Context, request publicapi.RegisterRequest
 	return publicapi.Register201Response{}, nil
 }
 
+func (s *Server) ConfirmAccount(ctx context.Context, request publicapi.ConfirmAccountRequestObject) (publicapi.ConfirmAccountResponseObject, error) {
+	err := s.accounts.ConfirmAccount(ctx, request.Body.Token, request.Body.Password)
+	if errors.Is(err, auth.ErrInvalidConfirmation) {
+		return publicapi.ConfirmAccount400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{
+			Code:    publicapi.ApiErrorCodeInvalidConfirmationToken,
+			Message: "confirmation link unknown, expired or already used",
+		}}, nil
+	}
+	if errors.Is(err, auth.ErrInvalidCredentials) {
+		return publicapi.ConfirmAccount401JSONResponse(invalidCredentials), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return publicapi.ConfirmAccount204Response{}, nil
+}
+
+// ResendConfirmation always answers 204: it never tells whether the address
+// has an account.
+func (s *Server) ResendConfirmation(_ context.Context, request publicapi.ResendConfirmationRequestObject) (publicapi.ResendConfirmationResponseObject, error) {
+	s.accounts.ResendConfirmation(request.Body.Email, mailLanguage(request.Params.AcceptLanguage))
+	return publicapi.ResendConfirmation204Response{}, nil
+}
+
+// mailLanguages are the languages of the e-mails, matched against the header
+// Accept-Language. The first one is the default.
+var (
+	mailLanguages       = []auth.Language{auth.French, auth.English}
+	mailLanguageMatcher = language.NewMatcher([]language.Tag{language.French, language.English})
+)
+
+// mailLanguage is the language that the client prefers, French when it asks
+// for none that we write, or when its header is unreadable.
+func mailLanguage(acceptLanguage *string) auth.Language {
+	if acceptLanguage == nil {
+		return mailLanguages[0]
+	}
+	// Without any tag, the matcher returns the first language.
+	tags, _, err := language.ParseAcceptLanguage(*acceptLanguage)
+	if err != nil {
+		return mailLanguages[0]
+	}
+	_, index, _ := mailLanguageMatcher.Match(tags...)
+	return mailLanguages[index]
+}
+
 // CreateSession logs the browser in. A session it already held is ended: its
 // cookie is replaced, so the client could not end it any more. The mobile
 // client keeps its token itself, and ends its session with DeleteSession.
@@ -44,6 +90,9 @@ func (s *Server) CreateSession(ctx context.Context, request publicapi.CreateSess
 	token, err := s.accounts.Relogin(ctx, request.Body.Email, request.Body.Password, previousToken(ctx))
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		return publicapi.CreateSession401JSONResponse(invalidCredentials), nil
+	}
+	if errors.Is(err, auth.ErrNotConfirmed) {
+		return publicapi.CreateSession403JSONResponse(accountNotConfirmed), nil
 	}
 	if err != nil {
 		return nil, err
@@ -58,6 +107,9 @@ func (s *Server) CreateToken(ctx context.Context, request publicapi.CreateTokenR
 	token, err := s.accounts.Login(ctx, request.Body.Email, request.Body.Password)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		return publicapi.CreateToken401JSONResponse(invalidCredentials), nil
+	}
+	if errors.Is(err, auth.ErrNotConfirmed) {
+		return publicapi.CreateToken403JSONResponse(accountNotConfirmed), nil
 	}
 	if err != nil {
 		return nil, err
@@ -99,6 +151,13 @@ func (s *Server) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject) (pub
 var invalidCredentials = publicapi.ApiError{
 	Code:    publicapi.ApiErrorCodeInvalidCredentials,
 	Message: "invalid email or password",
+}
+
+// accountNotConfirmed answers the right password of an account whose
+// confirmation link was never opened.
+var accountNotConfirmed = publicapi.ApiError{
+	Code:    publicapi.ApiErrorCodeAccountNotConfirmed,
+	Message: "account not confirmed",
 }
 
 // validationFailed turns the broken rules of a registration into the 422

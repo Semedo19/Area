@@ -19,6 +19,7 @@ import (
 
 	"area/server/internal/api"
 	"area/server/internal/auth"
+	"area/server/internal/auth/authtest"
 	"area/server/internal/database/databasetest"
 	"area/server/internal/logging"
 	"area/server/internal/runs"
@@ -293,7 +294,7 @@ func isolationScenes(t *testing.T) func(*testing.T) *scene {
 	discard := slog.New(slog.DiscardHandler)
 	linker := &fakeLinker{}
 	server := api.NewServer(
-		auth.NewService(auth.NewPostgresStore(conn), discard),
+		auth.NewService(auth.NewPostgresStore(conn), mailbox, authtest.Inline{}, discard),
 		subscriptions.NewService(subscriptions.NewPostgresStore(conn), linker, publicURL, webOrigin),
 		workflows.NewService(workflows.NewPostgresStore(conn), &fakeCatalogue{}, discard),
 		runs.NewService(runs.NewPostgresStore(conn)),

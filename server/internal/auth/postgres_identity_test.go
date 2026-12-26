@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"area/server/internal/auth"
+	"area/server/internal/auth/authtest"
 	"area/server/internal/database/databasetest"
 )
 
@@ -26,8 +27,8 @@ func TestPostgresStoreCreatesAnAccountWithItsIdentity(t *testing.T) {
 	if err != nil || found != created {
 		t.Fatalf("AccountByIdentity = %+v, %v, want %+v", found, err, created)
 	}
-	if _, hash, err := store.Credentials(ctx, "alice@example.com"); err != nil || hash != "" {
-		t.Fatalf("Credentials = %q, %v, want an account without password", hash, err)
+	if got, err := store.Credentials(ctx, "alice@example.com"); err != nil || got.PasswordHash != "" || !got.Confirmed {
+		t.Fatalf("Credentials = %+v, %v, want a confirmed account without password", got, err)
 	}
 }
 
@@ -58,7 +59,7 @@ func TestPostgresStoreRefusesAnIdentityTwice(t *testing.T) {
 	if !errors.Is(err, auth.ErrIdentityTaken) {
 		t.Fatalf("got %v, want ErrIdentityTaken", err)
 	}
-	if _, _, err := store.Credentials(ctx, "bob@example.com"); !errors.Is(err, auth.ErrNotFound) {
+	if _, err := store.Credentials(ctx, "bob@example.com"); !errors.Is(err, auth.ErrNotFound) {
 		t.Fatalf("an account was left for the refused identity (%v)", err)
 	}
 }
@@ -66,7 +67,7 @@ func TestPostgresStoreRefusesAnIdentityTwice(t *testing.T) {
 // A taken address leaves neither an account nor an identity.
 func TestPostgresStoreRefusesTheAddressOfAnotherAccount(t *testing.T) {
 	ctx, store := postgresStore(t)
-	if _, err := store.CreateAccount(ctx, email, argonHash); err != nil {
+	if _, err := store.Register(ctx, email, argonHash, link(1)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -85,7 +86,7 @@ func TestPostgresStoreRefusesTheAddressOfAnotherAccount(t *testing.T) {
 // still joins the account of the first.
 func TestIdentityLoginJoinsTheAccountOfAConcurrentFirstLogin(t *testing.T) {
 	ctx, api, migrator := databasetest.Open(t)
-	service := auth.NewService(auth.NewPostgresStore(api), discard)
+	service := auth.NewService(auth.NewPostgresStore(api), &authtest.Mailer{}, authtest.Inline{}, discard)
 
 	// The first login, still in progress: its account is not committed yet.
 	first, err := migrator.Begin(ctx)

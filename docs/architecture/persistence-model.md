@@ -33,13 +33,13 @@ Tables présentes à ce jour :
 | `00016_add_subscription_account.sql` | colonne `account` de `subscription` : le serveur Discord relié | #52 |
 | `00018_encrypt_subscription_tokens.sql` | jetons de `subscription` chiffrés : effacement de ceux en clair, contraintes du format (ADR 0027) | #75 |
 | `00020_create_oidc_identities_and_logins.sql` | `user_identity` : les identités OIDC des comptes ; `oidc_login` : les connexions OIDC en cours (ADR 0029) | #80 |
-
-À venir, par sa propre migration : la confirmation des comptes (#79).
+| `00021_add_account_confirmation.sql` | colonne `confirmed_at` de `user_account` ; `account_confirmation` : le lien de confirmation d'un compte (ADR 0030) | #79 |
 
 ```mermaid
 erDiagram
   user_account ||--o{ workflow : "possède (cascade)"
   user_account ||--o{ user_session : "ouvre (cascade)"
+  user_account ||--o| account_confirmation : "à confirmer par (cascade)"
   user_account ||--o{ subscription : "relie (cascade)"
   user_account ||--o{ oauth_state : "ouvre une liaison (cascade)"
   user_account ||--o{ user_identity : "se connecte par (cascade)"
@@ -54,6 +54,12 @@ erDiagram
     text email
     text password_hash
     timestamptz created_at
+    timestamptz confirmed_at
+  }
+  account_confirmation {
+    uuid user_id PK
+    bytea token_hash
+    timestamptz expires_at
   }
   user_session {
     bytea token_hash PK
@@ -152,12 +158,34 @@ Le compte d'un utilisateur, qui possède ses workflows et ses sessions. #30 a cr
 | `email` | `text` | | non nul ; 3 à 254 caractères ; unique sans tenir compte de la casse | contrat |
 | `password_hash` | `text` | | haché Argon2id au format PHC (`$argon2id$…`) ; vide pour un compte OIDC, sans mot de passe | ADR 0020, ADR 0008 |
 | `created_at` | `timestamptz` | `now()` | non nul | contrat |
+| `confirmed_at` | `timestamptz` | | vide tant que le lien reçu par e-mail n'a pas été ouvert : le compte ne se connecte pas | ADR 0030 |
 
 - L'adresse est gardée telle que saisie. L'index unique `user_account_email_key` porte sur `lower(email)` :
   `Alice@example.com` et `alice@example.com` désignent le même compte. Il sert aussi à la connexion, qui cherche par
   `lower(email)`.
-- La confirmation du compte (#79) et sa désactivation (ENG-ADMIN) ajouteront leurs colonnes. D'ici là, un compte se
-  connecte dès son inscription.
+- Un compte créé par OIDC est confirmé dès sa création : le fournisseur a vérifié l'adresse (ADR 0029). Les comptes
+  créés avant 00021 le sont à la date de leur création.
+- S'inscrire avec l'adresse d'un compte jamais confirmé réécrit ce compte (adresse, haché, date de création) et son lien,
+  en une seule instruction. Il n'a jamais ouvert de session : il ne possède rien.
+- La désactivation du compte (ENG-ADMIN) ajoutera sa colonne.
+
+### `account_confirmation`
+
+Le lien de confirmation d'un compte (ADR 0030), un au plus : un nouveau lien remplace l'ancien. Seule l'API la lit et
+l'écrit.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `user_id` | `uuid` | | clé primaire ; compte existant ; supprimé avec lui | ADR 0030 |
+| `token_hash` | `bytea` | | non nul ; unique ; 32 octets, le SHA-256 du jeton du lien | ADR 0030 |
+| `expires_at` | `timestamptz` | | non nul ; 24 heures après la création du lien | ADR 0030 |
+
+- La base ne garde que l'empreinte du jeton : une copie de la table ne confirme aucun compte.
+- Le mot de passe de l'inscription est vérifié d'abord ; incorrect, il laisse la ligne en place (ADR 0030).
+- Confirmer supprime la ligne et date `confirmed_at`, en une seule instruction : le lien ne sert qu'une fois. Le
+  compte est verrouillé d'abord, puis relu : un lien remplacé au même moment par une autre inscription est refusé.
+- Un lien expiré reste en base jusqu'au suivant, une ligne par compte au plus. Rien ne purge encore les comptes jamais
+  confirmés.
 
 ### `user_session`
 
@@ -486,6 +514,10 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `user_account_email_check` | une adresse de moins de 3 ou de plus de 254 caractères |
 | `user_account_email_key` | deux comptes de même adresse, casse ignorée (index unique sur `lower(email)`) |
 | `user_account_password_hash_check` | un mot de passe stocké autrement qu'en haché Argon2id, en clair par exemple |
+| `account_confirmation_pkey` | deux liens de confirmation d'un même compte |
+| `account_confirmation_token_hash_key` | un même jeton pour deux comptes |
+| `account_confirmation_token_hash_check` | une empreinte qui ne fait pas 32 octets |
+| `account_confirmation_user_id_fkey` | un lien d'un compte qui n'existe pas |
 | `user_session_pkey` | deux sessions de même jeton |
 | `user_session_token_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `user_session_user_id_fkey` | une session d'un compte qui n'existe pas |
@@ -594,7 +626,8 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 
 | Table | `area_api` | `area_scheduler` | `area_worker` | `area_connectors` |
 | ----- | ---------- | ---------------- | ------------- | ----------------- |
-| `user_account` | lecture, `INSERT` | — | — | — |
+| `user_account` | lecture, `INSERT`, `UPDATE (email, password_hash, created_at, confirmed_at)` | — | — | — |
+| `account_confirmation` | lecture, écriture | — | — | — |
 | `user_session` | lecture, `INSERT`, `DELETE`, `UPDATE (last_seen_at)` | — | — | — |
 | `subscription` | lecture des 5 colonnes de 00010 | lecture des 5 colonnes de 00010 | — | lecture, écriture |
 | `oauth_state` | lecture, `INSERT`, `DELETE` | — | — | — |
@@ -611,7 +644,8 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `river_notification` | — | — | — | — |
 
 « Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. Seule l'API lit les comptes et les sessions. Elle ne modifie
-d'une session que sa date de dernière utilisation. Changer un mot de passe ou supprimer un compte (SEC-GDPR) ajoutera
+d'une session que sa date de dernière utilisation, et d'un compte que ce que demandent sa confirmation et le
+remplacement d'une inscription jamais confirmée. Changer un mot de passe ou supprimer un compte (SEC-GDPR) ajoutera
 ses droits avec sa tâche. PostgreSQL vérifie une clé étrangère avec les droits du propriétaire de la table, pas avec
 ceux du rôle qui écrit : les autres services n'ont pas besoin de lire `user_account` pour écrire une ligne qui le
 référence.
@@ -741,6 +775,20 @@ sessions en `area_api`, ce qui vérifie ses droits par colonne :
 | `TestPostgresStoreReportsAnUnknownAddress` | aucun compte pour une adresse inconnue | conforme |
 | `TestPostgresStoreRefusesAPasswordThatIsNotHashed` | mot de passe en clair refusé par `user_account_password_hash_check` | conforme |
 | `TestPostgresStoreKeepsTouchesAndDeletesASession` | session créée, relue, date d'utilisation réécrite, supprimée | conforme |
+
+Ceux de `postgres_confirmation_test.go`, au même endroit, et de `server/internal/database/confirmation_schema_test.go`
+vérifient la confirmation des comptes :
+
+| Test | Résultat attendu | Résultat (23/12/2026) |
+| ---- | ---------------- | --------------------- |
+| `TestPostgresStoreConfirmsAnAccountOnce` | lien inconnu, expiré ou déjà utilisé refusé, sans donner de haché à vérifier ; compte confirmé par le bon lien | conforme |
+| `TestPostgresStoreReplacesALink` | ancien lien refusé, nouveau accepté ; aucun lien pour un compte confirmé ou inconnu | conforme |
+| `TestPostgresStoreReplacesAnAccountNeverConfirmed` | seconde inscription acceptée, même compte, nouveau haché, ancien lien refusé | conforme |
+| `TestPostgresStoreRefusesALinkReplacedMeanwhile` | lien ouvert pendant qu'une autre inscription le remplace : refusé, compte toujours à confirmer | conforme |
+| `TestConfirmationSchemaRejectsInvalidRows` | 4 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme |
+| `TestConfirmationSchemaDeletesTheLinkOfAnAccount` | compte supprimé : son lien avec lui | conforme |
+| `TestConfirmationSchemaGrants` | droits du §5, `UPDATE` de colonne compris | conforme |
+| `TestConfirmationMigrationKeepsTheAccountsUsable` | compte créé avant 00021 : confirmé ; créé après : à confirmer | conforme |
 
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 

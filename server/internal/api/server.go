@@ -19,7 +19,7 @@ import (
 // contract change adds. The features add their dependencies (database,
 // connectors) as fields.
 type Server struct {
-	// accounts registers accounts and holds the sessions (#37).
+	// accounts registers accounts and holds the sessions (#37, #79).
 	accounts *auth.Service
 	// links runs the link flow of the services (#39).
 	links *subscriptions.Service
@@ -58,14 +58,6 @@ var _ publicapi.StrictServerInterface = (*Server)(nil)
 var notImplemented = publicapi.InternalErrorJSONResponse{
 	Code:    publicapi.ApiErrorCodeInternalError,
 	Message: "not implemented yet",
-}
-
-func (*Server) ConfirmAccount(context.Context, publicapi.ConfirmAccountRequestObject) (publicapi.ConfirmAccountResponseObject, error) {
-	return publicapi.ConfirmAccount500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) ResendConfirmation(context.Context, publicapi.ResendConfirmationRequestObject) (publicapi.ResendConfirmationResponseObject, error) {
-	return publicapi.ResendConfirmation500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
 func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (publicapi.ReplayRunResponseObject, error) {
