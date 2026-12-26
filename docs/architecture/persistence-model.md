@@ -366,9 +366,10 @@ la plus ancienne activation de ses workflows, et supprime celles qu'aucun workfl
 - Le curseur ne bouge pas tant que la Subscription est à reconnecter : à la reconnexion, l'interrogation reprend où
   elle s'était arrêtée.
 - **Limite connue** : une surveillance a toujours une Subscription. Le trigger d'un service sans Subscription
-  (`subscription: none` dans le catalogue, ou une Action du bot Discord commun, #85) n'a donc pas de surveillance :
-  il n'est jamais interrogé, et son workflow ne se déclenche jamais, sans erreur. Un service ajouté par ENG-EXT avec
-  une telle Action doit d'abord lever cette limite.
+  (`subscription: none` dans le catalogue) n'a donc pas de surveillance : il n'est jamais interrogé, et son
+  workflow ne se déclenche jamais, sans erreur. Un service ajouté par ENG-EXT avec une telle Action doit d'abord
+  lever cette limite. Discord n'est pas concerné : sa Subscription retient le serveur où le bot a été ajouté
+  (ADR 0019).
 
 ### `occurrence`
 

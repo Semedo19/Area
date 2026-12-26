@@ -97,11 +97,12 @@
   de ce serveur. Le jeton d'utilisateur reçu n'est pas gardé.
 - Une Subscription par utilisateur et par service (ADR 0008) : un utilisateur relie **un** serveur Discord. Le
   relier à nouveau remplace le serveur ; le bot quitte alors l'ancien, si aucun autre utilisateur ne l'a relié.
-- `discord.send_message` prend un `channel` (id de salon). Avant d'envoyer, les connecteurs vérifient que ce salon
-  appartient au serveur de la Subscription de l'utilisateur (`GET /channels/{id}`, champ `guild_id`). Sinon, ou si
-  le salon n'existe pas, le nœud échoue en `invalid_params`, définitif. Sans ce contrôle, un utilisateur ferait
-  parler le bot dans le serveur d'un autre. Un salon ne change jamais de serveur : le résultat peut être gardé en
-  cache, ce qui retire cet appel des envois suivants.
+- `discord.send_message` et `discord.message_posted` prennent un `channel` (id de salon). Avant d'envoyer, et à chaque
+  interrogation, les connecteurs vérifient que ce salon appartient au serveur de la Subscription de l'utilisateur
+  (`GET /channels/{id}`, champ `guild_id`). Sinon, ou si le salon n'existe pas, le nœud échoue en `invalid_params`,
+  définitif. Sans ce contrôle, un utilisateur ferait parler le bot dans le serveur d'un autre, ou en lirait les
+  messages. Un salon ne change jamais de serveur : le résultat peut être gardé en cache, ce qui retire cet appel des
+  envois et des interrogations suivants.
 - Un bot retiré du serveur rend les envois impossibles : la Subscription passe « à reconnecter », comme un jeton
   révoqué (ADR 0008). Un salon où le bot n'a pas le droit d'écrire, lui, ne fait échouer que le nœud : le serveur
   reste relié. Discord répond `403` dans les deux cas, sur le salon comme à l'envoi (`50001` *Missing Access*,
@@ -163,17 +164,20 @@ Options écartées, pour ce projet :
     seulement sur les issues. Le chiffrement des jetons (SEC-CRYPTO) en limite le risque, il ne le supprime pas ;
   - **un seul serveur Discord par utilisateur** ;
   - **le bot lit plus que ce que le MVP utilise** : l'historique et le contenu des messages de chaque salon qu'il
-    voit, pour une Action qui n'arrive qu'à M3. Les connecteurs ne lisent rien avant #85, mais un jeton du bot volé
-    donne accès à ces messages. Au-delà de 100 serveurs, Discord demande en plus une vérification de l'application
-    pour garder l'intent Message Content ;
+    voit, pour une Action qui n'arrive qu'à M3. Depuis #85, les connecteurs ne lisent que les salons surveillés par un
+    workflow, mais un jeton du bot volé donne accès à tous ces messages. Au-delà de 100 serveurs, Discord
+    demande en plus une vérification de l'application pour garder l'intent Message Content ;
+  - **l'accès au serveur n'est vérifié qu'à la liaison** : Discord exige « Gérer le serveur » pour ajouter le bot, puis
+    plus rien. Un utilisateur qui perd ce droit, ou quitte le serveur, peut encore y envoyer des messages, et surtout
+    en lire les nouveaux (#85), tant que le bot y reste et que sa Subscription existe ;
   - **l'app GitHub de l'équipe ne doit pas être recréée** après le 5 janvier 2027 : pour la passer dans une
     organisation, il faut la transférer. Une app recréée aurait des jetons de 8 h, que les connecteurs renouvellent
     (#271), mais ce renouvellement n'a pas encore été essayé contre GitHub, et une Subscription inutilisée pendant
     6 mois serait à reconnecter ;
   - **une organisation GitHub doit approuver l'OAuth App** avant que ses dépôts servent, si elle garde les
     restrictions d'accès par défaut ;
-  - **un contrôle de plus à chaque envoi Discord** : un appel pour lire le salon, tant qu'il n'est pas en cache,
-    un autre pour lire le serveur après un refus, et une règle de sécurité à tester ;
+  - **un contrôle de plus à chaque envoi et à chaque interrogation Discord** : un appel pour lire le salon, tant
+    qu'il n'est pas en cache, un autre pour lire le serveur après un refus, et une règle de sécurité à tester ;
   - **le jeton du bot est partagé** : s'il fuit, il donne la parole au bot dans tous les serveurs des utilisateurs.
     Il faut savoir le révoquer et le remplacer vite (SYS-SECRETS) ;
   - **sans liste des salons dans le builder**, l'utilisateur saisit un id de salon au MVP (ADR 0012 laisse les
@@ -185,5 +189,6 @@ Options écartées, pour ce projet :
   - le contrat définit `needs_reconnect` par « le fournisseur a refusé le jeton » : une Subscription Discord, sans
     jeton, y passe quand le bot a quitté le serveur. La définition est à élargir dans une PR de contrat ;
   - `DISCORD_BOT_TOKEN`, l'id et le secret client des deux applications rejoignent `.env.example` (#31) ;
-  - l'Action Discord « nouveau message » et son rattachement à une surveillance restent à #85 (ADR 0010) ;
+  - l'Action Discord « nouveau message » (#85) se rattache à une surveillance par la Subscription Discord de
+    l'utilisateur, qui retient son serveur (ADR 0010) ;
   - les apps GitHub et Discord appartiennent à un compte de l'équipe, à nommer dans le README (#56).

@@ -13,9 +13,10 @@
 // constraints of ADR 0010 would absorb the duplicates.
 //
 // Known limit: a watch always has a subscription. The trigger of a service
-// without one (subscription none in the catalogue, or an Action of the shared
-// Discord bot, #85) gets no watch: it is never polled, and its workflow never
-// starts, without any error (docs/architecture/persistence-model.md).
+// without one (subscription none in the catalogue) gets no watch: it is never
+// polled, and its workflow never starts, without any error
+// (docs/architecture/persistence-model.md). Discord has one: its
+// Subscription links the server where the user added the bot (ADR 0019).
 package scheduler
 
 import (

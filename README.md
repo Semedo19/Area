@@ -322,8 +322,12 @@ remplace le serveur.
 - page *OAuth2* : ajouter l'adresse de retour `http://localhost:8080/api/subscriptions/discord/callback`, puis copier
   *Client ID* et *Client Secret* ;
 - page *Bot* : copier le jeton (*Reset Token*), laisser coché *Public Bot*, sans quoi seul le propriétaire de
-  l'application peut ajouter le bot, et activer *Message Content Intent*, qui servira à l'Action « nouveau message »
-  (#85).
+  l'application peut ajouter le bot, et activer *Message Content Intent*, sans quoi l'Action « nouveau message »
+  publie un texte vide (#85).
+
+**Garder au bot la permission « Lire l'historique des messages »**, sur le serveur et sur le salon surveillé. Sans elle,
+Discord répond une liste vide au lieu d'un refus : l'Action « nouveau message » ne trouve rien, sans erreur, et les
+messages postés entre-temps sont perdus.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
