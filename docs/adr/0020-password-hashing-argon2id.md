@@ -1,6 +1,6 @@
 # 0020. Hachage des mots de passe : Argon2id, paramètres de l'OWASP
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-11 (#189)
 - **Date :** 2026-12-10
 - **Décideurs :** Orion (proposition, #37), à valider par Thiago (base, SEC-DEPS), Guillaume (client web) et Lucas
   (client mobile)

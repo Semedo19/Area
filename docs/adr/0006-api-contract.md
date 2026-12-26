@@ -1,6 +1,7 @@
 # 0006. Contrat API et génération du code
 
-- **Statut :** Proposé ; précisé par l'ADR 0018 : l'interface navigable est Swagger UI, embarqué dans le serveur
+- **Statut :** Accepté le 2026-12-04 (#140) ; précisé par l'ADR 0018 : l'interface navigable est Swagger UI, embarqué
+  dans le serveur
 - **Date :** 2026-12-03
 - **Décideurs :** Guillaume (proposition et client web), à valider par Orion et Thiago (serveur Go) et Lucas (client
   mobile)

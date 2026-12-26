@@ -135,7 +135,7 @@ Mise en œuvre :
   en dead letter. `UNIQUE (workflow_id, occurrence_id)` l'accepte, PostgreSQL tenant les `NULL` pour distincts ;
 - la dead letter d'ENG-RETRY est le run, pas la tâche River, que River supprime lui-même après un délai réglable.
   Rejouer un run crée une nouvelle tâche pour son `run_id`, quel que soit son âge. La durée de conservation des
-  runs relève de l'ADR SEC-GDPR ; le rejeu d'un run après une modification du workflow, de l'ADR 0013 et de #135 ;
+  runs relève de l'ADR SEC-GDPR ; le rejeu d'un run après une modification du workflow, de l'ADR 0013 et de #281 ;
 - chaque Action fournit un identifiant et une date d'occurrence :
 
 | Action | Identifiant d'occurrence | Date |
@@ -197,7 +197,7 @@ une seule transaction. Droits de chaque rôle PostgreSQL sur les tables concern�
 | `watch` | — | lecture, écriture | — | — |
 | `occurrence` | — | lecture, écriture | — | — |
 | `run` | lecture ; statut d'un run rejoué, de `failed` à `queued` (ADR 0013) | création ; statut des runs en attente | lecture, écriture | — |
-| tâches River | insertion, pour le rejeu (#135) ; lecture du bail du leader, pour `GET /health` (ADR 0026) | insertion | lecture, écriture | — |
+| tâches River | insertion, pour le rejeu (#281) ; lecture du bail du leader, pour `GET /health` (ADR 0026) | insertion | lecture, écriture | — |
 | workflow : `active`, `activated_at`, réglage de la pause, trigger | lecture, écriture | lecture | lecture | — |
 | Subscription : état, `reconnected_at`, sans les jetons | lecture | lecture | — | lecture, écriture |
 
@@ -272,13 +272,13 @@ vraies migrations, avec une fausse Action qui renvoie les éléments postérieur
 | pause de la Subscription du trigger : élément de la pause traité avec « traiter », pas avec « ignorer » | `TestSchedulerKeepsTheCursorWhileTheTriggerIsPaused` (curseur figé) et `TestSchedulerIgnoresWhatCameDuringAPause` (seuil à la reconnexion) | montré |
 | pause de la Subscription d'une réaction : run en attente, mis en file avec « traiter », ignoré avec « ignorer » | `TestSchedulerHoldsRunsDuringAPause`, avec un seul workflow : le curseur avance de toute façon | montré |
 | run en attente d'un workflow désactivé à la reconnexion : ignoré ; réactivé pendant l'attente : repris (ADR 0013) | `TestSchedulerSettlesHeldRunsByTheStateAtTheReconnection` | montré |
-| paramètre facultatif vide ou absent : même surveillance | la base compare des `jsonb` (`TestWatchSchemaRejectsInvalidRows` : mêmes clés dans un autre ordre) ; retirer les paramètres vides relève de la forme canonique écrite par l'API à l'enregistrement | à montrer avec l'API |
+| paramètre facultatif vide ou absent : même surveillance | la base compare des `jsonb` (`TestWatchSchemaRejectsInvalidRows` : mêmes clés dans un autre ordre) ; l'API retire les paramètres vides à l'enregistrement (#219, `TestAWorkflowFromCreationToDeletion`) | montré |
 | une occurrence purgée laisse son run intact | `TestRunSchemaCascades` et `TestSchedulerAppliesTheRetention` | montré |
-| un run en dead letter se rejoue après la suppression de sa tâche River | relève du rejeu (#135) | à montrer |
+| un run en dead letter se rejoue après la suppression de sa tâche River | relève du rejeu (#281) | à montrer |
 | avec les rôles du tableau des droits | tous les tests ci-dessus tournent en `area_scheduler` ; les droits sont vérifiés par `TestWatchSchemaGrants`, `TestOccurrenceSchemaGrants` et `TestRunSchemaGrants` | montré |
 
-Deux points restent donc à montrer, avec l'API (forme canonique des paramètres) et avec le rejeu (#135). Le statut de
-cet ADR ne change pas ici : son passage en « Accepté » se décide en équipe.
+Un point reste donc à montrer, avec le rejeu (#281). Le statut de cet ADR ne change pas ici : son passage en
+« Accepté » se décide en équipe.
 
 ## Conséquences
 

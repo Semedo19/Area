@@ -1,7 +1,8 @@
 # 0019. Services du MVP : OAuth App GitHub limitée à `public_repo`, bot Discord commun
 
-- **Statut :** Proposé ; précisé par #210 : le jeton GitHub n'est sans expiration que pour une OAuth App créée avant
-  le 5 janvier 2027, avec *Expire user access tokens* décochée (§ GitHub, « Le jeton n'expire pas »)
+- **Statut :** Accepté le 2026-12-09 (#180) ; précisé par #210 : le jeton GitHub n'est sans expiration que pour une
+  OAuth App créée avant le 5 janvier 2027, avec *Expire user access tokens* décochée (§ GitHub, « Le jeton n'expire
+  pas »)
 - **Date :** 2026-12-09
 - **Décideurs :** Lucas (proposition, #26), à valider par Orion (abonnement OAuth2 #39, SEC-CRYPTO), Thiago
   (REAction Discord #52) et Guillaume (écran des services #59)

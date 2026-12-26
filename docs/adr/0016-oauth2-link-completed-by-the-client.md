@@ -1,7 +1,8 @@
 # 0016. Liaison OAuth2 d'un service terminée par le client, avec sa session
 
-- **Statut :** Proposé ; précisé par l'ADR 0019 : une Subscription Discord ne garde aucun jeton ; repris par
-  l'ADR 0029 pour la connexion OIDC, avec un secret qui lie le `state` au client, faute de session à présenter
+- **Statut :** Accepté le 2026-12-08 (#163) ; précisé par l'ADR 0019 : une Subscription Discord ne garde aucun jeton ;
+  repris par l'ADR 0029 pour la connexion OIDC, avec un secret qui lie le `state` au client, faute de session à
+  présenter
 - **Date :** 2026-12-07
 - **Décideurs :** Lucas (proposition, contrat v0), à valider par Orion (ADR 0008, serveur), Guillaume (client web) et
   Thiago (connecteurs)

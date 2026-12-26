@@ -1,6 +1,6 @@
 # 0017. Pilote PostgreSQL, outil de migration et lancement des migrations
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-08 (#162)
 - **Date :** 2026-12-07
 - **Décideurs :** Thiago (base de données, proposition), à valider par Guillaume (ADR 0011) et Orion (ADR 0015)
 - **Pourquoi un ADR :** chaque service ouvre ses connexions avec ce pilote, et chaque PR qui touche au schéma écrit

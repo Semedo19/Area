@@ -1,6 +1,6 @@
 # 0018. Interface navigable de l'API : Swagger UI embarqué dans le serveur
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-09 (#175)
 - **Date :** 2026-12-08
 - **Décideurs :** Lucas (proposition, #36), à valider par Orion (serveur, ADR 0015), Thiago (image Docker, #34) et
   Guillaume (client web)

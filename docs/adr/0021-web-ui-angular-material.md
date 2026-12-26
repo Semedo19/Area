@@ -1,6 +1,6 @@
 # 0021. Composants et thème du client web : Angular Material
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-13 (#195)
 - **Date :** 2026-12-11
 - **Décideurs :** Guillaume (client web), Lucas (client mobile, couleurs partagées)
 - **Relations :** précise l'ADR 0003 (bibliothèque de composants du client web ; le CDK y est déjà prévu pour le
