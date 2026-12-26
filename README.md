@@ -245,7 +245,7 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
-`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID` et `SPOTIFY_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
+`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
 (`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
@@ -361,6 +361,34 @@ Depuis un téléphone, avec l'adresse de la machine sur le réseau, Spotify ne p
 | -------- | ---- | ------- | ------ |
 | `SPOTIFY_CLIENT_ID` | connecteurs seuls : identifiant de l'app Spotify | donné par Spotify | aucun : Spotify ne peut pas être relié |
 | `SPOTIFY_CLIENT_SECRET` | connecteurs seuls : secret de l'app, jamais affiché ; à donner avec `SPOTIFY_CLIENT_ID` | donné par Spotify | aucun |
+
+Gmail se relie par OAuth2, comme Spotify (ADR 0016), avec le seul scope `gmail.readonly`, qui lit les mails sans pouvoir
+les modifier. Le scope plus étroit `gmail.metadata` interdit la recherche, dont le filtre de l'Action a besoin. Le jeton
+d'accès dure 1 h, et les connecteurs le renouvellent (ADR 0008). Les nœuds lisent l'expéditeur, l'objet, les premiers
+mots et la date d'un mail, jamais son corps.
+
+**Chaque membre crée son propre client OAuth pour travailler en local**, sur
+[console.cloud.google.com](https://console.cloud.google.com), dans un projet Google Cloud à part, distinct de celui de la
+connexion OIDC (ADR 0008) :
+
+- activer l'API *Gmail API* ;
+- écran de consentement : type *External*, scope `https://www.googleapis.com/auth/gmail.readonly`, et chaque compte
+  Gmail à relier dans les utilisateurs de test (100 au plus) ;
+- *Credentials* > *Create credentials* > *OAuth client ID*, type *Web application*, avec l'adresse de retour
+  `http://localhost:8080/api/subscriptions/gmail/callback`. Avec `API_PUBLIC_URL=http://127.0.0.1:8080`, que demande
+  Spotify, ajouter aussi `http://127.0.0.1:8080/api/subscriptions/gmail/callback`.
+
+Google refuse une adresse de retour en `http` ou sur une adresse IP, sauf en local : depuis un téléphone, avec l'adresse
+de la machine sur le réseau, Gmail ne peut pas être relié.
+
+**L'app reste au statut *Testing* : l'accès expire 7 jours après le consentement.** La Subscription passe alors « à
+reconnecter », et ses workflows sont en pause jusqu'à ce que l'utilisateur relie Gmail. Relier Gmail moins de 7 jours
+avant une démo.
+
+| Variable | Rôle | Valeurs | Défaut |
+| -------- | ---- | ------- | ------ |
+| `GOOGLE_CLIENT_ID` | connecteurs seuls : identifiant du client OAuth de Gmail, à ne pas confondre avec `OIDC_CLIENT_ID` | donné par Google | aucun : Gmail ne peut pas être relié |
+| `GOOGLE_CLIENT_SECRET` | connecteurs seuls : secret du client, jamais affiché ; à donner avec `GOOGLE_CLIENT_ID` | donné par Google | aucun |
 
 La connexion par Google passe par OIDC, que l'API mène elle-même (ADR 0008, ADR 0029) : elle échange le code, vérifie
 le jeton d'identité, puis jette les jetons de Google. Un compte est retrouvé par son identité Google, jamais par son

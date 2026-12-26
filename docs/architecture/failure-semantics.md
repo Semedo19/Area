@@ -338,6 +338,9 @@ Limites acceptées (ADR 0013, conséquences négatives) :
   12 s (`config.ReactionTimeout`). Au-delà, elle échoue en `timeout`, le curseur reste en place, et le cycle suivant
   refait le même travail et échoue de même, jusqu'à ce que la fenêtre de rétention rattrape le curseur (30 jours par
   défaut). Cas réaliste : `github.issue_opened`, qui relit jusqu'à 34 pages, après une longue pause.
+  `gmail.email_received` lit au plus 50 mails par interrogation, un appel chacun ; au-delà, ceux que la recherche rend en
+  dernier sont perdus sans trace. Ces 51 appels se suivent : à plus de 235 ms chacun en moyenne, l'interrogation dépasse
+  12 s et se bloque de la même façon. La durée réelle reste à mesurer avec Gmail (#86).
   `github.workflow_run_failed` relit à chaque cycle tous les runs terminés créés dans les 24 h avant son curseur. Sa
   fenêtre ne rétrécit pas quand la rétention rattrape le curseur : elle couvre alors 31 jours, et un dépôt actif
   resterait bloqué pour de bon. Elle lit donc au plus 3 pages de 100 runs, environ 8,5 s mesurées le 18/12 pour
