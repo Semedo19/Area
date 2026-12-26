@@ -1,6 +1,6 @@
 import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { AuthService, Credentials, User } from '@api';
+import { AuthService, Credentials, OidcCompletion, User } from '@api';
 import { catchError, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
 import { SKIP_LOGIN_REDIRECT } from './skip-login-redirect';
 
@@ -45,6 +45,15 @@ export class SessionService {
       this.auth
         .createSession(credentials, 'body', false, NO_REDIRECT)
         // A fresh /me: one still in flight from before the login would answer 401.
+        .pipe(switchMap(() => this.fetchMe())),
+    );
+  }
+
+  /** Ends a connection with the OIDC provider (ADR 0029), with the area_oidc cookie. */
+  loginWithOidc(completion: OidcCompletion): Promise<User | null> {
+    return firstValueFrom(
+      this.auth
+        .completeOidcSession(completion, 'body', false, NO_REDIRECT)
         .pipe(switchMap(() => this.fetchMe())),
     );
   }

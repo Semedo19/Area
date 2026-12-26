@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
+import { oidcResultResolver } from './pages/oidc-callback/oidc-result';
 import { linkResultResolver } from './pages/subscription-callback/link-result';
 
 export const routes: Routes = [
@@ -7,6 +8,13 @@ export const routes: Routes = [
     path: '',
     title: 'title.home',
     loadComponent: () => import('./pages/home/home').then((m) => m.Home),
+  },
+  {
+    // No guard: the end of a connection with Google opens the session (ADR 0029).
+    path: 'login/callback',
+    title: 'title.oidcCallback',
+    resolve: { result: oidcResultResolver },
+    loadComponent: () => import('./pages/oidc-callback/oidc-callback').then((m) => m.OidcCallback),
   },
   {
     path: 'login',

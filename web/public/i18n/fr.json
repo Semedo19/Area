@@ -46,7 +46,8 @@
     "builder": "Nouveau workflow",
     "editWorkflow": "Modifier le workflow",
     "workflowRuns": "Historique du workflow",
-    "run": "Détail d'une exécution"
+    "run": "Détail d'une exécution",
+    "oidcCallback": "Connexion avec Google"
   },
   "auth": {
     "email": "Adresse e-mail",
@@ -322,5 +323,25 @@
       "unknown_node_type": "Ce type d'étape n'est plus disponible."
     },
     "retryPlanned": "Un nouvel essai est prévu."
+  },
+  "oidc": {
+    "or": "ou",
+    "continue": "Continuer avec Google",
+    "title": "Connexion avec Google",
+    "signingIn": "Connexion en cours…",
+    "toLogin": "Retour à la connexion",
+    "notOffered": "La connexion avec Google n'est pas proposée par ce serveur. Connectez-vous avec votre mot de passe.",
+    "emailTaken": "Un compte existe déjà avec cette adresse e-mail. Connectez-vous avec votre mot de passe.",
+    "expired": "Cette connexion a expiré, ou a été lancée dans un autre onglet. Recommencez depuis la page de connexion.",
+    "refused": "Google n'a pas pu confirmer votre identité. Recommencez depuis la page de connexion.",
+    "oauth": {
+      "access_denied": "Vous avez annulé la connexion avec Google.",
+      "invalid_request": "Google a refusé la demande de connexion. Recommencez depuis la page de connexion.",
+      "unauthorized_client": "Google n'autorise pas cette application. Prévenez l'administrateur.",
+      "unsupported_response_type": "Google a refusé la demande de connexion. Prévenez l'administrateur.",
+      "invalid_scope": "Google a refusé les informations demandées. Prévenez l'administrateur.",
+      "server_error": "Google a rencontré une erreur. Réessayez plus tard.",
+      "temporarily_unavailable": "Google est momentanément indisponible. Réessayez plus tard, ou connectez-vous avec votre mot de passe."
+    }
   }
 }

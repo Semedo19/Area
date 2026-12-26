@@ -20,6 +20,10 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl('/login?returnUrl=%2Fworkflows')).toBe('/workflows');
   });
 
+  it('does not send the user back to the end of a connection with Google', () => {
+    expect(safeReturnUrl('/login/callback')).toBe('/workflows');
+  });
+
   it('defaults to the workflows without a value', () => {
     expect(safeReturnUrl(null)).toBe('/workflows');
   });
