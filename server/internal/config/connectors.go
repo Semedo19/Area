@@ -39,6 +39,11 @@ const EnvDiscordBotToken = "DISCORD_BOT_TOKEN" //nolint:gosec // the name of a v
 // (SEC-CRYPTO, ADR 0027), read by LoadConnectors only.
 const EnvTokenEncryptionKey = "TOKEN_ENCRYPTION_KEY"
 
+// EnvTokenEncryptionKeyPrevious is the key that EnvTokenEncryptionKey
+// replaces, set only while the key is rotated (ADR 0031): it opens the tokens
+// already stored, and seals none. Read by LoadConnectors only.
+const EnvTokenEncryptionKeyPrevious = "TOKEN_ENCRYPTION_KEY_PREVIOUS"
+
 // tokenKeySize is the size of the key of the tokens, in bytes: AES-256.
 // `openssl rand -hex 32` writes it as 64 hexadecimal characters.
 const tokenKeySize = 32
@@ -63,6 +68,9 @@ type Connectors struct {
 	// TokenKey holds the 32 bytes of the key that encrypts the delegated
 	// tokens in the database (ADR 0027), decoded from hexadecimal.
 	TokenKey secret.Value
+	// PreviousTokenKey holds the key that TokenKey replaces, in the same form,
+	// while the key is rotated (ADR 0031). Empty the rest of the time.
+	PreviousTokenKey secret.Value
 }
 
 // LoadConnectors reads the configuration of the connectors service through
@@ -76,26 +84,47 @@ func LoadConnectors(lookup LookupFunc) (Connectors, error) {
 	gitHub, gitHubErr := parseGitHub(lookup)
 	discord, discordErr := parseDiscord(lookup)
 	spotify, spotifyErr := parseSpotify(lookup)
-	tokenKey, tokenKeyErr := parseTokenKey(lookup)
+	tokenKey, previousTokenKey, tokenKeyErr := parseTokenKeys(lookup)
 	if err := errors.Join(sharedErr, tokensErr, gitHubErr, discordErr, spotifyErr, tokenKeyErr); err != nil {
 		return Connectors{}, invalid(err)
 	}
 	bot, _ := read(lookup, EnvDiscordBotToken)
 	return Connectors{Config: cfg, CallerTokens: tokens, GitHub: gitHub, Discord: discord, Spotify: spotify,
-		DiscordBotToken: secret.New(cleanBotToken(bot)), TokenKey: tokenKey}, nil
+		DiscordBotToken: secret.New(cleanBotToken(bot)), TokenKey: tokenKey, PreviousTokenKey: previousTokenKey}, nil
 }
 
-// parseTokenKey reads the key of the tokens: 32 bytes in hexadecimal. Its
-// errors name the variable, never the value.
-func parseTokenKey(lookup LookupFunc) (secret.Value, error) {
+// parseTokenKeys reads the key of the tokens, required, and the one that it
+// replaces, empty outside a rotation. The two must differ: the same key twice
+// means that the new one was never put in place. Its errors name the
+// variables, never a value.
+func parseTokenKeys(lookup LookupFunc) (current, previous secret.Value, err error) {
 	value, ok := read(lookup, EnvTokenEncryptionKey)
 	if !ok {
-		return secret.Value{}, fmt.Errorf("%s must be set: generate it with openssl rand -hex 32", EnvTokenEncryptionKey)
+		err = fmt.Errorf("%s must be set: generate it with openssl rand -hex 32", EnvTokenEncryptionKey)
+	} else {
+		current, err = decodeTokenKey(EnvTokenEncryptionKey, value)
 	}
+	value, ok = read(lookup, EnvTokenEncryptionKeyPrevious)
+	if !ok {
+		return current, secret.Value{}, err
+	}
+	previous, previousErr := decodeTokenKey(EnvTokenEncryptionKeyPrevious, value)
+	if err = errors.Join(err, previousErr); err != nil {
+		return secret.Value{}, secret.Value{}, err
+	}
+	if current == previous {
+		return secret.Value{}, secret.Value{}, fmt.Errorf("%s and %s must differ", EnvTokenEncryptionKey, EnvTokenEncryptionKeyPrevious)
+	}
+	return current, previous, nil
+}
+
+// decodeTokenKey decodes value, the key of the variable name: 32 bytes in
+// hexadecimal.
+func decodeTokenKey(name, value string) (secret.Value, error) {
 	key, err := hex.DecodeString(value)
 	if err != nil || len(key) != tokenKeySize {
 		return secret.Value{}, fmt.Errorf("%s must be %d bytes written in hexadecimal (%d characters), such as the output of openssl rand -hex 32",
-			EnvTokenEncryptionKey, tokenKeySize, 2*tokenKeySize)
+			name, tokenKeySize, 2*tokenKeySize)
 	}
 	return secret.New(string(key)), nil
 }

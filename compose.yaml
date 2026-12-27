@@ -136,6 +136,8 @@ services:
       # The key of the delegated tokens in the database (ADR 0027): given to
       # this service only.
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?set TOKEN_ENCRYPTION_KEY in .env}
+      # Only while that key is rotated: the one it replaces (ADR 0031).
+      TOKEN_ENCRYPTION_KEY_PREVIOUS: ${TOKEN_ENCRYPTION_KEY_PREVIOUS:-}
       # Optional: the OAuth App of GitHub (ADR 0019). Unset, GitHub cannot be
       # linked.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}

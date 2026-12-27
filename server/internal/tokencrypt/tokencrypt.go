@@ -22,6 +22,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -100,6 +102,10 @@ func (k Key) ID() string {
 	return hex.EncodeToString(k.id[:])
 }
 
+// IDBytes returns the id of the key as the header of a sealed token holds it,
+// to look for the tokens of the key in the database.
+func (k Key) IDBytes() []byte { return slices.Clone(k.id[:]) }
+
 // Format shows the id of the key alone, whatever the fmt verb: the AEAD holds
 // the expanded AES key.
 func (k Key) Format(state fmt.State, _ rune) {
@@ -166,11 +172,26 @@ type Cipher struct {
 	keys    map[[keyIDSize]byte]Key
 }
 
-// New returns a Cipher that seals and opens with current. The rotation of
-// the key (#107) will add the keys that only open.
+// New returns a Cipher that seals and opens with current.
 func New(current Key) *Cipher {
 	return &Cipher{current: current, keys: map[[keyIDSize]byte]Key{current.id: current}}
 }
+
+// WithPrevious returns a Cipher that seals with the current key of c, and
+// also opens what previous sealed: the time of a rotation (ADR 0031). It
+// refuses a previous key with the id of the current one, the same key or one
+// chance in 2^32: the id would no longer tell which key sealed a token.
+func (c *Cipher) WithPrevious(previous Key) (*Cipher, error) {
+	if _, taken := c.keys[previous.id]; taken {
+		return nil, fmt.Errorf("the previous key has the id of a key already in use: %s", previous.ID())
+	}
+	keys := maps.Clone(c.keys)
+	keys[previous.id] = previous
+	return &Cipher{current: c.current, keys: keys}, nil
+}
+
+// CurrentKey returns the key that seals.
+func (c *Cipher) CurrentKey() Key { return c.current }
 
 // Seal encrypts token for at, with the current key and a random nonce. An
 // empty token is not sealed: the store keeps it NULL.

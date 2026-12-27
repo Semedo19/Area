@@ -111,6 +111,47 @@ func TestLoadConnectorsRefusesAMissingOrInvalidTokenKey(t *testing.T) {
 	}
 }
 
+// The previous key is optional, set only during a rotation (ADR 0031).
+func TestLoadConnectorsReadsThePreviousTokenKey(t *testing.T) {
+	previous := strings.Repeat("ab", 32)
+	for name, tc := range map[string]struct{ raw, want string }{
+		"unset": {"", ""},
+		"set":   {previous, strings.Repeat("\xab", 32)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvTokenEncryptionKeyPrevious: tc.raw})))
+			if err != nil {
+				t.Fatalf("LoadConnectors: %v", err)
+			}
+			if got.PreviousTokenKey.Reveal() != tc.want || got.TokenKey.Reveal() != tokenKeyBytes {
+				t.Fatalf("previous key of %d bytes, want %d, and the current key unchanged",
+					len(got.PreviousTokenKey.Reveal()), len(tc.want))
+			}
+		})
+	}
+}
+
+// A previous key that is no key, or the current one again, stops the start
+// instead of leaving the stored tokens unread. The errors quote no key.
+func TestLoadConnectorsRefusesAnInvalidPreviousTokenKey(t *testing.T) {
+	for name, raw := range map[string]string{
+		"too short":                     strings.Repeat("ab", 31),
+		"not hexadecimal":               strings.Repeat("zz", 32),
+		"the current key":               tokenKeyCanary,
+		"the current key in upper case": strings.ToUpper(tokenKeyCanary),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := config.LoadConnectors(env(withCallerTokens(map[string]string{config.EnvTokenEncryptionKeyPrevious: raw})))
+			if err == nil || !strings.Contains(err.Error(), config.EnvTokenEncryptionKeyPrevious) {
+				t.Fatalf("LoadConnectors() = %v, want an error that names %s", err, config.EnvTokenEncryptionKeyPrevious)
+			}
+			if strings.Contains(err.Error(), raw) {
+				t.Errorf("error %q quotes the key", err)
+			}
+		})
+	}
+}
+
 func TestLoadConnectorsInvalidEnvironment(t *testing.T) {
 	short := strings.Repeat("x", 31)
 	tests := []struct {
