@@ -4,8 +4,8 @@ Note de preuve de la feature SEC-CRYPTO, au format de `docs/subject/project/area
 complète tâche par tâche : #74 montre ce que la base exposait avant le chiffrement, #75 chiffre les jetons, #107 outille
 la rotation de clé et contrôle les logs d'un run, #108 termine la note.
 
-État au 17/12/2026 : sections 1 à 4 écrites sur l'état avant chiffrement (#74), sections 5 et 6 sur le chiffrement
-(#75) ; rotation (§5.2) et logs d'un run (§6) à venir avec #107, limites (§7) avec #108.
+État au 25/12/2026 : sections 1 à 4 écrites sur l'état avant chiffrement (#74), sections 5 et 6 sur le chiffrement
+(#75), rotation (§5.2, §6.6) et contrôle des logs (§6.7) écrits par #107 ; limites (§7) à venir avec #108.
 
 ## 1. Feature
 
@@ -21,8 +21,8 @@ Critères d'acceptation du sujet (`area-additional_features.pdf`) et où les obs
 | Ce qu'un dump exposait avant le chiffrement, données sensibles identifiées | §3, §4 | fait (#74) |
 | Jetons tiers chiffrés au repos par un chiffrement authentifié ; l'évaluateur lit du chiffré en base | §5, §6.1 à §6.2 | fait (#75) |
 | Clé hors du code, du dépôt et de la base ; sa mise en place documentée | §5.1, §6.5 | fait (#75) |
-| Aucun jeton, en clair ou chiffré, dans les logs d'un run complet | §6 | #107 |
-| Rotation de clé documentée, avec le sort des données chiffrées par l'ancienne clé | §5.2 | #107 |
+| Aucun jeton, en clair ou chiffré, dans les logs d'un run complet | §6.7 | test automatique fait (#107) ; relevé sur un vrai run à ajouter |
+| Rotation de clé documentée, avec le sort des données chiffrées par l'ancienne clé | §5.2, §6.6 | fait (#107) |
 | Un jeton dont l'évaluateur modifie un octet est détecté et refusé | §5, §6.3 | fait (#75) |
 
 ## 2. Scénario d'attaque
@@ -228,12 +228,55 @@ ce délai, ils se rejouent un par un.
 
 ### 5.2 Rotation de la clé
 
-À écrire avec #107. Le format la prépare : chaque chiffré porte l'identifiant de sa clé.
+Décision et options écartées : ADR 0031. La clé se remplace sans arrêter les connecteurs : pendant la rotation, ils ont
+les deux clés, chiffrent avec la nouvelle et déchiffrent avec l'une ou l'autre. À faire si la clé a pu fuiter, quand
+quelqu'un qui la connaissait quitte l'équipe, ou par précaution.
+
+1. Vérifier qu'aucune rotation n'est en cours. La commande doit afficher `0` ; sinon, reprendre à l'étape 3 :
+
+   ```bash
+   grep -c '^TOKEN_ENCRYPTION_KEY_PREVIOUS=' .env
+   ```
+
+2. Faire de la clé actuelle l'ancienne, en générer une nouvelle, puis redémarrer les connecteurs, qui journalisent les
+   deux identifiants. Garder aussi une copie de l'ancienne clé, à part, tant qu'une sauvegarde de la base en dépend :
+
+   ```bash
+   sed -i 's/^TOKEN_ENCRYPTION_KEY=/TOKEN_ENCRYPTION_KEY_PREVIOUS=/' .env
+   printf '\nTOKEN_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
+   docker compose up -d --wait connectors
+   docker compose logs connectors | grep key_id
+   ```
+
+3. Rechiffrer les jetons. La commande peut être relancée autant de fois que nécessaire :
+
+   ```bash
+   docker compose run --rm --no-deps connectors rotate-token-key; echo "code $?"
+   ```
+
+4. **Seulement si le code est `0`** : retirer l'ancienne clé, puis redémarrer les connecteurs.
+
+   ```bash
+   sed -i '/^TOKEN_ENCRYPTION_KEY_PREVIOUS=/d' .env
+   docker compose up -d --wait connectors
+   ```
+
+Ce que deviennent les données chiffrées avec l'ancienne clé :
+
+| Donnée | Pendant la rotation | Après |
+| ------ | ------------------- | ----- |
+| jeton lisible | rechiffré avec la nouvelle clé (`resealed`) ; rien d'autre ne change dans la Subscription | lu avec la nouvelle clé ; l'ancienne ne l'ouvre plus ; l'utilisateur n'a rien à faire |
+| jeton altéré | refusé et effacé (`altered`), Subscription « à reconnecter » | une nouvelle liaison en écrit un autre |
+| jeton d'une troisième clé, absente du `.env` | laissé tel quel (`remaining`) ; la commande sort en `1` et affiche l'identifiant de cette clé | mettre cette clé dans `TOKEN_ENCRYPTION_KEY_PREVIOUS` et relancer la commande ; perdue, relier les services |
+| sauvegarde de la base antérieure | non touchée | toujours lisible avec l'ancienne clé, et avec elle seule. Restaurée, elle se remet à jour par les étapes 2 à 4, avec l'ancienne clé dans `TOKEN_ENCRYPTION_KEY_PREVIOUS` et la clé actuelle inchangée |
+
+La rotation ne révoque rien : si la base **et** l'ancienne clé ont fuité, les jetons de cette copie restent valides chez
+les services. Il faut alors que chaque utilisateur retire l'application chez le service, puis le relie.
 
 ## 6. Vérification
 
-Les relevés ci-dessous datent du 17/12/2026, sur la branche de #75 (`feat/encrypt-subscription-tokens`). Les logs
-d'un run complet viendront avec #107.
+Les relevés des §6.1 à §6.5 datent du 17/12/2026, sur la branche de #75 (`feat/encrypt-subscription-tokens`) ; ceux
+de #107 portent leur date.
 
 ### 6.1 Reproduction après chiffrement
 
@@ -400,7 +443,103 @@ $ docker compose run --rm --no-deps -e TOKEN_ENCRYPTION_KEY=not-a-key connectors
 
 Le service s'arrête avec le code `1`, et l'erreur nomme la variable sans citer sa valeur.
 
-### 6.6 Tests
+### 6.6 Rotation de la clé
+
+Relevé le 25/12/2026 sur la branche de #107 (`feat/rotate-token-key`), par la procédure du §5.2, sur une stack de test
+neuve : trois comptes reliés à GitHub, Spotify et Discord avec des jetons factices, puis un octet du jeton GitHub du
+troisième modifié par la commande du §6.3. Cette requête compte les jetons de chaque clé, sans aucune clé :
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+SELECT encode(substring(token FROM 2 FOR 4), 'hex') AS key_id, count(*)
+FROM subscription, LATERAL (VALUES (access_token), (refresh_token)) t (token)
+WHERE token IS NOT NULL GROUP BY key_id;
+SQL
+```
+
+```text
+avant : 19e01235|9
+étape 2, connecteurs redémarrés avec les deux clés
+{"level":"INFO","msg":"delegated tokens encrypted at rest","key_id":"301b7b25"}
+{"level":"INFO","msg":"key rotation in progress: the previous key still opens the delegated tokens","previous_key_id":"19e01235"}
+étape 3
+{"level":"WARN","msg":"altered tokens erased: their subscriptions wait for a new link","altered":1}
+{"level":"INFO","msg":"key rotation complete: the previous key can be withdrawn","resealed":5,"altered":1,"remaining":0}
+code 0
+après : 301b7b25|8
+étape 3, relancée
+{"level":"INFO","msg":"key rotation complete: the previous key can be withdrawn","resealed":0,"altered":0,"remaining":0}
+```
+
+Six Subscriptions avaient un jeton, pour neuf jetons (Spotify en a deux). Cinq sont rechiffrées, celle dont le jeton
+est altéré passe `needs_reconnect` sans jeton, et Discord, sans jeton, n'est pas compté. Plus aucun jeton ne porte
+l'identifiant de l'ancienne clé.
+
+Les refus, sur la même stack :
+
+```text
+clé qui n'est pas celle des jetons, sans ancienne clé
+{"level":"ERROR","msg":"key rotation incomplete: some subscriptions need a key that is not the current one","resealed":0,"altered":0,"remaining":5,"remaining_key_ids":"301b7b25"}
+code 1
+ancienne clé égale à la nouvelle
+{"level":"ERROR","msg":"cannot rotate the key","error":"invalid configuration: TOKEN_ENCRYPTION_KEY and TOKEN_ENCRYPTION_KEY_PREVIOUS must differ"}
+code 1
+```
+
+### 6.7 Logs d'un run complet
+
+Un jeton peut fuir dans un log en clair, mais aussi chiffré : le critère interdit les deux. Le contrôle cherche donc le
+préfixe des jetons GitHub, et chaque chiffré présent en base, en hexadécimal et en base64 (la forme sous laquelle un
+service Go écrit des octets).
+
+1. Suivre le §6.1 avec `LOG_LEVEL=debug` dans le `.env`, pour que chaque service dise tout ce qu'il peut dire, puis
+   ouvrir une issue sur le dépôt et attendre le commentaire : le run est complet.
+2. Garder les logs de tous les conteneurs, base comprise :
+
+   ```bash
+   logs="$(mktemp)"; docker compose logs --no-color > "$logs"
+   grep -c 'POST /internal/reactions/execute' "$logs"
+   ```
+
+   Le compte doit être d'au moins `1` : sans réaction exécutée, la recherche porterait sur des logs sans run.
+3. Chercher les jetons. `gho_` s'écrit `67686f5f` en hexadécimal et `Z2hvX` en base64. La première commande affiche le
+   nombre de motifs, qui ne doit pas être nul ; les deux suivantes doivent afficher `0` :
+
+   ```bash
+   sealed="$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+   SELECT unnest(ARRAY[encode(token, 'hex'), rtrim(translate(encode(token, 'base64'), E'\n', ''), '=')])
+   FROM subscription, LATERAL (VALUES (access_token), (refresh_token)) t (token) WHERE token IS NOT NULL;
+   SQL
+   )"
+   printf '%s\n' "$sealed" | grep -c .
+   grep -c -i -F -f <(printf '%s\n' "$sealed" | grep .) "$logs"
+   grep -c -E 'gho_|67686f5f|Z2hvX' "$logs"
+   ```
+
+4. Refaire le contrôle après une rotation (§5.2), avec les logs de la commande.
+
+`TestNoTokenInTheLogsOfARun` (`server/internal/database/run_logs_test.go`) le rejoue à chaque contribution, au niveau
+`debug`, avec les vrais connecteurs, planificateur et worker, sur une base réelle et un faux GitHub qui **recopie le
+jeton reçu dans ses réponses d'erreur**. Le parcours : liaison, interrogation, renouvellement, réaction réussie,
+réaction refusée (`401`), puis jeton altéré. Il cherche les jetons d'accès et de renouvellement, en clair et chiffrés,
+le code d'autorisation, le `state`, le vérificateur PKCE, le secret du client OAuth et les jetons de l'API interne, sous
+huit formes d'écriture. Il cherche aussi dans ce que le run laisse en base (`run`, `run_step`, `river_job`, §4.2).
+`TestFindSecretSeesEveryFormOfAToken` vérifie que la recherche elle-même trouve un jeton écrit de chaque façon.
+
+**Fuite trouvée et corrigée.** Ce contrôle a trouvé un jeton dans les logs de PostgreSQL, pas dans ceux de nos services.
+Quand une contrainte refuse une ligne, PostgreSQL en journalise par défaut le contenu (`DETAIL: Failing row contains
+(…)`). La contrainte de la migration 00018, qui refuse un jeton en clair, l'écrivait donc dans les logs :
+
+```text
+DETAIL:  Failing row contains (c41cde07-…, 00000000-…-000000000001, github, active, null, \x67686f5f3031…, null, null, null).
+```
+
+Le jeton est factice : c'est `TestTokenSchemaRefusesATokenInClear` qui l'écrit exprès. En service, il faudrait un bug
+pour y arriver, mais la fuite serait réelle. Le compose règle maintenant `log_error_verbosity=terse` : le message nomme
+toujours la contrainte et la table, sans la ligne. `TestTheDatabaseDoesNotLogTheRowsItRefuses` échoue si ce réglage
+disparaît.
+
+### 6.8 Tests
 
 Les tests rejouent ces cas à chaque contribution (liste et rôle de chacun : ADR 0027, §Preuve) :
 

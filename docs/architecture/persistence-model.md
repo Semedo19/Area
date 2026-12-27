@@ -247,6 +247,9 @@ et n'accepte plus que des jetons chiffrés (ADR 0027). Seuls les connecteurs éc
   par un `GRANT` par colonne : les jetons leur restent fermés.
 - Un jeton altéré en base fait échouer le nœud en `token_rejected` et met la Subscription en pause ; un jeton chiffré
   par une clé que les connecteurs n'ont pas est une erreur des connecteurs, qui ne touche à rien (ADR 0027).
+- La rotation de la clé (`connectors rotate-token-key`, ADR 0031) réécrit les jetons ligne par ligne, sous
+  `FOR UPDATE`, avec le rôle `area_connectors`. Elle ne change aucune autre colonne, sauf pour un jeton altéré : il est
+  effacé, et la Subscription passe `needs_reconnect`.
 - Relier un service déjà relié remplace ses jetons. S'il était `needs_reconnect`, il redevient `active` et
   `reconnected_at` note la fin de la pause, dans la même instruction.
 

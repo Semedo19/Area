@@ -248,6 +248,7 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `OCCURRENCE_RETENTION` | planificateur seul : durée pendant laquelle un élément reste en mémoire pour la déduplication ; un élément plus ancien est ignoré | `1h` à `8760h` | `720h` (30 jours) |
 | `CONNECTORS_TOKEN_API`, `CONNECTORS_TOKEN_SCHEDULER`, `CONNECTORS_TOKEN_WORKER` | connecteurs seuls : jeton de chaque service qui les appelle (ADR 0022), jamais affiché | au moins 32 caractères, tous différents (`openssl rand -hex 32`) | aucun : les connecteurs ne démarrent pas sans eux |
 | `TOKEN_ENCRYPTION_KEY` | connecteurs seuls : clé qui chiffre les jetons délégués en base (ADR 0027), jamais affichée | 32 octets en hexadécimal, soit 64 caractères (`openssl rand -hex 32`) | aucun : les connecteurs ne démarrent pas sans elle |
+| `TOKEN_ENCRYPTION_KEY_PREVIOUS` | connecteurs seuls, pendant une rotation : la clé que `TOKEN_ENCRYPTION_KEY` remplace, qui déchiffre et ne chiffre pas (ADR 0031), jamais affichée | même format, différente de `TOKEN_ENCRYPTION_KEY` | aucune : une seule clé |
 | `CONNECTORS_URL` | API, worker et planificateur : adresse de l'API interne des connecteurs | URL `http` ou `https`, sans utilisateur, requête ni fragment (`http://connectors:8080/internal` dans le compose) | aucune : ni l'API, ni le worker, ni le planificateur ne démarrent sans elle |
 | `CONNECTORS_TOKEN` | API, worker et planificateur : le jeton du service auprès des connecteurs, jamais affiché | pour l'API, la valeur de `CONNECTORS_TOKEN_API` ; pour le worker, celle de `CONNECTORS_TOKEN_WORKER` ; pour le planificateur, celle de `CONNECTORS_TOKEN_SCHEDULER` | aucun : ni l'API, ni le worker, ni le planificateur ne démarrent sans lui |
 | `API_PUBLIC_URL` | API : son adresse telle que les navigateurs et les services la joignent ; après leur page de consentement, les services renvoient le navigateur sur `<API_PUBLIC_URL>/api/subscriptions/<service>/callback` (ADR 0016) | `http://localhost:8080`, sans chemin ; l'adresse de la machine sur le réseau pour relier un service depuis un téléphone | aucune : l'API ne démarre pas sans elle |
@@ -255,7 +256,7 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
-`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID` et `SPOTIFY_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
+`TOKEN_ENCRYPTION_KEY_PREVIOUS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID` et `SPOTIFY_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
 (`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, ainsi que les variables `SMTP_*`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
@@ -272,7 +273,11 @@ les connecteurs reçoivent (SEC-CRYPTO, ADR 0027, preuve dans `docs/security/SEC
   `connectors_unavailable`, et les connecteurs journalisent en `ERROR` la clé qui leur manque. Aucune Subscription
   n'est touchée, et le planificateur reprend seul une fois l'ancienne clé remise. Mais chaque run est réessayé
   pendant environ 6 minutes, puis part en dead letter (ADR 0013) : passé ce délai, il faut rejouer ces runs un par un.
-  La rotation sera outillée par #107 ;
+  Pour la changer, faire une rotation ;
+- **la remplacer par une rotation**, sans arrêter les workflows (ADR 0031) : l'ancienne clé passe dans
+  `TOKEN_ENCRYPTION_KEY_PREVIOUS`, la nouvelle dans `TOKEN_ENCRYPTION_KEY`, puis
+  `docker compose run --rm --no-deps connectors rotate-token-key` rechiffre les jetons. L'ancienne se retire quand la
+  commande sort en `0`. Procédure complète : `docs/security/SEC-CRYPTO.md`, §5.2 ;
 - **après la migration 00018**, les jetons écrits en clair avant elle sont effacés, et les Subscriptions qui en avaient
   passent « à reconnecter » : relier le service de nouveau depuis l'écran des services.
 
