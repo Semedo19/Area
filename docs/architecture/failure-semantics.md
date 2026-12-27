@@ -344,6 +344,14 @@ Limites acceptées (ADR 0013, conséquences négatives) :
   1,4 Mo par page ; au-delà, les runs créés le plus tôt dans la fenêtre sont perdus sans trace. Chaque cycle
   télécharge toute la fenêtre, même sans échec, et ces pages comptent dans les 5 000 requêtes par heure du jeton
   GitHub de l'utilisateur, partagées par toutes ses surveillances. Suivi dans #245.
+  `discord.message_posted` lit le salon, puis au plus 5 pages de 100 messages ; au-delà, les messages postés le plus
+  tard sont perdus sans trace. Ces appels passent tous par le bot commun : ils partagent ses limites de débit, pour
+  toutes les surveillances de tous les utilisateurs, et un `429` fait échouer l'interrogation en `rate_limited`.
+  Un message sans texte (image seule, vocal, transfert) publie un `content` vide : un nœud qui l'exige, comme le titre
+  d'une issue, échoue alors en `invalid_params` ;
+- **sans la permission « Lire l'historique des messages », `discord.message_posted` rate tout sans erreur** : d'après sa
+  documentation, Discord répond alors une liste vide, et non un `403`. Rien ne la distingue d'un salon calme : le
+  curseur avance, et les messages postés entre-temps sont perdus.
 
 ## 11. État au 11/12
 
