@@ -69,6 +69,14 @@ services:
       OIDC_ISSUER: ${OIDC_ISSUER:-}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      # The server that sends the confirmation links (ADR 0030): mailpit,
+      # below, in .env.example.
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_TLS: ${SMTP_TLS:-}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8080:8080"
@@ -76,6 +84,8 @@ services:
       migrate:
         condition: service_completed_successfully
       connectors:
+        condition: service_started
+      mailpit:
         condition: service_started
     # Healthy as soon as the API serves: `api healthcheck` calls GET
     # /api/health and accepts 200 and 503 (ADR 0026). A 503 names a failing
@@ -87,6 +97,22 @@ services:
       start_interval: 1s
       interval: 30s
       timeout: 3s
+    restart: unless-stopped
+    # Above the 8 s given to the requests in progress, then the 4 s given to
+    # the last e-mails (mailDrainTimeout in server/cmd/api/main.go).
+    stop_grace_period: 15s
+
+  # Development SMTP server (ADR 0030): it delivers nothing, and shows every
+  # e-mail of the API on http://localhost:8025. Published on the loopback
+  # interface only: whoever reads these e-mails can confirm the accounts. The
+  # e-mails are lost when the container stops.
+  mailpit:
+    image: axllent/mailpit:v1.33.0
+    environment:
+      # No call to the outside to look for a newer version.
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   # The only service that calls third-party services and decrypts the

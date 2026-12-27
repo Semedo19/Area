@@ -30,7 +30,7 @@ func TestOIDCLoginWithAProvider(t *testing.T) {
 	cfg := config.API{PublicURL: "http://localhost:8080", OIDC: config.OIDC{
 		Issuer: "https://accounts.google.com", ClientID: "client", ClientSecret: secret.New("secret"),
 	}}
-	accounts := auth.NewService(authtest.NewStore(), slog.New(slog.DiscardHandler))
+	accounts := auth.NewService(authtest.NewStore(), &authtest.Mailer{}, authtest.Inline{}, slog.New(slog.DiscardHandler))
 
 	login, check := oidcLogin(cfg, oidctest.NewStore(), accounts, slog.New(slog.DiscardHandler))
 

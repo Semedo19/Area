@@ -38,7 +38,7 @@ type oidcEnv struct {
 func newOIDCEnv(t *testing.T) oidcEnv {
 	t.Helper()
 	discard := slog.New(slog.DiscardHandler)
-	accounts := auth.NewService(authtest.NewStore(), discard)
+	accounts := auth.NewService(authtest.NewStore(), mailbox, authtest.Inline{}, discard)
 	provider := oidctest.NewProvider()
 	login := oidc.NewService(oidctest.NewStore(), provider, accounts, webOrigin)
 	server := api.NewServer(accounts,

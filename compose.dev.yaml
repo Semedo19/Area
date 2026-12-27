@@ -1,9 +1,13 @@
-# Development only: publishes the database on the loopback interface, so a service
-# started outside Docker (go run) can reach it. Never loaded by a plain `docker compose up`.
-#   docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db
-# Naming db skips the other services: the compose builds every image before it
+# Development only: publishes the database and the SMTP server on the loopback
+# interface, so a service started outside Docker (go run) can reach them. Never
+# loaded by a plain `docker compose up`.
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db mailpit
+# Naming them skips the other services: the compose builds every image before it
 # starts a container, so a failed APK build would also keep the database down.
 services:
   db:
     ports:
       - "127.0.0.1:5432:5432"
+  mailpit:
+    ports:
+      - "127.0.0.1:1025:1025"

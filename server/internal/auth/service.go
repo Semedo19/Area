@@ -31,34 +31,42 @@ var dummyHash = sync.OnceValues(func() (string, error) {
 
 // Service registers accounts and opens, checks and closes sessions.
 type Service struct {
-	store  Store
-	logger *slog.Logger
-	now    func() time.Time
+	store      Store
+	mailer     Mailer
+	background Background
+	logger     *slog.Logger
+	now        func() time.Time
 	// hashing holds one slot per password being hashed. Each hash takes
 	// argonMemoryKiB: without a bound, a burst of logins could exhaust the
 	// memory of the service (ADR 0020).
 	hashing chan struct{}
 }
 
-// NewService returns a Service that keeps its data in store, and reports to
-// logger the writes it fails without failing the request. It hashes at most
-// one password per CPU at a time.
-func NewService(store Store, logger *slog.Logger) *Service {
+// NewService returns a Service that keeps its data in store, sends the
+// confirmation links through mailer, in background, and reports to logger the
+// writes it fails without failing the request. It hashes at most one password
+// per CPU at a time.
+func NewService(store Store, mailer Mailer, background Background, logger *slog.Logger) *Service {
 	// Computed now rather than on the first login with an unknown address,
 	// which would otherwise take twice as long as the others. An error is
 	// kept, and returned by that login.
 	_, _ = dummyHash()
 	return &Service{
-		store:   store,
-		logger:  logger,
-		now:     time.Now,
-		hashing: make(chan struct{}, runtime.GOMAXPROCS(0)),
+		store:      store,
+		mailer:     mailer,
+		background: background,
+		logger:     logger,
+		now:        time.Now,
+		hashing:    make(chan struct{}, runtime.GOMAXPROCS(0)),
 	}
 }
 
-// Register creates an account. It returns a *ValidationError listing every
-// broken rule, or ErrEmailTaken.
-func (s *Service) Register(ctx context.Context, email, password string) (Account, error) {
+// Register creates an account and sends its confirmation link, in language: it
+// cannot log in before. An account of the same address that was never
+// confirmed is replaced, since it may belong to someone else: its password and
+// its link stop working. Register returns a *ValidationError listing every
+// broken rule, or ErrEmailTaken when the account is confirmed.
+func (s *Service) Register(ctx context.Context, email, password string, language Language) (Account, error) {
 	if err := validateRegistration(email, password); err != nil {
 		return Account{}, err
 	}
@@ -71,34 +79,43 @@ func (s *Service) Register(ctx context.Context, email, password string) (Account
 	if err != nil {
 		return Account{}, fmt.Errorf("hash password: %w", err)
 	}
-	account, err := s.store.CreateAccount(ctx, email, hash)
+	token, confirmation, err := s.newConfirmation()
+	if err != nil {
+		return Account{}, err
+	}
+	account, err := s.store.Register(ctx, email, hash, confirmation)
 	if err != nil {
 		return Account{}, fmt.Errorf("create account: %w", err)
 	}
+	s.sendConfirmation(ConfirmationMail{To: account.Email, Token: token, Language: language})
 	return account, nil
 }
 
 // Login checks a password and opens a session. It returns the token to give
 // the client, or ErrInvalidCredentials, whether the address is unknown or
-// the password wrong.
+// the password wrong. With the right password, an account that is not
+// confirmed gives ErrNotConfirmed.
 func (s *Service) Login(ctx context.Context, email, password string) (string, error) {
 	// Out of the bounds of a registration, the password cannot be right: it
 	// is refused without being hashed (contract, POST /auth/session).
 	if _, ok := passwordLengthRule(password); !ok {
 		return "", ErrInvalidCredentials
 	}
-	account, hash, err := s.credentials(ctx, email)
+	credentials, err := s.credentials(ctx, email)
 	if err != nil {
 		return "", err
 	}
-	match, err := s.verify(ctx, hash, password)
+	match, err := s.verify(ctx, credentials.PasswordHash, password)
 	if err != nil {
 		return "", err
 	}
 	if !match {
 		return "", ErrInvalidCredentials
 	}
-	return s.openSession(ctx, account)
+	if !credentials.Confirmed {
+		return "", ErrNotConfirmed
+	}
+	return s.openSession(ctx, credentials.Account)
 }
 
 // Relogin is Login for a client that may already hold a session, whose token
@@ -188,22 +205,22 @@ func wrap(context string, err error) error {
 	return fmt.Errorf("%s: %w", context, err)
 }
 
-// credentials returns the account of email and its password hash. An address
-// without account, or that registration would refuse, gives an empty hash:
-// the latter is not even looked up, since PostgreSQL rejects some of them
-// (a NUL byte), which would answer 500 instead of invalid_credentials.
-func (s *Service) credentials(ctx context.Context, email string) (Account, string, error) {
+// credentials returns the credentials of email. An address without account, or
+// that registration would refuse, gives empty ones, without hash: the latter
+// is not even looked up, since PostgreSQL rejects some of them (a NUL byte),
+// which would answer 500 instead of invalid_credentials.
+func (s *Service) credentials(ctx context.Context, email string) (Credentials, error) {
 	if !validEmail(email) {
-		return Account{}, "", nil
+		return Credentials{}, nil
 	}
-	account, hash, err := s.store.Credentials(ctx, email)
+	credentials, err := s.store.Credentials(ctx, email)
 	if errors.Is(err, ErrNotFound) {
-		return Account{}, "", nil
+		return Credentials{}, nil
 	}
 	if err != nil {
-		return Account{}, "", fmt.Errorf("read credentials: %w", err)
+		return Credentials{}, fmt.Errorf("read credentials: %w", err)
 	}
-	return account, hash, nil
+	return credentials, nil
 }
 
 // verify reports whether password matches hash. An empty hash never matches,

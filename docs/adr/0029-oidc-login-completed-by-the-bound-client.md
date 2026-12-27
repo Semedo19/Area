@@ -1,6 +1,7 @@
 # 0029. Connexion OIDC terminée par le client qui l'a lancée
 
-- **Statut :** Accepté le 2026-12-22 (#279)
+- **Statut :** Accepté le 2026-12-22 (#279) ; complété par l'ADR 0030 : un compte créé par OIDC est confirmé dès sa
+  création
 - **Date :** 2026-12-21 ; complété le 2026-12-22 : une adresse e-mail non vérifiée par le fournisseur est refusée (#284)
 - **Décideurs :** Orion (proposition et choix, #80), à valider par Guillaume (client web, #95), Lucas (client mobile,
   #99) et Thiago (base)
@@ -209,8 +210,8 @@ Options écartées, pour ce projet :
     peut dépasser les 300 ms d'une vérification : `oidc` passerait alors en `timeout` par intermittence. À mesurer
     dans #80, avec un vrai client Google.
 - **Neutres :**
-  - confirmation d'un compte créé par OIDC : son adresse est toujours vérifiée par le fournisseur, #79 pourra donc le
-    marquer confirmé dès sa création. Tant que #79 n'est pas fait, aucun compte local n'est vérifié à la connexion ;
+  - confirmation d'un compte créé par OIDC : son adresse est toujours vérifiée par le fournisseur, il est donc
+    confirmé dès sa création (ADR 0030) ;
   - rattachement d'une identité à un compte déjà connecté, et retrait du dernier moyen de connexion : #81 ;
   - limite des tentatives (#196) : les opérations déclarent `429`, comme la connexion par mot de passe ;
   - le client OAuth Google de la connexion est dans un projet Google Cloud séparé de celui de Gmail et de Calendar,

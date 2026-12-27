@@ -14,7 +14,7 @@ import (
 	"area/server/internal/auth"
 )
 
-// Store keeps accounts and sessions in memory. It is safe for concurrent
+// Store keeps accounts, confirmation links and sessions in memory. It is safe for concurrent
 // use. Its zero value is not ready: use NewStore.
 type Store struct {
 	mu       sync.Mutex
@@ -30,6 +30,9 @@ type identityKey struct{ issuer, subject string }
 type account struct {
 	auth.Account
 	passwordHash string
+	confirmed    bool
+	// confirmation is the link of an account to confirm.
+	confirmation auth.Confirmation
 }
 
 var _ auth.Store = (*Store)(nil)
@@ -43,26 +46,77 @@ func NewStore() *Store {
 	}
 }
 
-func (s *Store) CreateAccount(_ context.Context, email, passwordHash string) (auth.Account, error) {
+func (s *Store) Register(_ context.Context, email, passwordHash string, confirmation auth.Confirmation) (auth.Account, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := strings.ToLower(email)
-	if _, taken := s.accounts[key]; taken {
+	previous, exists := s.accounts[key]
+	if exists && previous.confirmed {
 		return auth.Account{}, auth.ErrEmailTaken
 	}
 	created := auth.Account{ID: uuid.New(), Email: email, CreatedAt: time.Now().UTC()}
-	s.accounts[key] = account{Account: created, passwordHash: passwordHash}
+	if exists {
+		created.ID = previous.ID
+	}
+	s.accounts[key] = account{Account: created, passwordHash: passwordHash, confirmation: confirmation}
 	return created, nil
 }
 
-func (s *Store) Credentials(_ context.Context, email string) (auth.Account, string, error) {
+func (s *Store) PasswordToConfirm(_ context.Context, tokenHash auth.TokenHash, now time.Time) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, ok := s.toConfirm(tokenHash, now)
+	if !ok {
+		return "", auth.ErrNotFound
+	}
+	return s.accounts[key].passwordHash, nil
+}
+
+func (s *Store) ConfirmAccount(_ context.Context, tokenHash auth.TokenHash, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key, ok := s.toConfirm(tokenHash, now)
+	if !ok {
+		return auth.ErrNotFound
+	}
+	found := s.accounts[key]
+	found.confirmed, found.confirmation = true, auth.Confirmation{}
+	s.accounts[key] = found
+	return nil
+}
+
+// toConfirm returns the key of the account that the link of tokenHash
+// confirms at now. The caller holds the lock.
+func (s *Store) toConfirm(tokenHash auth.TokenHash, now time.Time) (string, bool) {
+	for key, found := range s.accounts {
+		if !found.confirmed && found.confirmation.TokenHash == tokenHash && found.confirmation.ExpiresAt.After(now) {
+			return key, true
+		}
+	}
+	return "", false
+}
+
+func (s *Store) ReplaceConfirmation(_ context.Context, email string, confirmation auth.Confirmation) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := strings.ToLower(email)
+	found, ok := s.accounts[key]
+	if !ok || found.confirmed {
+		return "", auth.ErrNotFound
+	}
+	found.confirmation = confirmation
+	s.accounts[key] = found
+	return found.Email, nil
+}
+
+func (s *Store) Credentials(_ context.Context, email string) (auth.Credentials, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	found, ok := s.accounts[strings.ToLower(email)]
 	if !ok {
-		return auth.Account{}, "", auth.ErrNotFound
+		return auth.Credentials{}, auth.ErrNotFound
 	}
-	return found.Account, found.passwordHash, nil
+	return auth.Credentials{Account: found.Account, PasswordHash: found.passwordHash, Confirmed: found.confirmed}, nil
 }
 
 func (s *Store) AccountByIdentity(_ context.Context, issuer, subject string) (auth.Account, error) {
@@ -87,7 +141,7 @@ func (s *Store) CreateAccountWithIdentity(_ context.Context, identity auth.Ident
 		return auth.Account{}, auth.ErrEmailTaken
 	}
 	created := auth.Account{ID: uuid.New(), Email: identity.Email, CreatedAt: time.Now().UTC()}
-	s.accounts[key] = account{Account: created}
+	s.accounts[key] = account{Account: created, confirmed: true}
 	s.identities[identityID] = key
 	return created, nil
 }

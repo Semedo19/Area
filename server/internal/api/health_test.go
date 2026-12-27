@@ -37,7 +37,7 @@ func (f *fakeHealth) Run(context.Context) ([]health.Result, bool) { return f.res
 func serveHealth(t *testing.T, checker api.Health) *httptest.ResponseRecorder {
 	t.Helper()
 	discard := slog.New(slog.DiscardHandler)
-	accounts := auth.NewService(authtest.NewStore(), discard)
+	accounts := auth.NewService(authtest.NewStore(), mailbox, authtest.Inline{}, discard)
 	links := subscriptions.NewService(subscriptionstest.NewStore(), &fakeLinker{}, publicURL, webOrigin)
 	flows := workflows.NewService(workflowstest.NewStore(), &fakeCatalogue{}, discard)
 	server := api.NewServer(accounts, links, flows, runs.NewService(runstest.NewStore()), &fakeAbout{}, checker, nil, webOrigin, discard)

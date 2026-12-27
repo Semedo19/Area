@@ -68,7 +68,7 @@ func validateRegistration(email, password string) *ValidationError {
 // validEmail accepts a bare address of RFC 5322, as net/mail reads it, of at
 // most MaxEmailLength characters: "a@example.com", not "A <a@example.com>"
 // nor " a@example.com". Whether the mailbox exists is the job of the
-// confirmation link (#79).
+// confirmation link (ADR 0030).
 func validEmail(email string) bool {
 	if utf8.RuneCountInString(email) > MaxEmailLength {
 		return false
