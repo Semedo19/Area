@@ -1,6 +1,6 @@
 # 0025. Identité visuelle : logo Relais, encre et accent indigo
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-27 (#293)
 - **Date :** 2026-12-15
 - **Décideurs :** Guillaume (client web), à valider par Lucas (client mobile), Orion et Thiago
 - **Relations :** remplace la partie « couleurs » de l'ADR 0021 : le web n'emprunte plus les couleurs du mobile, les
@@ -73,3 +73,6 @@ Mise en œuvre :
   Guillaume avec l'équipe.
 - Page d'accueil et en-tête refaits sur la branche de #96, vérifiés dans Chrome en clair, en sombre et à 390 px de
   large, sans erreur.
+- Toutes les pages du web (13 écrans, dont le builder avec une condition), vérifiées le 25/12/2026 sur une stack
+  lancée depuis la branche de #293, en 390, 820 et 1440 px de large : aucune ne déborde en largeur (#293, « Comment
+  vérifier »).

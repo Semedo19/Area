@@ -49,13 +49,31 @@ export const OPEN_URL = new InjectionToken<(url: string) => void>('OPEN_URL', {
   styles: `
     :host {
       display: grid;
-      gap: 0.5rem;
-      margin-top: 1rem;
+      gap: 0.75rem;
+      margin-top: 1.25rem;
     }
+    /* « ou » between two hairlines, as the rest of the identity separates things. */
     .or {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
       margin: 0;
-      text-align: center;
-      color: var(--mat-sys-on-surface-variant);
+      font: var(--mat-sys-body-medium);
+      color: var(--area-muted);
+    }
+    .or::before,
+    .or::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--area-hairline);
+    }
+    .oidc {
+      width: 100%;
+      min-height: 44px;
+    }
+    .form-error {
+      margin: 0;
     }
     .form-error:empty {
       display: none;
