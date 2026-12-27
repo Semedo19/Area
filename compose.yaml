@@ -1,6 +1,10 @@
 services:
   db:
     image: postgres:17.12-trixie
+    # Without terse, the log of a row that a constraint refuses quotes the
+    # whole row in its DETAIL: for subscription, the delegated tokens
+    # (SEC-CRYPTO). The message still names the constraint and the table.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
