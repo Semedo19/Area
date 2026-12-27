@@ -54,7 +54,7 @@
 
 | Option | Pour | Contre |
 | ------ | ---- | ------ |
-| **Remplacer l'inscription (`201`)** | personne ne bloque l'adresse d'un autre ; une faute dans le mot de passe se corrige en s'inscrivant de nouveau | la dernière inscription gagne, quel que soit son auteur |
+| **Remplacer l'inscription (`201`)** | personne n'empêche un autre de s'inscrire avec sa propre adresse ; une faute dans le mot de passe se corrige en s'inscrivant de nouveau | la dernière inscription gagne, quel que soit son auteur |
 | Garder `409` | contrat inchangé | adresse bloquée pour toujours, sans moyen de la reprendre |
 | Remplacer après expiration du lien | protège la première inscription pendant 24 h | son propriétaire attend, et chaque renvoi du lien prolonge le blocage |
 
@@ -126,8 +126,9 @@
 
 - **Positives :**
   - une adresse confirmée appartient à quelqu'un qui en lit les messages ;
-  - personne ne prend ni ne bloque l'adresse d'un autre en s'inscrivant avec : le tiers ne reçoit pas le lien, et le
-    propriétaire ne peut pas confirmer le mot de passe du tiers ;
+  - personne ne prend l'adresse d'un autre en s'inscrivant avec : le tiers ne reçoit pas le lien, et le propriétaire
+    ne peut pas confirmer le mot de passe du tiers. Le propriétaire peut toujours s'inscrire avec un mot de passe,
+    mais pas se connecter avec Google (voir plus bas) ;
   - le parcours complet se rejoue sur un clone neuf, sans compte chez un fournisseur.
 - **Négatives :**
   - **un e-mail peut se perdre en silence.** API arrêtée brutalement, file pleine ou serveur SMTP en panne :
@@ -137,6 +138,10 @@
   - **la dernière inscription gagne.** Si un tiers s'inscrit avec l'adresse de quelqu'un juste après lui, le lien du
     propriétaire ne vaut plus, et son mot de passe est refusé avec un nouveau lien : il doit s'inscrire de nouveau. Un
     tiers qui recommence sans cesse peut donc le gêner, tant que la limite des tentatives (#196) manque.
+  - **un compte jamais confirmé bloque la connexion avec Google.** Si un tiers s'inscrit avec l'adresse de quelqu'un
+    sans la confirmer, la première connexion du propriétaire avec Google reçoit `409 email_already_registered` (ADR
+    0029), et le message lui parle d'un mot de passe qu'il n'a pas choisi. Il s'en sort en s'inscrivant lui-même. Ce
+    que doit faire Google dans ce cas relève de #81.
   - **une étape de plus** : le mot de passe est saisi à l'inscription, à la confirmation, puis à la connexion.
   - **n'importe qui peut faire envoyer des e-mails** à une adresse non confirmée, tant que la limite des tentatives
     (#196) manque.
@@ -147,8 +152,6 @@
   - Mailpit démarre aussi en production, où il ne reçoit rien si `SMTP_HOST` désigne un vrai serveur. Le choix du
     fournisseur revient à #113 ;
   - une panne SMTP n'apparaît pas dans `/health` (ADR 0026) : le produit tourne, seules les inscriptions attendent ;
-  - une identité Google dont l'adresse porte un compte local jamais confirmé reçoit toujours
-    `409 email_already_registered` (ADR 0029). Le rattachement relève de #81 ;
   - rien ne purge encore les comptes jamais confirmés : durée à fixer avec l'inventaire SEC-GDPR (#126).
 
 ## Sources
