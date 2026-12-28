@@ -1,6 +1,6 @@
 # 0030. Confirmation d'un compte par un lien envoyé par e-mail
 
-- **Statut :** Accepté le 2026-12-26 (#289)
+- **Statut :** Accepté le 2026-12-26 (#289) ; complété par l'ADR 0032 : limite des e-mails envoyés
 - **Date :** 2026-12-23
 - **Décideurs :** Orion (proposition et choix, #79), à valider par Thiago (base, compose), Guillaume (client web) et
   Lucas (client mobile)
@@ -137,14 +137,14 @@
     de plus au worker.
   - **la dernière inscription gagne.** Si un tiers s'inscrit avec l'adresse de quelqu'un juste après lui, le lien du
     propriétaire ne vaut plus, et son mot de passe est refusé avec un nouveau lien : il doit s'inscrire de nouveau. Un
-    tiers qui recommence sans cesse peut donc le gêner, tant que la limite des tentatives (#196) manque.
+    tiers qui recommence peut donc le gêner, dans la limite de 10 inscriptions par heure et par adresse (ADR 0032).
   - **un compte jamais confirmé bloque la connexion avec Google.** Si un tiers s'inscrit avec l'adresse de quelqu'un
     sans la confirmer, la première connexion du propriétaire avec Google reçoit `409 email_already_registered` (ADR
     0029), et le message lui parle d'un mot de passe qu'il n'a pas choisi. Il s'en sort en s'inscrivant lui-même. Ce
     que doit faire Google dans ce cas relève de #81.
   - **une étape de plus** : le mot de passe est saisi à l'inscription, à la confirmation, puis à la connexion.
-  - **n'importe qui peut faire envoyer des e-mails** à une adresse non confirmée, tant que la limite des tentatives
-    (#196) manque.
+  - **n'importe qui peut faire envoyer des e-mails** à une adresse non confirmée, dans la limite de 30 par heure
+    (ADR 0032).
   - **une langue parfois fausse** : celle du navigateur, si le client web n'envoie pas celle de son interface.
   - **deux variables de plus à donner** : un `.env` écrit avant cet ADR ne lance plus la stack, `docker compose`
     nomme la variable absente.
