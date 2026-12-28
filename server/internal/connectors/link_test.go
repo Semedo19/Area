@@ -44,6 +44,11 @@ func fakeProvider(t *testing.T) (*httptest.Server, *url.Values) {
 			_, _ = io.WriteString(w, `{"access_token":"at-1","refresh_token":"rt-1","expires_in":3600,"token_type":"bearer"}`)
 		case "forever":
 			_, _ = io.WriteString(w, `{"access_token":"at-2","token_type":"bearer","scope":"public_repo"}`)
+		case "all-scopes":
+			// The order of the scopes does not matter.
+			_, _ = io.WriteString(w, `{"access_token":"at-3","token_type":"Bearer","scope":"mail.send mail.read"}`)
+		case "one-scope":
+			_, _ = io.WriteString(w, `{"access_token":"at-4","token_type":"Bearer","scope":"mail.read"}`)
 		case "github-wrong":
 			// GitHub answers its errors in a 200.
 			_, _ = io.WriteString(w, `{"error":"bad_verification_code"}`)
@@ -172,7 +177,7 @@ func (s *fakeStore) Renew(ctx context.Context, userID uuid.UUID, service string,
 	return sub, true, nil
 }
 
-// linkRouter serves the internal API with github and discord linked through
+// linkRouter serves the internal API with github, discord and gmail linked through
 // provider, and gitlab listed without its client.
 func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http.Handler {
 	t.Helper()
@@ -184,6 +189,10 @@ func linkRouter(t *testing.T, tokenURL string, pkce bool, store *fakeStore) http
 		"discord": {
 			AuthorizeURL: "https://discord.example/authorize", TokenURL: tokenURL, Scopes: []string{"bot"},
 			AddsBot: true, ClientID: "area-client", ClientSecret: secret.New("area-secret"),
+		},
+		"gmail": {
+			AuthorizeURL: "https://google.example/authorize", TokenURL: tokenURL, Scopes: []string{"mail.read", "mail.send"},
+			PKCE: pkce, PartialGrant: true, ClientID: "area-client", ClientSecret: secret.New("area-secret"),
 		},
 		"gitlab": {AuthorizeURL: "https://gitlab.example/authorize", TokenURL: tokenURL},
 	}
@@ -417,6 +426,40 @@ func TestLinkSubscriptionRefusesABotWithoutServer(t *testing.T) {
 			if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "provider_unavailable") {
 				t.Fatalf("got %d %s, want 502 provider_unavailable", rec.Code, rec.Body)
 			}
+			if len(store.linked) != 0 {
+				t.Fatalf("recorded %+v, want nothing", store.linked)
+			}
+		})
+	}
+}
+
+// Google lets the user grant only some of the scopes. Such a link is refused,
+// and nothing is recorded: otherwise the nodes that need the others would
+// fail at each run (#87). An answer without scopes granted them all.
+func TestLinkSubscriptionRefusesAPartialGrant(t *testing.T) {
+	tests := []struct {
+		code   string
+		status int
+	}{
+		{"all-scopes", http.StatusOK},
+		{"good", http.StatusOK},
+		{"one-scope", http.StatusBadRequest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.code, func(t *testing.T) {
+			provider, _ := fakeProvider(t)
+			store := &fakeStore{}
+			router := linkRouter(t, provider.URL, true, store)
+
+			rec := post(t, router, "/internal/subscriptions/gmail/link", linkBody(userID, tt.code, verifier, callbackURI))
+
+			if tt.status == http.StatusOK {
+				if rec.Code != http.StatusOK || len(store.linked) != 1 {
+					t.Fatalf("got %d %s, %d recorded, want a link", rec.Code, rec.Body, len(store.linked))
+				}
+				return
+			}
+			wantError(t, rec, tt.status, connectorsapi.InternalErrorCodeCodeRejected)
 			if len(store.linked) != 0 {
 				t.Fatalf("recorded %+v, want nothing", store.linked)
 			}

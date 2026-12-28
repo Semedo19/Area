@@ -62,6 +62,10 @@ func (s *Server) LinkSubscription(ctx context.Context, request connectorsapi.Lin
 
 	tokens, err := provider.exchange(ctx, s.client, body.Code, body.CodeVerifier, body.RedirectUri, s.now())
 	switch {
+	case errors.Is(err, errScopeMissing):
+		s.logger.InfoContext(ctx, "link: the user did not grant every scope", slog.String("service", request.Service))
+		return connectorsapi.LinkSubscription400JSONResponse(failure(connectorsapi.InternalErrorCodeCodeRejected,
+			"the user did not grant every permission")), nil
 	case errors.Is(err, errCodeRejected), errors.Is(err, errRequestRejected):
 		// A request refused at the link is answered as before #82: the user
 		// may try again, and nothing is stored.
