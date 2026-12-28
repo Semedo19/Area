@@ -4,11 +4,11 @@
   relie plus rien, le client termine la liaison avec sa propre session ; OAuth App ou GitHub App tranché par l'ADR
   0019 ; complété par l'ADR 0013 : un `401` après le renouvellement, ou sur un jeton qu'on ne peut pas renouveler, met
   aussi la Subscription « à reconnecter » ; algorithme de hachage des mots de passe tranché par l'ADR 0020 (Argon2id) ;
-  chiffrement des jetons délégués au repos tranché par l'ADR 0027 (AES-256-GCM, clé des seuls connecteurs) ; fin du flux
-  OIDC et remise de la session au mobile tranchées par l'ADR 0029 (le client termine, `state` lié au client qui a lancé
-  le flux) ; modifié par l'ADR 0029 sur un point : une adresse que Google n'a pas vérifiée (`email_verified`) est
-  refusée à la connexion OIDC, au lieu de créer un compte à confirmer ; confirmation des comptes locaux tranchée par
-  l'ADR 0030 (lien à usage unique, envoyé par l'API)
+  chiffrement des jetons délégués au repos tranché par l'ADR 0027 (AES-256-GCM, clé des seuls connecteurs), et la
+  rotation de leur clé par l'ADR 0031 ; fin du flux OIDC et remise de la session au mobile tranchées par l'ADR 0029 (le
+  client termine, `state` lié au client qui a lancé le flux) ; modifié par l'ADR 0029 sur un point : une adresse que
+  Google n'a pas vérifiée (`email_verified`) est refusée à la connexion OIDC, au lieu de créer un compte à confirmer ;
+  confirmation des comptes locaux tranchée par l'ADR 0030 (lien à usage unique, envoyé par l'API)
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -225,7 +225,7 @@ Options écartées, pour ce projet :
     doivent afficher les Subscriptions « à reconnecter » et les workflows en pause.
 - **Neutres :**
   - algorithme de hachage des mots de passe : Argon2id, tranché par l'ADR 0020 ; confirmation des comptes locaux : ADR 0030 ;
-  - chiffrement des jetons : tranché par l'ADR 0027 ; rotation de la clé : #107 ;
+  - chiffrement des jetons : tranché par l'ADR 0027 ; rotation de la clé : tranchée par l'ADR 0031 ;
   - OAuth App ou GitHub App, bot Discord : tranchés par l'ADR 0019 (#26) ;
   - remise de la session OIDC au client mobile : tranchée par l'ADR 0029 (secret de liaison dans le corps, session
     rendue comme par `POST /auth/token`) ;

@@ -1,6 +1,7 @@
 # 0027. Jetons délégués chiffrés au repos : AES-256-GCM, clé dans l'environnement des connecteurs
 
-- **Statut :** Accepté le 2026-12-17 (#263)
+- **Statut :** Accepté le 2026-12-17 (#263) ; rotation de la clé tranchée par l'ADR 0031 (commande dédiée,
+  `TOKEN_ENCRYPTION_KEY_PREVIOUS`)
 - **Date :** 2026-12-17
 - **Décideurs :** Orion (proposition et choix, #75), à valider par Thiago (base, migrations, connecteurs) et Lucas
   (SYS-SECRETS)
@@ -8,10 +9,10 @@
   obligerait à garder deux lectures, ou à faire relier chaque service. La clé ajoute un secret au `.env`, dont la perte
   rend tous les jetons illisibles. La réponse à un jeton illisible fixe ce que l'ADR 0013 fait d'un run et d'une
   Subscription, donc ce que voit l'utilisateur.
-- **Relations :** cet ADR **tranche un point laissé ouvert** par l'ADR 0008 (« chiffrement des jetons et rotation de
-  la clé : #75 et #107 ») pour le chiffrement ; la rotation reste à #107. Il **complète** l'ADR 0013 : un jeton que
-  les connecteurs ne peuvent pas déchiffrer. Il applique l'ADR 0005 (« seuls les connecteurs reçoivent la clé de
-  chiffrement des jetons ») et l'ADR 0002 (chiffrement côté application, dans une colonne `bytea`).
+- **Relations :** cet ADR **tranche un point laissé ouvert** par l'ADR 0008 (« chiffrement des jetons et rotation de la
+  clé : #75 et #107 ») pour le chiffrement ; la rotation est tranchée par l'ADR 0031. Il **complète** l'ADR 0013 : un
+  jeton que les connecteurs ne peuvent pas déchiffrer. Il applique l'ADR 0005 (« seuls les connecteurs reçoivent la clé
+  de chiffrement des jetons ») et l'ADR 0002 (chiffrement côté application, dans une colonne `bytea`).
 
 ## Contexte
 
@@ -118,8 +119,8 @@
 - **jetons en clair existants** : la migration 00018 les met à `NULL`, avec `access_token_expires_at`, et passe
   `needs_reconnect` les Subscriptions qui en avaient un. Leurs workflows sont en pause jusqu'à la nouvelle liaison
   (ADR 0008, ADR 0010). La clé n'est jamais donnée à `migrate`.
-- **rotation** : hors de cette décision (#107). Le format la prépare : l'identifiant choisit la clé qui déchiffre, et
-  `substring(access_token from 2 for 4)` compte en SQL les lignes de chaque clé.
+- **rotation** : hors de cette décision, tranchée par l'ADR 0031. Le format la prépare : l'identifiant choisit la clé
+  qui déchiffre, et `substring(access_token from 2 for 4)` compte en SQL les lignes de chaque clé.
 
 ### Preuve
 
@@ -194,7 +195,7 @@ Options écartées, pour ce projet :
     les heures. Mille utilisateurs avec trois services qui se renouvellent font environ 72 000 chiffrements par jour,
     soit plus de 150 ans avant la limite : bien au-delà de ce projet, mais une raison de plus pour la rotation.
 - **Neutres :**
-  - rotation de la clé et contrôle des logs d'un run complet : #107 ; note de preuve terminée par #108 ;
+  - rotation de la clé : ADR 0031 ; contrôle des logs d'un run complet : #107 ; note de preuve terminée par #108 ;
   - `refresh_token` est chiffré à l'écriture ; il sera déchiffré quand le renouvellement arrivera avec les services
     Google et Spotify ;
   - Discord, relié sans jeton d'utilisateur (ADR 0019), n'a rien à chiffrer : `subscription.account` reste en clair,

@@ -1,6 +1,10 @@
 services:
   db:
     image: postgres:17.12-trixie
+    # Without terse, the log of a row that a constraint refuses quotes the
+    # whole row in its DETAIL: for subscription, the delegated tokens
+    # (SEC-CRYPTO). The message still names the constraint and the table.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
@@ -136,6 +140,8 @@ services:
       # The key of the delegated tokens in the database (ADR 0027): given to
       # this service only.
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:?set TOKEN_ENCRYPTION_KEY in .env}
+      # Only while that key is rotated: the one it replaces (ADR 0031).
+      TOKEN_ENCRYPTION_KEY_PREVIOUS: ${TOKEN_ENCRYPTION_KEY_PREVIOUS:-}
       # Optional: the OAuth App of GitHub (ADR 0019). Unset, GitHub cannot be
       # linked.
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}

@@ -20,7 +20,22 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(command(os.Args[1:]))
+}
+
+// command runs the service, or the task that the first argument names, and
+// returns the process exit code. An unknown argument is refused: a mistyped
+// rotation must not start a second service instead.
+func command(args []string) int {
+	switch {
+	case len(args) == 0:
+		return run()
+	case len(args) == 1 && args[0] == rotateArg:
+		return runRotation()
+	default:
+		logging.New(os.Stdout, slog.LevelInfo).Error("unknown arguments: the only command is " + rotateArg)
+		return exitUsage
+	}
 }
 
 // run assembles the service and returns the process exit code.
@@ -62,12 +77,11 @@ func run() int {
 
 	// Only this service holds the key of the delegated tokens (ADR 0005,
 	// ADR 0027). Its id, not the key, tells which key seals the tokens.
-	tokenKey, err := tokencrypt.NewKey([]byte(cfg.TokenKey.Reveal()))
+	tokens, err := newCipher(cfg, logger)
 	if err != nil {
 		logger.Error("cannot start", slog.Any("error", err))
 		return 1
 	}
-	logger.Info("delegated tokens encrypted at rest", slog.String("key_id", tokenKey.ID()))
 
 	pool, err := database.Open(ctx, cfg.Database)
 	if err != nil {
@@ -83,11 +97,35 @@ func run() int {
 	// The nodes call GitHub and Spotify with the token of their user, Discord with the
 	// token of the bot, in the server of their user (#214).
 	credentials := connectors.NewCredentials(cfg.DiscordBotToken)
-	server := connectors.NewServer(registry, providers, credentials, connectors.NewPostgresStore(pool, tokencrypt.New(tokenKey)), client, logger)
+	server := connectors.NewServer(registry, providers, credentials, connectors.NewPostgresStore(pool, tokens), client, logger)
 
 	if err := connectors.Run(ctx, cfg.Port, connectors.NewCallers(cfg.CallerTokens), server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1
 	}
 	return 0
+}
+
+// newCipher returns the cipher of the delegated tokens, with the key that is
+// being replaced if there is one (ADR 0031), and logs the ids of its keys.
+func newCipher(cfg config.Connectors, logger *slog.Logger) (*tokencrypt.Cipher, error) {
+	current, err := tokencrypt.NewKey([]byte(cfg.TokenKey.Reveal()))
+	if err != nil {
+		return nil, err
+	}
+	tokens := tokencrypt.New(current)
+	logger.Info("delegated tokens encrypted at rest", slog.String("key_id", current.ID()))
+	if cfg.PreviousTokenKey.Reveal() == "" {
+		return tokens, nil
+	}
+	previous, err := tokencrypt.NewKey([]byte(cfg.PreviousTokenKey.Reveal()))
+	if err != nil {
+		return nil, err
+	}
+	if tokens, err = tokens.WithPrevious(previous); err != nil {
+		return nil, err
+	}
+	logger.Info("key rotation in progress: the previous key still opens the delegated tokens",
+		slog.String("previous_key_id", previous.ID()))
+	return tokens, nil
 }

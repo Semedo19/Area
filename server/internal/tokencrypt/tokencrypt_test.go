@@ -169,6 +169,49 @@ func TestOpenRefusesATokenOfAnotherKey(t *testing.T) {
 	}
 }
 
+// During a rotation (ADR 0031), the previous key opens what it sealed and
+// seals nothing any more; an altered token is told apart as before.
+func TestWithPreviousOpensWithBothKeysAndSealsWithTheCurrentOne(t *testing.T) {
+	previous, current := testKey(t, 1), testKey(t, 2)
+	old := seal(t, tokencrypt.New(previous), tokenCanary, at)
+
+	c, err := tokencrypt.New(current).WithPrevious(previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.Open(old, at); err != nil || got.Reveal() != tokenCanary {
+		t.Fatalf("Open(sealed with the previous key) = %v; want the token", err)
+	}
+	fresh := seal(t, c, tokenCanary, at)
+	if !bytes.Equal(fresh[1:5], current.IDBytes()) || c.CurrentKey().ID() != current.ID() {
+		t.Fatalf("sealed with the key %x, want the current one, %s", fresh[1:5], current.ID())
+	}
+	if got, err := tokencrypt.New(current).Open(fresh, at); err != nil || got.Reveal() != tokenCanary {
+		t.Fatalf("Open() with the current key alone = %v; want the token", err)
+	}
+
+	for i := range old {
+		altered := bytes.Clone(old)
+		altered[i] ^= 0x01
+		wantRefused(t, c, altered, at, tokencrypt.ErrAltered)
+	}
+	wantRefused(t, c, seal(t, tokencrypt.New(testKey(t, 3)), tokenCanary, at), at, tokencrypt.ErrUnknownKey)
+}
+
+// WithPrevious leaves the cipher it is called on as it was, and refuses a
+// key whose id is taken: the id must tell which key sealed a token.
+func TestWithPreviousRefusesTheCurrentKey(t *testing.T) {
+	c := tokencrypt.New(testKey(t, 2))
+
+	if _, err := c.WithPrevious(testKey(t, 2)); err == nil {
+		t.Error("WithPrevious(the current key) was accepted")
+	}
+	if _, err := c.WithPrevious(testKey(t, 1)); err != nil {
+		t.Fatal(err)
+	}
+	wantRefused(t, c, seal(t, tokencrypt.New(testKey(t, 1)), tokenCanary, at), at, tokencrypt.ErrUnknownKey)
+}
+
 // The format of version 1 keeps opening: tokens already stored must stay
 // readable by the next versions of the code. The value was sealed once with
 // the key of 32 bytes 0x07.
