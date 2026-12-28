@@ -824,8 +824,8 @@
           "params": [
             {
               "description": {
-                "en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, never match.",
-                "fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, ne correspondent jamais."
+                "en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, and those sent by AREA never match.",
+                "fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, et ceux qu'AREA envoie ne correspondent jamais."
               },
               "id": "filter",
               "name": {

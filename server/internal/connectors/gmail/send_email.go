@@ -156,6 +156,7 @@ func message(to, subject, body string) ([]byte, error) {
 		// No vacation responder should answer it, which could start the
 		// workflow again (RFC 3834).
 		{"Auto-Submitted", "auto-generated"},
+		{reactionHeader, "gmail.send_email"},
 		{"MIME-Version", "1.0"},
 		{"Content-Type", "text/plain; charset=utf-8"},
 		{"Content-Transfer-Encoding", "quoted-printable"},

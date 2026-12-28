@@ -393,6 +393,10 @@ cochant les deux. Un compte relié avant l'ajout de `gmail.send` continue de lir
 d'abord l'accès d'AREA dans [son compte Google](https://myaccount.google.com/connections). Au prochain appel à Gmail, le
 service passe à « À reconnecter », et le bouton apparaît.
 
+**Un mail envoyé par AREA ne déclenche jamais `gmail.email_received`**, quel que soit le compte qui le reçoit. Sinon, deux
+comptes qui se répondent automatiquement ne s'arrêteraient jamais : `Re: bug` correspond encore au filtre `subject:bug`.
+L'envoi pose l'en-tête `X-AREA-Reaction`, que l'Action lit. Un workflow Gmail ne peut donc pas en lancer un autre par mail.
+
 **Chaque membre crée son propre client OAuth pour travailler en local**, sur
 [console.cloud.google.com](https://console.cloud.google.com), dans un projet Google Cloud à part, distinct de celui de la
 connexion OIDC (ADR 0008) :

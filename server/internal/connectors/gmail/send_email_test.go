@@ -145,8 +145,8 @@ func TestSendEmailAddsNoHeaderFromItsParameters(t *testing.T) {
 		t.Fatalf("Execute: %v", err)
 	}
 	header, subject, body := delivered(t, requests)
-	if len(header) != 6 || header.Get("Bcc") != "" {
-		t.Errorf("headers = %v, want the 6 of the node", header)
+	if len(header) != 7 || header.Get("Bcc") != "" {
+		t.Errorf("headers = %v, want the 7 of the node", header)
 	}
 	if subject != "bug Bcc: mallory@example.com hidden" {
 		t.Errorf("Subject = %q, want it on one line", subject)

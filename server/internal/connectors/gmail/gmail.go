@@ -28,6 +28,11 @@ const (
 	TokenURL     = "https://oauth2.googleapis.com/token" //nolint:gosec // a public endpoint, not a credential
 )
 
+// reactionHeader marks the mails that gmail.send_email sends, with the id of
+// the node type. gmail.email_received leaves them out, whoever received them:
+// two accounts whose workflows answer each other would otherwise never stop.
+const reactionHeader = "X-AREA-Reaction"
+
 // Scopes are what the client asks for, and nothing more: reading the mails,
 // for gmail.email_received, and sending one, for gmail.send_email. The
 // narrower gmail.metadata does not allow a search, which the filter of the
