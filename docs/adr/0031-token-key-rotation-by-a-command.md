@@ -1,6 +1,6 @@
 # 0031. Rotation de la clé des jetons par une commande des connecteurs, avec deux clés pendant la rotation
 
-- **Statut :** Proposé
+- **Statut :** Accepté le 2026-12-28 (#295)
 - **Date :** 2026-12-25
 - **Décideurs :** Orion (proposition et choix, #107), à valider par Thiago (base, connecteurs, déploiement) et Lucas
   (SYS-SECRETS, SYS-BACKUP)

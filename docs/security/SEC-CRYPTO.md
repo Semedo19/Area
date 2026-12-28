@@ -4,7 +4,7 @@ Note de preuve de la feature SEC-CRYPTO, au format de `docs/subject/project/area
 complète tâche par tâche : #74 montre ce que la base exposait avant le chiffrement, #75 chiffre les jetons, #107 outille
 la rotation de clé et contrôle les logs d'un run, #108 termine la note.
 
-État au 25/12/2026 : sections 1 à 4 écrites sur l'état avant chiffrement (#74), sections 5 et 6 sur le chiffrement
+État au 28/12/2026 : sections 1 à 4 écrites sur l'état avant chiffrement (#74), sections 5 et 6 sur le chiffrement
 (#75), rotation (§5.2, §6.6) et contrôle des logs (§6.7) écrits par #107 ; limites (§7) à venir avec #108.
 
 ## 1. Feature
@@ -21,7 +21,7 @@ Critères d'acceptation du sujet (`area-additional_features.pdf`) et où les obs
 | Ce qu'un dump exposait avant le chiffrement, données sensibles identifiées | §3, §4 | fait (#74) |
 | Jetons tiers chiffrés au repos par un chiffrement authentifié ; l'évaluateur lit du chiffré en base | §5, §6.1 à §6.2 | fait (#75) |
 | Clé hors du code, du dépôt et de la base ; sa mise en place documentée | §5.1, §6.5 | fait (#75) |
-| Aucun jeton, en clair ou chiffré, dans les logs d'un run complet | §6.7 | test automatique fait (#107) ; relevé sur un vrai run à ajouter |
+| Aucun jeton, en clair ou chiffré, dans les logs d'un run complet | §6.7 | fait (#107) |
 | Rotation de clé documentée, avec le sort des données chiffrées par l'ancienne clé | §5.2, §6.6 | fait (#107) |
 | Un jeton dont l'évaluateur modifie un octet est détecté et refusé | §5, §6.3 | fait (#75) |
 
@@ -486,6 +486,24 @@ ancienne clé égale à la nouvelle
 code 1
 ```
 
+**Sur un vrai jeton.** Relevé le 28/12/2026, sur une Subscription GitHub active, reliée par la page de consentement de
+GitHub et utilisée par le workflow du §6.7 :
+
+```text
+avant : 301b7b25|1
+étape 3
+{"level":"INFO","msg":"key rotation complete: the previous key can be withdrawn","resealed":1,"altered":0,"remaining":0}
+code 0
+après : 30bed25d|1
+étape 4, ancienne clé retirée, connecteurs redémarrés
+{"level":"INFO","msg":"delegated tokens encrypted at rest","key_id":"30bed25d"}
+{"level":"INFO","msg":"request served","method":"POST","route":"POST /internal/actions/poll","status":200,"duration_ms":578.69}
+```
+
+La dernière ligne est la première interrogation de GitHub après le retrait de l'ancienne clé : les connecteurs lisent le
+jeton avec la nouvelle seule, et GitHub l'accepte. La Subscription est restée `active`, sans nouvelle liaison. Une
+seconde issue, ouverte ensuite, a été détectée et commentée par le même workflow (run `succeeded`).
+
 ### 6.7 Logs d'un run complet
 
 Un jeton peut fuir dans un log en clair, mais aussi chiffré : le critère interdit les deux. Le contrôle cherche donc le
@@ -516,7 +534,20 @@ service Go écrit des octets).
    grep -c -E 'gho_|67686f5f|Z2hvX' "$logs"
    ```
 
-4. Refaire le contrôle après une rotation (§5.2), avec les logs de la commande.
+4. Refaire le contrôle après une rotation (§5.2), avec les logs de la commande. Recréer un conteneur efface ses logs :
+   les garder avant chaque redémarrage de la procédure, et chercher aussi les chiffrés d'avant la rotation.
+
+Relevé le 28/12/2026, avec `LOG_LEVEL=debug` et un vrai compte GitHub : liaison, puis issue ouverte sur un dépôt public,
+détectée et commentée par le workflow (run `succeeded`), rotation du §6.6, et seconde issue commentée de la même façon.
+
+| Logs | Réactions exécutées | Motifs cherchés | Chiffrés trouvés | `gho_`, `67686f5f`, `Z2hvX` trouvés |
+| ---- | ------------------- | --------------- | ---------------- | ----------------------------------- |
+| tous les conteneurs, après le premier run | 1 | 2 | 0 | 0 |
+| les mêmes, plus la rotation et le second run | 2 | 4 | 0 | 0 |
+
+Le secret du client OAuth, les deux clés de chiffrement et les jetons de l'API interne, cherchés de la même façon, n'y
+sont pas non plus. Les lignes de `run`, `run_step` et `river_job` laissées par les deux runs ne contiennent aucun jeton.
+Pour vérifier la recherche elle-même, un chiffré et un `gho_` ajoutés à une copie de ces logs sont bien trouvés.
 
 `TestNoTokenInTheLogsOfARun` (`server/internal/database/run_logs_test.go`) le rejoue à chaque contribution, au niveau
 `debug`, avec les vrais connecteurs, planificateur et worker, sur une base réelle et un faux GitHub qui **recopie le
