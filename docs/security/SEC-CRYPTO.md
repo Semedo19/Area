@@ -232,7 +232,9 @@ Décision et options écartées : ADR 0031. La clé se remplace sans arrêter le
 les deux clés, chiffrent avec la nouvelle et déchiffrent avec l'une ou l'autre. À faire si la clé a pu fuiter, quand
 quelqu'un qui la connaissait quitte l'équipe, ou par précaution.
 
-1. Vérifier qu'aucune rotation n'est en cours. La commande doit afficher `0` ; sinon, reprendre à l'étape 3 :
+1. Vérifier qu'aucune rotation n'est en cours. La commande doit afficher `0`. Sinon, ne pas remodifier le `.env` :
+   reprendre au `docker compose up` de l'étape 2, sans effet s'il a déjà été fait. Le `.env` dit que les clés ont été
+   changées, pas que les connecteurs ont redémarré avec elles :
 
    ```bash
    grep -c '^TOKEN_ENCRYPTION_KEY_PREVIOUS=' .env
@@ -248,7 +250,9 @@ quelqu'un qui la connaissait quitte l'équipe, ou par précaution.
    docker compose logs connectors | grep key_id
    ```
 
-3. Rechiffrer les jetons. La commande peut être relancée autant de fois que nécessaire :
+3. **Seulement si les connecteurs ont journalisé les deux identifiants** (`key_id` et `previous_key_id`) : rechiffrer
+   les jetons. Des connecteurs restés avec l'ancienne clé seule ne liraient plus les jetons rechiffrés, et chiffreraient
+   encore les nouvelles liaisons avec elle. La commande peut être relancée autant de fois que nécessaire :
 
    ```bash
    docker compose run --rm --no-deps connectors rotate-token-key; echo "code $?"

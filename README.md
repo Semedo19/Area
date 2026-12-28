@@ -275,9 +275,10 @@ les connecteurs reçoivent (SEC-CRYPTO, ADR 0027, preuve dans `docs/security/SEC
   pendant environ 6 minutes, puis part en dead letter (ADR 0013) : passé ce délai, il faut rejouer ces runs un par un.
   Pour la changer, faire une rotation ;
 - **la remplacer par une rotation**, sans arrêter les workflows (ADR 0031) : l'ancienne clé passe dans
-  `TOKEN_ENCRYPTION_KEY_PREVIOUS`, la nouvelle dans `TOKEN_ENCRYPTION_KEY`, puis
-  `docker compose run --rm --no-deps connectors rotate-token-key` rechiffre les jetons. L'ancienne se retire quand la
-  commande sort en `0`. Procédure complète : `docs/security/SEC-CRYPTO.md`, §5.2 ;
+  `TOKEN_ENCRYPTION_KEY_PREVIOUS`, la nouvelle dans `TOKEN_ENCRYPTION_KEY`, les connecteurs redémarrent avec les deux
+  (`docker compose up -d --wait connectors`), puis `docker compose run --rm --no-deps connectors rotate-token-key`
+  rechiffre les jetons. L'ancienne se retire quand la commande sort en `0`, et les connecteurs redémarrent encore.
+  Procédure complète : `docs/security/SEC-CRYPTO.md`, §5.2 ;
 - **après la migration 00018**, les jetons écrits en clair avant elle sont effacés, et les Subscriptions qui en avaient
   passent « à reconnecter » : relier le service de nouveau depuis l'écran des services.
 
