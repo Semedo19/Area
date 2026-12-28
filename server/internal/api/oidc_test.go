@@ -44,7 +44,7 @@ func newOIDCEnv(t *testing.T) oidcEnv {
 	server := api.NewServer(accounts,
 		subscriptions.NewService(subscriptionstest.NewStore(), &fakeLinker{}, publicURL, webOrigin),
 		workflows.NewService(workflowstest.NewStore(), &fakeCatalogue{}, discard),
-		runs.NewService(runstest.NewStore()), &fakeAbout{}, &fakeHealth{healthy: true}, login, webOrigin, discard)
+		runs.NewService(runstest.NewStore()), &fakeAbout{}, &fakeHealth{healthy: true}, login, webOrigin, trustedProxies, discard)
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server)
 	return oidcEnv{client: &client{t: t, router: router}, provider: provider}
 }

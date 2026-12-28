@@ -3,6 +3,7 @@ package config_test
 import (
 	"log/slog"
 	"net/mail"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -40,7 +41,7 @@ func TestLoadAPIReadsTheConnectorsClient(t *testing.T) {
 			From: mail.Address{Name: "AREA", Address: "no-reply@example.com"},
 		},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("LoadAPI() = %+v, want %+v", got, want)
 	}
 }

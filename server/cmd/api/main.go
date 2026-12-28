@@ -106,7 +106,7 @@ func run() int {
 		oidcCheck,
 	)
 
-	server := api.NewServer(accounts, links, flows, history, connectors, checks, login, cfg.WebOrigin, logger)
+	server := api.NewServer(accounts, links, flows, history, connectors, checks, login, cfg.WebOrigin, cfg.TrustedProxies, logger)
 	if err := api.Run(ctx, cfg.Port, server, logger); err != nil {
 		logger.Error("stopped on error", slog.Any("error", err))
 		return 1

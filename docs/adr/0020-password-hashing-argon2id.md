@@ -1,6 +1,6 @@
 # 0020. Hachage des mots de passe : Argon2id, paramètres de l'OWASP
 
-- **Statut :** Accepté le 2026-12-11 (#189)
+- **Statut :** Accepté le 2026-12-11 (#189) ; complété par l'ADR 0032 : limite des tentatives
 - **Date :** 2026-12-10
 - **Décideurs :** Orion (proposition, #37), à valider par Thiago (base, SEC-DEPS), Guillaume (client web) et Lucas
   (client mobile)
@@ -91,7 +91,7 @@ Options écartées, pour ce projet :
     figurait déjà dans le graphe des modules ; PBKDF2 l'aurait évitée.
   - **un coût par connexion** : 17 ms et 19 MiB. Une rafale de connexions attend son tour au lieu d'épuiser la
     mémoire, mais ralentit toutes les connexions et occupe les cœurs de l'API. Seule une limite des tentatives (`429`
-    du contrat, pas encore écrite) empêche cet abus.
+    du contrat, ADR 0032) empêche cet abus.
   - **un format écrit à la main** : `x/crypto` ne fournit que la dérivation. L'écriture et la lecture du format PHC,
     une quarantaine de lignes, sont à nous, et testées contre des hachés malformés.
   - **pas de normalisation Unicode** : un même mot de passe saisi avec des caractères composés autrement (« é » en un
@@ -100,7 +100,7 @@ Options écartées, pour ce projet :
   - **pas de re-hachage à la connexion** : un haché aux anciens paramètres le reste jusqu'au prochain changement de
     mot de passe. À écrire le jour où les paramètres changent.
 - **Neutres :**
-  - limite des tentatives (`429 too_many_requests`) : hors de cette décision, à faire ;
+  - limite des tentatives (`429 too_many_requests`) : hors de cette décision, tranchée par l'ADR 0032 ;
   - confirmation des comptes (#79) et comptes OIDC (#80) : sans effet sur le hachage. Un compte OIDC n'a pas de haché
     (`password_hash` vide).
 

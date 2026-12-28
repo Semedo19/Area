@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -23,7 +24,8 @@ type ConnectorsClient struct {
 }
 
 // API holds the settings of the API service: the shared ones, its public
-// address, how it reaches the connectors, and the e-mails it sends.
+// address, how it reaches the connectors, the e-mails it sends, and the
+// proxies in front of it.
 type API struct {
 	Config
 	// PublicURL is the address of the API as browsers and services reach it,
@@ -36,6 +38,9 @@ type API struct {
 	OIDC OIDC
 	// SMTP is the server that sends the e-mails of the accounts.
 	SMTP SMTP
+	// TrustedProxies are the networks of the proxies in front of the API,
+	// whose X-Forwarded-For gives the address of the client (ADR 0032).
+	TrustedProxies []netip.Prefix
 }
 
 // LoadAPI reads the configuration of the API service through lookup. Like
@@ -46,10 +51,13 @@ func LoadAPI(lookup LookupFunc) (API, error) {
 	client, clientErr := parseConnectorsClient(lookup)
 	oidc, oidcErr := parseOIDC(lookup)
 	smtp, smtpErr := parseSMTP(lookup)
-	if err := errors.Join(sharedErr, publicURLErr, clientErr, oidcErr, smtpErr); err != nil {
+	proxies, proxiesErr := parseTrustedProxies(lookup)
+	if err := errors.Join(sharedErr, publicURLErr, clientErr, oidcErr, smtpErr, proxiesErr); err != nil {
 		return API{}, invalid(err)
 	}
-	return API{Config: cfg, PublicURL: publicURL, Connectors: client, OIDC: oidc, SMTP: smtp}, nil
+	return API{
+		Config: cfg, PublicURL: publicURL, Connectors: client, OIDC: oidc, SMTP: smtp, TrustedProxies: proxies,
+	}, nil
 }
 
 // parsePublicURL reads API_PUBLIC_URL, required: the services send the

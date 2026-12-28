@@ -253,11 +253,12 @@ aussi. Le message nomme chaque variable en cause, jamais un mot de passe.
 | `CONNECTORS_TOKEN` | API, worker et planificateur : le jeton du service auprès des connecteurs, jamais affiché | pour l'API, la valeur de `CONNECTORS_TOKEN_API` ; pour le worker, celle de `CONNECTORS_TOKEN_WORKER` ; pour le planificateur, celle de `CONNECTORS_TOKEN_SCHEDULER` | aucun : ni l'API, ni le worker, ni le planificateur ne démarrent sans lui |
 | `API_PUBLIC_URL` | API : son adresse telle que les navigateurs et les services la joignent ; après leur page de consentement, les services renvoient le navigateur sur `<API_PUBLIC_URL>/api/subscriptions/<service>/callback` (ADR 0016) | `http://localhost:8080`, sans chemin ; l'adresse de la machine sur le réseau pour relier un service depuis un téléphone | aucune : l'API ne démarre pas sans elle |
 | `WEB_ORIGIN` | API seule : origine du client web, la seule acceptée avec le cookie de session sur une requête qui modifie des données, connexion web comprise (ADR 0008), et adresse des liens de confirmation (ADR 0030) | `http://localhost:4200`, sans chemin ni `/` final | aucune : le web ne peut ni se connecter ni rien modifier, et aucun compte ne peut être confirmé |
+| `TRUSTED_PROXIES` | API seule : réseaux des proxys placés devant elle, les seuls dont elle lit `X-Forwarded-For` pour connaître l'adresse du client (ADR 0032) | réseaux séparés par des virgules (`172.16.0.0/12,192.168.0.0/16`) | aucun hors du compose ; dans le compose, les réseaux privés |
 
 Le compose fixe ces variables pour chaque service. Viennent de `.env` : le nom de la base (`POSTGRES_DB`), le mot de
 passe du rôle, pour les connecteurs les trois jetons `CONNECTORS_TOKEN_*`, `TOKEN_ENCRYPTION_KEY` et, si elles sont réglées,
 `TOKEN_ENCRYPTION_KEY_PREVIOUS`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET`, pour l'API `WEB_ORIGIN`, `API_PUBLIC_URL`, son jeton
-(`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, ainsi que les variables `SMTP_*`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
+(`CONNECTORS_TOKEN_API`) et, si elles sont réglées, `OIDC_ISSUER`, `OIDC_CLIENT_ID` et `OIDC_CLIENT_SECRET`, `TRUSTED_PROXIES`, ainsi que les variables `SMTP_*`, pour le planificateur `SCHEDULER_INTERVAL`, son jeton (`CONNECTORS_TOKEN_SCHEDULER`) et, si elles sont réglées,
 `SCHEDULER_POLL_MARGIN` et `OCCURRENCE_RETENTION`, pour le worker `WORKER_MAX_RUNS`, son jeton (`CONNECTORS_TOKEN_WORKER`) et, s'il est réglé, `LOG_LEVEL`.
 Au démarrage, chaque service vérifie que la base répond, et s'arrête sinon.
 
@@ -447,6 +448,22 @@ la stack, sans rien recevoir.
 | `SMTP_TLS` | API seule : chiffrement de la connexion | `starttls`, exigé du serveur ; `implicit`, TLS dès la connexion ; `none`, pour Mailpit seulement | `starttls` |
 | `SMTP_FROM` | API seule : expéditeur | adresse, avec ou sans nom (`AREA <no-reply@example.com>`) | aucun : l'API ne démarre pas sans lui |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | API seule : connexion au serveur ; à donner ensemble, refusés avec `SMTP_TLS=none`, mot de passe jamais affiché | donnés par le fournisseur | aucun |
+
+### Limite des tentatives
+
+Au-delà de ces seuils, l'API répond `429 too_many_requests` (ADR 0032) :
+
+| Opérations | Par adresse du client | Par e-mail visé |
+| ---------- | --------------------- | --------------- |
+| connexion, web et mobile | 30 tentatives en 15 min | 100 mots de passe refusés en 15 min |
+| inscription et renvoi du lien de confirmation | 10 appels en 1 h | 30 e-mails en 1 h |
+| connexion OIDC | 60 appels en 15 min | aucun |
+
+En local, tous les clients de la machine ont la même adresse et partagent ces limites. Les compteurs sont en mémoire :
+`docker compose restart api` les remet à zéro.
+
+Derrière un proxy, l'API ne connaît l'adresse du client que si le réseau du proxy est dans `TRUSTED_PROXIES`. Sinon,
+tous les utilisateurs du web partagent une seule limite.
 
 ### Logs
 

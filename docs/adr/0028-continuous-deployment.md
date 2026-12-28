@@ -1,6 +1,6 @@
 # 0028. Déploiement continu : une VM Docker Compose, images GHCR, à chaque merge vert
 
-- **Statut :** Proposé
+- **Statut :** Proposé ; complété par l'ADR 0032 : limite des tentatives, exigée avant la mise en ligne publique
 - **Date :** 2026-12-17
 - **Décideurs :** Thiago (CI, proposition, #111), à valider par Guillaume, Lucas et Orion
 - **Pourquoi un ADR :** le sujet exige à M3 un produit déployé « sans étape manuelle », et la cible choisie fixe ce
@@ -265,8 +265,8 @@ ligne publique, sont suivis dans #113 (mise en œuvre, prévue le 28/12).
     l'instance.
   - **une instance publique.** Quiconque connaît l'adresse peut s'inscrire et appeler l'API, et des robots scannent
     toute nouvelle IP dès sa mise en ligne (SSH, pages d'administration connues, inscriptions). La confirmation de
-    compte (#79, ADR 0030) empêche un compte de se connecter sans avoir reçu l'e-mail, pas de s'inscrire. Rien ne
-    limite non plus le débit des tentatives : la limite est prévue à M3 (#196).
+    compte (#79, ADR 0030) empêche un compte de se connecter sans avoir reçu l'e-mail, pas de s'inscrire. Les
+    tentatives de connexion et d'inscription sont limitées par adresse et par e-mail (#196, ADR 0032).
     Ces deux issues doivent être faites **avant la mise en ligne publique**. Les jetons délégués des comptes de
     l'équipe vivent sur la VM, chiffrés (ADR 0027). Nous l'acceptons pour la même durée bornée : SSH par clé
     seulement, et VM éteinte après la soutenance.

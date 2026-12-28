@@ -314,8 +314,8 @@ Seule l'API la lit et l'écrit.
   instruction (`DELETE … RETURNING`), seulement si le client et l'empreinte du secret correspondent : un lien de
   retour ouvert par quelqu'un d'autre ne consomme rien, et le client qui a lancé la connexion peut toujours la finir.
 - Personne ne possède une connexion en cours : chaque nouvelle connexion supprime toutes celles qui ont expiré, par
-  l'index `oidc_login_expires_at_idx`. Tant que la limite des tentatives (#196) manque, des appels sans session
-  peuvent remplir la table pendant 10 minutes.
+  l'index `oidc_login_expires_at_idx`. Des appels sans session peuvent encore la
+  remplir, dans la limite de 60 par quart d'heure et par adresse (ADR 0032).
 
 ### `workflow`
 

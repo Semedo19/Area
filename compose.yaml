@@ -81,6 +81,11 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM in .env}
+      # The proxies whose X-Forwarded-For gives the address of the client, on
+      # which the attempts to log in are limited (ADR 0032). By default, the
+      # private networks, from which Docker takes the address of the web
+      # service. Set but empty, none is trusted.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - "8080:8080"

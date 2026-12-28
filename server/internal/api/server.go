@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 
 	"area/server/internal/auth"
 	"area/server/internal/generated/publicapi"
@@ -37,18 +38,23 @@ type Server struct {
 	// send the session cookie on a request that changes data
 	// (config.Config.WebOrigin).
 	webOrigin string
-	logger    *slog.Logger
+	// limits bounds the attempts on the public operations (#196).
+	limits *attemptLimits
+	logger *slog.Logger
 }
 
 // NewServer returns the operations of the API, on top of accounts, links,
 // flows, history, catalogue, checks and login, nil without an OIDC provider.
 // With an empty webOrigin, the web client can neither log in nor change data.
+// The attempts are limited per client address, which X-Forwarded-For gives
+// behind trustedProxies.
 func NewServer(accounts *auth.Service, links *subscriptions.Service, flows *workflows.Service, history *runs.Service,
-	catalogue Catalogue, checks Health, login OIDCLogin, webOrigin string, logger *slog.Logger,
+	catalogue Catalogue, checks Health, login OIDCLogin, webOrigin string, trustedProxies []netip.Prefix, logger *slog.Logger,
 ) *Server {
 	return &Server{
 		accounts: accounts, links: links, workflows: flows, runs: history, catalogue: catalogue,
-		health: checks, oidc: login, webOrigin: webOrigin, logger: logger,
+		health: checks, oidc: login, webOrigin: webOrigin,
+		limits: newAttemptLimits(trustedProxies), logger: logger,
 	}
 }
 
