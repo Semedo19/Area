@@ -12,8 +12,9 @@ import (
 // on the right, the one it received the request from.
 const forwardedFor = "X-Forwarded-For"
 
-// Sizes of the network that counts as one client. An IPv6 client usually
-// gets a whole /64, and can change address in it at will.
+// Sizes of the network that counts as one client. An IPv6 client can change
+// address at will in its /64. One that gets a larger network, often a /56,
+// counts as several clients (ADR 0032).
 const (
 	ipv4ClientBits = 32
 	ipv6ClientBits = 64

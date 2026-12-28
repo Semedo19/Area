@@ -322,7 +322,7 @@ func TestClientAddress(t *testing.T) {
 		{"empty header", "172.18.0.5:1", []string{""}, "172.18.0.5/32"},
 		{"unreadable hop", "172.18.0.5:1", []string{"203.0.113.7, unknown"}, "172.18.0.5/32"},
 		{"IPv4 written in IPv6", "[::ffff:172.18.0.5]:1", []string{"::ffff:203.0.113.7"}, "203.0.113.7/32"},
-		// A client usually gets a whole /64, and may change address in it.
+		// A client may change address at will in its /64.
 		{"IPv6", "[2001:db8:1:2:3:4:5:6]:1", nil, "2001:db8:1:2::/64"},
 		{"IPv6 with a zone", "[fe80::1%eth0]:1", nil, "fe80::/64"},
 	} {

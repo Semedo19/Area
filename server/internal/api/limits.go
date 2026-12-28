@@ -15,7 +15,9 @@ import (
 
 // Limits of the attempts (ADR 0032). The limit of an e-mail stays above twice
 // the one of an address, the most that an address can send within a window of
-// the e-mail: a single client can never lock someone else out.
+// the e-mail: a single address, or a single IPv6 /64, can never lock someone
+// else out. A client that holds several of them can, such as an IPv6
+// subscriber with a /56: the ADR accepts it.
 const (
 	loginWindow = 15 * time.Minute
 	// loginsPerAddress counts every login, successful or not: each one costs

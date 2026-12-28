@@ -61,7 +61,8 @@
 
 - Les opérations d'une même ligne partagent leurs compteurs : changer de client ne donne pas de tentatives de plus.
 - **Le seuil par e-mail dépasse le double du seuil par adresse.** Une adresse épuise au plus deux fenêtres à elle
-  pendant une fenêtre de l'e-mail : seule, elle ne peut donc jamais bloquer le compte de quelqu'un.
+  pendant une fenêtre de l'e-mail : seule, elle ne peut donc jamais bloquer le compte de quelqu'un. En IPv6, cela vaut
+  pour un réseau `/64`, pas pour un abonné qui en a plusieurs (voir « Conséquences »).
 - Une connexion réussie compte pour l'adresse, parce qu'elle coûte un hachage, mais pas pour l'e-mail. Une inscription
   refusée (`409`, `422`) ne compte pas pour l'e-mail, puisque rien ne part.
 - Un e-mail sans compte est compté comme les autres : le `429` ne dit pas si le compte existe.
@@ -80,8 +81,8 @@
 - La tentative est comptée avant de vérifier le mot de passe, puis remboursée s'il est juste : des requêtes
   simultanées ne dépassent pas le seuil.
 - L'e-mail est gardé sous forme d'empreinte SHA-256, sans tenir compte de la casse, comme le fait la base.
-- Une adresse IPv6 est comptée par réseau `/64` : c'est ce que reçoit en général un client, qui peut y changer
-  d'adresse à volonté.
+- Une adresse IPv6 est comptée par réseau `/64`, dans lequel un client change d'adresse à volonté. Un abonné reçoit
+  souvent plus grand, un `/56` par exemple : il compte alors pour plusieurs clients.
 - Au plus 100 000 clés par compteur, soit environ 10 Mo. Au-delà, une clé prise au hasard est oubliée : refuser les
   nouvelles bloquerait tout le monde.
 
@@ -109,6 +110,10 @@
   - **plusieurs adresses réunies peuvent bloquer un compte**, au moins deux, pour 15 minutes à la fois. Les sessions
     ouvertes et la connexion avec Google continuent. Nous l'acceptons : sans ce seuil, une attaque répartie contre un
     compte n'aurait pas de limite.
+  - **un seul abonné IPv6 peut suffire à bloquer un compte.** Un `/56` contient 256 réseaux `/64`, chacun avec sa propre
+    limite : 100 mots de passe refusés, envoyés depuis quatre d'entre eux, bloquent le compte visé. La limite par
+    adresse arrête donc mal un tel client ; restent la limite par e-mail et la borne des hachages simultanés (ADR 0020).
+    Nous l'acceptons pour la même raison. Compter aussi par `/56`, avec un seuil plus haut, réduirait ce risque.
   - **deux adresses réunies peuvent aussi épuiser les 30 e-mails d'une adresse** : son propriétaire ne peut plus
     s'inscrire ni demander un lien pendant une heure, et l'attaquant peut recommencer. Un compte déjà confirmé n'est
     pas touché.
