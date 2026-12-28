@@ -87,6 +87,7 @@ func TestTheEmailFollowsAcceptLanguage(t *testing.T) {
 		t.Fatalf("without the header: %q, want French", got)
 	}
 
+	client := 0
 	for header, want := range map[string]auth.Language{
 		"en":                              auth.English,
 		"en-GB,en;q=0.9":                  auth.English,
@@ -98,12 +99,14 @@ func TestTheEmailFollowsAcceptLanguage(t *testing.T) {
 		"not a language; q=high,,,\u00e9": auth.French,
 	} {
 		t.Run(header, func(t *testing.T) {
+			// Its own address: a single one could not send every e-mail.
+			client++
 			for _, request := range [][2]string{
 				{"/api/auth/register", credentials(email, password)},
 				{resendPath, resendBody(email)},
 			} {
 				sent := mailbox.Count()
-				if got := c.do(http.MethodPost, request[0], request[1], "Accept-Language", header); got.Code >= http.StatusBadRequest {
+				if got := c.from(address(client), http.MethodPost, request[0], request[1], "Accept-Language", header); got.Code >= http.StatusBadRequest {
 					t.Fatalf("%s: status = %d: %s", request[0], got.Code, got.Body)
 				}
 				if got := mailbox.LastTo(t, email).Language; mailbox.Count() != sent+1 || got != want {

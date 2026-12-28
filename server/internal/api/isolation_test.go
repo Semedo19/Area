@@ -298,14 +298,16 @@ func isolationScenes(t *testing.T) func(*testing.T) *scene {
 		subscriptions.NewService(subscriptions.NewPostgresStore(conn), linker, publicURL, webOrigin),
 		workflows.NewService(workflows.NewPostgresStore(conn), &fakeCatalogue{}, discard),
 		runs.NewService(runs.NewPostgresStore(conn)),
-		&fakeAbout{}, &fakeHealth{healthy: true}, nil, webOrigin, discard)
+		&fakeAbout{}, &fakeHealth{healthy: true}, nil, webOrigin, nil, discard)
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server)
 
 	opened := 0
 	return func(t *testing.T) *scene {
 		t.Helper()
 		opened++
-		s := &scene{client: &client{t: t, router: router}, ctx: ctx, migrator: migrator, linker: linker}
+		// Its own address: a single one could not register every scene.
+		user := &client{t: t, router: router, address: address(opened)}
+		s := &scene{client: user, ctx: ctx, migrator: migrator, linker: linker}
 		alice, bob := fmt.Sprintf("alice-%d@example.com", opened), fmt.Sprintf("bob-%d@example.com", opened)
 		s.register(alice, password)
 		s.register(bob, password)

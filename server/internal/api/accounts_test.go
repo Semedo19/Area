@@ -68,7 +68,7 @@ func newServerWithRuns(origin string, linker subscriptions.Linker, store *subscr
 	discard := slog.New(slog.DiscardHandler)
 	accounts := auth.NewService(authtest.NewStore(), mailbox, authtest.Inline{}, discard)
 	links := subscriptions.NewService(store, linker, publicURL, origin)
-	return api.NewServer(accounts, links, flows, runs.NewService(history), catalogue, &fakeHealth{healthy: true}, nil, origin, discard)
+	return api.NewServer(accounts, links, flows, runs.NewService(history), catalogue, &fakeHealth{healthy: true}, nil, origin, trustedProxies, discard)
 }
 
 // client sends requests to one router, so that they share its accounts and
@@ -76,6 +76,9 @@ func newServerWithRuns(origin string, linker subscriptions.Linker, store *subscr
 type client struct {
 	t      *testing.T
 	router http.Handler
+	// address is where do sends its requests from, httptest's when empty: the
+	// attempts are limited per address (limits_test.go).
+	address string
 }
 
 func newClient(t *testing.T) *client {
@@ -88,6 +91,9 @@ func (c *client) do(method, path, body string, headers ...string) *httptest.Resp
 	request := httptest.NewRequestWithContext(c.t.Context(), method, path, strings.NewReader(body))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
+	}
+	if c.address != "" {
+		request.RemoteAddr = c.address + ":40000"
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		request.Header.Set(headers[i], headers[i+1])
