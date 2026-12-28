@@ -222,8 +222,8 @@ go test -race ./...
 git status --short
 ```
 
-Sans base de données, les tests qui en ont besoin sont sautés ; la CI les lance tous. `git status` montre quatre
-fichiers, et aucun du moteur :
+`-race` demande un compilateur C : sous Windows sans gcc, lancer `go test ./...`. Sans base de données, les tests qui en
+ont besoin sont sautés. La CI les lance tous, avec `-race`. `git status` montre quatre fichiers, et aucun du moteur :
 
 ```
  M internal/connectors/github/github.go
@@ -427,6 +427,11 @@ pour rien ; définitive à tort, elle arrête un run qu'un nouvel essai aurait s
 | `404` | `not_found` | non |
 | autres `4xx` | `bad_request` | non |
 
+Deux autres codes, définitifs, ne viennent pas du statut HTTP :
+
+- `invalid_response` : le service a répondu, mais la réponse est illisible ou il y manque une valeur obligatoire ;
+- `invalid_params` : un paramètre est refusé à l'exécution, une fois ses key paths remplacés.
+
 Le travail propre à un service est de corriger ses exceptions, dans son `api.go` :
 
 - GitHub répond `403` quand sa limite est atteinte : temporaire, et non un refus (`githubFailure`) ;
@@ -436,7 +441,7 @@ Quatre règles :
 
 - **Laisser passer le `401` tel quel** : les connecteurs renouvellent le jeton et refont l'appel une fois.
 - **Un corps illisible passe par `outbound.DecodeFailure`**, qui distingue une réponse fausse d'une réponse coupée.
-- **Choisir un code de cette liste.** Un code inventé devient une erreur `500` des connecteurs.
+- **Choisir un de ces codes.** Un code inventé devient une erreur `500` des connecteurs.
 - **Un message utile, en anglais, sans secret.** L'utilisateur le lit en détail sous le texte traduit. Ne jamais y citer
   l'erreur de Go ni une URL, qui peuvent contenir un jeton.
 
@@ -484,5 +489,5 @@ Sinon, dans cet ordre, une PR par étape :
 - [ ] Le commit du nœud ne touche que son fichier, son test, son enregistrement et l'instantané.
 - [ ] Textes en français et en anglais, clés facultatives justifiées, exceptions du service classées.
 - [ ] Aucun secret dans le code, les tests, les messages d'erreur ou `.env.example`.
-- [ ] `golangci-lint run ./...` et `go test -race ./...` passent.
+- [ ] `golangci-lint run ./...` et `go test -race ./...` passent (sans `-race` si le poste n'a pas de compilateur C).
 - [ ] Le nœud a été exécuté une fois avec un vrai compte.
