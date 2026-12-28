@@ -140,6 +140,9 @@ paths:
         l'e-mail pourrait confirmer sans le savoir le mot de passe choisi par un tiers. Un mot de
         passe incorrect, ou hors des longueurs permises, est refusé (`401 invalid_credentials`) et
         ne consomme pas le lien. Il n'est vérifié qu'avec un lien valide.
+
+        Les tentatives sont limitées : au-delà, `429 too_many_requests`, qui ne consomme pas le lien
+        non plus.
       security: []
       requestBody:
         required: true
@@ -158,6 +161,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
   /auth/confirm/resend:
