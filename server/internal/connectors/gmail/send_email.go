@@ -109,18 +109,40 @@ func (s sendEmail) Execute(ctx context.Context, in node.ExecInput) (node.Values,
 	return node.Values{"message_id": sent.ID}, nil
 }
 
-// recipient returns the bare address of to, and whether to is exactly one
+// recipient returns the bare address of to, and whether to holds exactly one
 // address. The name that may come with it is dropped: it is not needed to
 // deliver the mail. An address in ASCII without a line break cannot add a
 // header.
 func recipient(to string) (string, bool) {
 	parsed, err := netmail.ParseAddress(to)
+	if err != nil {
+		parsed, err = netmail.ParseAddress(bracketed(to))
+	}
 	if err != nil || strings.ContainsFunc(parsed.Address, func(r rune) bool {
 		return r > unicode.MaxASCII || unicode.IsControl(r)
 	}) {
 		return "", false
 	}
 	return (&netmail.Address{Address: parsed.Address}).String(), true
+}
+
+// bracketed returns the <address> that ends to, whatever the name before it,
+// or an empty string. Senders write names that RFC 5322 refuses without
+// quotes, such as Dupont, Alice <alice@example.com>, and {{ trigger.from }}
+// gives them as they are. A second address before it is refused, rather than
+// left out without a word, and so is a line break.
+func bracketed(to string) string {
+	to = strings.TrimSpace(to)
+	start := strings.LastIndexByte(to, '<')
+	if start < 0 || strings.ContainsAny(to, "\r\n") {
+		return ""
+	}
+	name := to[:start]
+	// The last part may hold an @: alice@corp.com <alice@example.com>.
+	if last := strings.LastIndexAny(name, ",;>"); last >= 0 && strings.Contains(name[:last], "@") {
+		return ""
+	}
+	return to[start:]
 }
 
 // message writes an RFC 5322 message in plain text to to, a value of
@@ -130,7 +152,7 @@ func message(to, subject, body string) ([]byte, error) {
 	var out bytes.Buffer
 	for _, header := range [][2]string{
 		{"To", to},
-		{"Subject", mime.QEncoding.Encode("utf-8", oneLine(subject))},
+		{"Subject", folded(mime.QEncoding.Encode("utf-8", oneLine(subject)))},
 		// No vacation responder should answer it, which could start the
 		// workflow again (RFC 3834).
 		{"Auto-Submitted", "auto-generated"},
@@ -149,6 +171,12 @@ func message(to, subject, body string) ([]byte, error) {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+// folded puts each encoded word of a header on its own line: a line longer
+// than 998 bytes is against RFC 5322, and 250 accented letters take more.
+func folded(encoded string) string {
+	return strings.ReplaceAll(encoded, "?= =?", "?=\r\n =?")
 }
 
 // oneLine puts subject on one line, and cuts it past maxSubjectRunes with an

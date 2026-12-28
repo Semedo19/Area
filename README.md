@@ -389,7 +389,9 @@ Les nœuds lisent l'expéditeur, l'objet, les premiers mots et la date d'un mail
 
 **Google laisse l'utilisateur n'accorder qu'un des deux accès : la liaison est alors refusée.** Il faut relier Gmail en
 cochant les deux. Un compte relié avant l'ajout de `gmail.send` continue de lire les mails, mais l'envoi échoue en
-`forbidden` jusqu'à ce qu'il soit relié à nouveau.
+`forbidden` jusqu'à ce qu'il soit relié à nouveau. « Mes services » n'a pas de bouton pour un service déjà relié : retirer
+d'abord l'accès d'AREA dans [son compte Google](https://myaccount.google.com/connections). Au prochain appel à Gmail, le
+service passe à « À reconnecter », et le bouton apparaît.
 
 **Chaque membre crée son propre client OAuth pour travailler en local**, sur
 [console.cloud.google.com](https://console.cloud.google.com), dans un projet Google Cloud à part, distinct de celui de la
@@ -397,8 +399,8 @@ connexion OIDC (ADR 0008) :
 
 - activer l'API *Gmail API* ;
 - écran de consentement : type *External*, scopes `https://www.googleapis.com/auth/gmail.readonly` et
-  `https://www.googleapis.com/auth/gmail.send`, et chaque compte
-  Gmail à relier dans les utilisateurs de test (100 au plus) ;
+  `https://www.googleapis.com/auth/gmail.send`, et chaque compte Gmail à relier dans les utilisateurs de test (100 au
+  plus) ;
 - *Credentials* > *Create credentials* > *OAuth client ID*, type *Web application*, avec l'adresse de retour
   `http://localhost:8080/api/subscriptions/gmail/callback`. Avec `API_PUBLIC_URL=http://127.0.0.1:8080`, que demande
   Spotify, ajouter aussi `http://127.0.0.1:8080/api/subscriptions/gmail/callback`.

@@ -109,6 +109,32 @@ func TestSendEmailSendsAReadableMail(t *testing.T) {
 	}
 }
 
+// Senders write their name as they like, even against RFC 5322, and
+// {{ trigger.from }} gives it as it is: the name must not stop the mail.
+func TestSendEmailAcceptsAnyNameWithTheAddress(t *testing.T) {
+	for _, to := range []string{
+		"alice@example.com",
+		"<alice@example.com>",
+		`"Dupont, Alice" <alice@example.com>`,
+		"Dupont, Alice <alice@example.com>",
+		"Alice [Support] <alice@example.com>",
+		"GitHub: bot <alice@example.com>",
+		"alice@corp.com <alice@example.com>",
+		"=?windows-1252?Q?Jos=E9?= <alice@example.com>",
+		"I <3 mails <alice@example.com> ",
+	} {
+		t.Run(to, func(t *testing.T) {
+			requests, _, err := send(t, sent, mailTo(to, "bug", "text"))
+			if err != nil {
+				t.Fatalf("Execute: %v", err)
+			}
+			if header, _, _ := delivered(t, requests); header.Get("To") != "<alice@example.com>" {
+				t.Errorf("To = %q, want the address alone", header.Get("To"))
+			}
+		})
+	}
+}
+
 // The subject and the text often come from a mail that anyone can send: they
 // must add neither a recipient nor any other header.
 func TestSendEmailAddsNoHeaderFromItsParameters(t *testing.T) {
@@ -143,6 +169,33 @@ func TestSendEmailCutsALongSubject(t *testing.T) {
 	}
 }
 
+// RFC 5322 bounds a line to 998 bytes, line break left out.
+func TestSendEmailFoldsALongSubject(t *testing.T) {
+	for _, letter := range []string{"a", "é", "🎉"} {
+		want := strings.Repeat(letter, 250)
+		requests, _, err := send(t, sent, mailTo("alice@example.com", want, "text"))
+		if err != nil {
+			t.Fatalf("Execute: %v", err)
+		}
+		if _, subject, _ := delivered(t, requests); subject != want {
+			t.Errorf("250 %s: subject changed to %q", letter, subject)
+		}
+		var payload struct{ Raw string }
+		if err := json.Unmarshal([]byte(requests[0].body), &payload); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := base64.URLEncoding.DecodeString(payload.Raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for line := range strings.SplitSeq(string(raw), "\r\n") {
+			if len(line) > 998 {
+				t.Errorf("250 %s: line of %d bytes, want at most 998", letter, len(line))
+			}
+		}
+	}
+}
+
 func TestSendEmailRefusesItsParameters(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -151,7 +204,14 @@ func TestSendEmailRefusesItsParameters(t *testing.T) {
 		{"no address", mailTo("Alice", "bug", "text")},
 		{"empty recipient", mailTo("", "bug", "text")},
 		{"two addresses", mailTo("alice@example.com, bob@example.com", "bug", "text")},
+		{"two addresses, the last one named", mailTo("alice@example.com, Bob <bob@example.com>", "bug", "text")},
+		{"two addresses, a name against the rules", mailTo("Alice <alice@example.com>, Bob [Support] <bob@example.com>", "bug", "text")},
+		{"two addresses, separated by a semicolon", mailTo("alice@example.com; Bob <bob@example.com>", "bug", "text")},
+		{"two addresses, not separated", mailTo("<alice@example.com> <bob@example.com>", "bug", "text")},
 		{"a header after the address", mailTo("alice@example.com\r\nBcc: mallory@example.com", "bug", "text")},
+		{"a header with an address in brackets", mailTo("alice@example.com\r\nBcc: <mallory@example.com>", "bug", "text")},
+		{"brackets without address", mailTo("Alice [Support] <alice>", "bug", "text")},
+		{"text after the brackets", mailTo("Alice [Support] <alice@example.com> bob", "bug", "text")},
 		{"an address out of ASCII", mailTo("élise@example.com", "bug", "text")},
 		{"empty subject", mailTo("alice@example.com", " \n", "text")},
 		{"empty text", mailTo("alice@example.com", "bug", "  ")},
