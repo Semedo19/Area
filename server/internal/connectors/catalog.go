@@ -60,6 +60,7 @@ func NewProviders(gitHub config.GitHub, discordApp config.Discord, spotifyApp co
 			// Google accepts PKCE, with the S256 method: the OIDC login sends it
 			// too (ADR 0029).
 			PKCE:         true,
+			PartialGrant: true,
 			ClientID:     google.ClientID,
 			ClientSecret: google.ClientSecret,
 		},

@@ -1,6 +1,7 @@
 package gmail
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -13,11 +14,29 @@ import (
 // get reads address and decodes its JSON answer into out. A failure is
 // classified for Gmail.
 func get(ctx context.Context, client *http.Client, address string, out any) *node.Error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	return call(ctx, client, http.MethodGet, address, nil, out)
+}
+
+// post sends payload in JSON to address, then does as get.
+func post(ctx context.Context, client *http.Client, address string, payload, out any) *node.Error {
+	encoded, err := json.Marshal(payload)
+	if err != nil {
+		return node.Permanent(node.CodeInvalidParams, "cannot encode the request to Gmail")
+	}
+	return call(ctx, client, http.MethodPost, address, encoded, out)
+}
+
+// call sends one request, with a JSON body unless body is nil, and decodes
+// the JSON answer into out.
+func call(ctx context.Context, client *http.Client, method, address string, body []byte, out any) *node.Error {
+	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
 	if err != nil {
 		return node.Permanent(node.CodeInvalidParams, "cannot build the request to Gmail")
 	}
 	req.Header.Set("Accept", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := client.Do(req)
 	if resp != nil {
 		defer func() { _ = resp.Body.Close() }()

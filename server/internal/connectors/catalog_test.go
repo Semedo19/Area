@@ -111,8 +111,8 @@ func TestNewProvidersSpotify(t *testing.T) {
 	}
 }
 
-// The link of Gmail asks to read the mails, nothing more, and for a refresh
-// token at each link.
+// The link of Gmail asks to read the mails and to send one, nothing more, and
+// for a refresh token at each link. The user may grant only one of the two.
 func TestNewProvidersGmail(t *testing.T) {
 	app := config.Google{ClientID: "1234-abc.apps.googleusercontent.com", ClientSecret: secret.New("the-secret")}
 
@@ -121,8 +121,8 @@ func TestNewProvidersGmail(t *testing.T) {
 	if got.AuthorizeURL != gmail.AuthorizeURL || got.TokenURL != gmail.TokenURL || !got.PKCE || got.AddsBot {
 		t.Fatalf("NewProviders()[gmail] = %+v, want the endpoints of Google with PKCE", got)
 	}
-	if want := []string{"https://www.googleapis.com/auth/gmail.readonly"}; !slices.Equal(got.Scopes, want) {
-		t.Fatalf("Scopes = %v, want %v", got.Scopes, want)
+	if want := []string{"https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"}; !slices.Equal(got.Scopes, want) || !got.PartialGrant {
+		t.Fatalf("Scopes = %v, PartialGrant = %t, want %v and true", got.Scopes, got.PartialGrant, want)
 	}
 	address, err := url.Parse(got.AuthorizeURL)
 	if err != nil {
