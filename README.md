@@ -3,6 +3,9 @@
 Suite logicielle inspirée d'IFTTT et de Zapier : un serveur d'application, un client web qui contient le builder de
 workflows, et un client mobile Android.
 
+Pour ajouter un Service, une Action ou une REAction, ou étendre les nœuds d'un workflow, voir
+[HOWTOCONTRIBUTE.md](HOWTOCONTRIBUTE.md).
+
 ## Lancer le produit
 
 Prérequis : Docker Engine 25 ou plus (les healthchecks utilisent `start_interval`), avec Compose v2.

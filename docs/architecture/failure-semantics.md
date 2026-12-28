@@ -333,7 +333,7 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 - **un run perdu par le worker reste bloqué** jusqu'à ce que River abandonne sa tâche, puis jusqu'au passage de la
   tâche de rattrapage, et bloque pendant ce temps la modification du workflow ;
 - **chaque connecteur classe ses erreurs** : un classement faux donne des essais inutiles ou une dead letter
-  prématurée. `HOWTOCONTRIBUTE.md` l'expliquera (#109) ;
+  prématurée. [`HOWTOCONTRIBUTE.md`](../../HOWTOCONTRIBUTE.md), section 6, explique comment les classer ;
 - **une interrogation trop longue bloque sa surveillance** : les connecteurs bornent l'interrogation d'une Action à
   12 s (`config.ReactionTimeout`). Au-delà, elle échoue en `timeout`, le curseur reste en place, et le cycle suivant
   refait le même travail et échoue de même, jusqu'à ce que la fenêtre de rétention rattrape le curseur (30 jours par
