@@ -1034,7 +1034,8 @@ paths:
         "400":
           description: |
             `state` invalide pour cet utilisateur (`invalid_oauth_state`), code refusé par le
-            fournisseur (`oauth_exchange_failed`) ou requête mal formée (`invalid_request`).
+            fournisseur ou accès accordé en partie seulement par l'utilisateur
+            (`oauth_exchange_failed`), ou requête mal formée (`invalid_request`).
           content:
             application/json:
               schema:
@@ -1380,7 +1381,7 @@ components:
         | `invalid_request` | 400 | JSON illisible, champ manquant ou d'un mauvais type |
         | `invalid_confirmation_token` | 400 | lien de confirmation inconnu, expiré ou déjà utilisé |
         | `invalid_oauth_state` | 400 | `state` OAuth2 ou OIDC inconnu, expiré, déjà utilisé, ouvert par un autre utilisateur, ou sans son secret de liaison (ADR 0029) |
-        | `oauth_exchange_failed` | 400 | le fournisseur refuse le code d'autorisation, ou son jeton d'identité est refusé |
+        | `oauth_exchange_failed` | 400 | le fournisseur refuse le code d'autorisation, l'utilisateur n'a accordé qu'une partie des accès demandés, ou le jeton d'identité est refusé |
         | `unauthenticated` | 401 | session absente, expirée ou supprimée |
         | `invalid_credentials` | 401 | e-mail ou mot de passe incorrect |
         | `origin_not_allowed` | 403 | en-tête `Origin` refusé, session par cookie |

@@ -383,18 +383,29 @@ Depuis un téléphone, avec l'adresse de la machine sur le réseau, Spotify ne p
 | `SPOTIFY_CLIENT_ID` | connecteurs seuls : identifiant de l'app Spotify | donné par Spotify | aucun : Spotify ne peut pas être relié |
 | `SPOTIFY_CLIENT_SECRET` | connecteurs seuls : secret de l'app, jamais affiché ; à donner avec `SPOTIFY_CLIENT_ID` | donné par Spotify | aucun |
 
-Gmail se relie par OAuth2, comme Spotify (ADR 0016), avec le seul scope `gmail.readonly`, qui lit les mails sans pouvoir
-les modifier. Le scope plus étroit `gmail.metadata` interdit la recherche, dont le filtre de l'Action a besoin. Le jeton
-d'accès dure 1 h, et les connecteurs le renouvellent (ADR 0008). Les nœuds lisent l'expéditeur, l'objet, les premiers
-mots et la date d'un mail, jamais son corps.
+Gmail se relie par OAuth2, comme Spotify (ADR 0016), avec deux scopes : `gmail.readonly`, qui lit les mails sans pouvoir
+les modifier, et `gmail.send`, qui en envoie sans pouvoir en lire. Le scope plus étroit `gmail.metadata` interdit la
+recherche, dont le filtre de l'Action a besoin. Le jeton d'accès dure 1 h, et les connecteurs le renouvellent (ADR 0008).
+Les nœuds lisent l'expéditeur, l'objet, les premiers mots et la date d'un mail, jamais son corps.
+
+**Google laisse l'utilisateur n'accorder qu'un des deux accès : la liaison est alors refusée.** Il faut relier Gmail en
+cochant les deux. Un compte relié avant l'ajout de `gmail.send` continue de lire les mails, mais l'envoi échoue en
+`forbidden` jusqu'à ce qu'il soit relié à nouveau. « Mes services » n'a pas de bouton pour un service déjà relié : retirer
+d'abord l'accès d'AREA dans [son compte Google](https://myaccount.google.com/connections). Au prochain appel à Gmail, le
+service passe à « À reconnecter », et le bouton apparaît.
+
+**Un mail envoyé par AREA ne déclenche jamais `gmail.email_received`**, quel que soit le compte qui le reçoit. Sinon, deux
+comptes qui se répondent automatiquement ne s'arrêteraient jamais : `Re: bug` correspond encore au filtre `subject:bug`.
+L'envoi pose l'en-tête `X-AREA-Reaction`, que l'Action lit. Un workflow Gmail ne peut donc pas en lancer un autre par mail.
 
 **Chaque membre crée son propre client OAuth pour travailler en local**, sur
 [console.cloud.google.com](https://console.cloud.google.com), dans un projet Google Cloud à part, distinct de celui de la
 connexion OIDC (ADR 0008) :
 
 - activer l'API *Gmail API* ;
-- écran de consentement : type *External*, scope `https://www.googleapis.com/auth/gmail.readonly`, et chaque compte
-  Gmail à relier dans les utilisateurs de test (100 au plus) ;
+- écran de consentement : type *External*, scopes `https://www.googleapis.com/auth/gmail.readonly` et
+  `https://www.googleapis.com/auth/gmail.send`, et chaque compte Gmail à relier dans les utilisateurs de test (100 au
+  plus) ;
 - *Credentials* > *Create credentials* > *OAuth client ID*, type *Web application*, avec l'adresse de retour
   `http://localhost:8080/api/subscriptions/gmail/callback`. Avec `API_PUBLIC_URL=http://127.0.0.1:8080`, que demande
   Spotify, ajouter aussi `http://127.0.0.1:8080/api/subscriptions/gmail/callback`.

@@ -44,8 +44,8 @@ func (emailReceived) Spec() node.Spec {
 				ID: "filter", Type: node.TypeString, Required: true,
 				Name: node.Text{"en": "Filter", "fr": "Filtre"},
 				Description: node.Text{
-					"en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, never match.",
-					"fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, ne correspondent jamais.",
+					"en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, and those sent by AREA never match.",
+					"fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, et ceux qu'AREA envoie ne correspondent jamais.",
 				},
 			},
 		},
@@ -97,17 +97,17 @@ func (a emailReceived) Poll(ctx context.Context, in node.PollInput) ([]node.Occu
 			}
 			return nil, failure
 		}
-		if m.received() && (m.InternalDate == 0 || !m.date().Before(in.Since)) {
+		if m.received() && !m.sentByAREA() && (m.InternalDate == 0 || !m.date().Before(in.Since)) {
 			found = append(found, m.occurrence())
 		}
 	}
 	return found, nil
 }
 
-// read gets the labels, the date and the two headers of a mail, never its
+// read gets the labels, the date and three headers of a mail, never its
 // body.
 func (a emailReceived) read(ctx context.Context, client *http.Client, id string) (mail, *node.Error) {
-	query := url.Values{"format": {"metadata"}, "metadataHeaders": {"From", "Subject"}}
+	query := url.Values{"format": {"metadata"}, "metadataHeaders": {"From", "Subject", reactionHeader}}
 	var m mail
 	failure := get(ctx, client, a.apiURL+"/users/me/messages/"+url.PathEscape(id)+"?"+query.Encode(), &m)
 	return m, failure
@@ -130,6 +130,12 @@ type mail struct {
 
 func (m mail) received() bool {
 	return !slices.ContainsFunc(m.LabelIDs, func(label string) bool { return slices.Contains(leftOut, label) })
+}
+
+// sentByAREA tells a mail that a workflow sent, from any account.
+func (m mail) sentByAREA() bool {
+	_, marked := m.header(reactionHeader)
+	return marked
 }
 
 // date is when the mail was received. Without one, it is zero: the registry

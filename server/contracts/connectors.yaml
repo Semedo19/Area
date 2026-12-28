@@ -170,7 +170,8 @@ paths:
           description: |
             A body that is not JSON, or that fails a check of the operation (`invalid_request`). Or
             a code that the service refuses: unknown, expired, already used, or issued for another
-            verifier or callback address (`code_rejected`).
+            verifier or callback address. Or a user who did not grant every permission of the
+            service (`code_rejected`).
           content:
             application/json:
               schema:

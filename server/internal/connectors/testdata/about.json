@@ -824,8 +824,8 @@
           "params": [
             {
               "description": {
-                "en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, never match.",
-                "fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, ne correspondent jamais."
+                "en": "As in the search box of Gmail, such as from:alice@example.com subject:bug. The mails you send, even to yourself, and those sent by AREA never match.",
+                "fr": "Comme dans la recherche de Gmail, par exemple from:alice@example.com subject:bug. Les mails que vous envoyez, même à vous-même, et ceux qu'AREA envoie ne correspondent jamais."
               },
               "id": "filter",
               "name": {
@@ -847,7 +847,72 @@
         "en": "Gmail",
         "fr": "Gmail"
       },
-      "reactions": [],
+      "reactions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "Sends a mail from your Gmail account",
+            "fr": "Envoie un mail depuis votre compte Gmail"
+          },
+          "id": "gmail.send_email",
+          "name": {
+            "en": "Send a mail",
+            "fr": "Envoyer un mail"
+          },
+          "outputs": [
+            {
+              "id": "message_id",
+              "name": {
+                "en": "Message id",
+                "fr": "Identifiant du message"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "One address, such as alice@example.com or Alice <alice@example.com>.",
+                "fr": "Une seule adresse, par exemple alice@example.com ou Alice <alice@example.com>."
+              },
+              "id": "to",
+              "name": {
+                "en": "Recipient",
+                "fr": "Destinataire"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "On one line, up to 250 characters: a longer subject is cut.",
+                "fr": "Sur une ligne, jusqu'à 250 caractères : un objet plus long est coupé."
+              },
+              "id": "subject",
+              "name": {
+                "en": "Subject",
+                "fr": "Objet"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "Plain text, without formatting.",
+                "fr": "Texte brut, sans mise en forme."
+              },
+              "id": "body",
+              "name": {
+                "en": "Text",
+                "fr": "Texte"
+              },
+              "required": true,
+              "type": "string"
+            }
+          ]
+        }
+      ],
       "subscription": "oauth2"
     },
     {

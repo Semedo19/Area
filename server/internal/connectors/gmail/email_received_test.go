@@ -130,7 +130,7 @@ func TestEmailReceivedPublishesTheMail(t *testing.T) {
 	}
 	wantQueries := []url.Values{
 		{"q": {fmt.Sprintf("after:%d -in:sent (subject:bug)", since.Unix()-1)}, "maxResults": {"50"}},
-		{"format": {"metadata"}, "metadataHeaders": {"From", "Subject"}},
+		{"format": {"metadata"}, "metadataHeaders": {"From", "Subject", "X-AREA-Reaction"}},
 	}
 	for i, r := range fake.requests {
 		if got := r.URL.Query(); !reflect.DeepEqual(got, wantQueries[i]) {
@@ -164,6 +164,33 @@ func TestEmailReceivedLeavesOutWhatWasNotReceived(t *testing.T) {
 	}
 	if got := ids(result); !reflect.DeepEqual(got, []string{"edge", "archived"}) {
 		t.Fatalf("found %v, want edge and archived", got)
+	}
+}
+
+// Two accounts whose workflows answer each other would otherwise never stop:
+// the filter subject:bug finds Re: bug too.
+func TestEmailReceivedLeavesOutTheMailsOfAREA(t *testing.T) {
+	requests, _, err := send(t, sent, mailTo("bob@example.com", "Re: bug", "text"))
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	header, _, _ := delivered(t, requests)
+	mark := header.Get("X-AREA-Reaction")
+	if mark == "" {
+		t.Fatalf("headers = %v, want the mark of AREA", header)
+	}
+
+	// Gmail gives the names of the headers as they were written.
+	_, result, err := poll(t, map[string]answer{
+		search: listJSON("area", "human"),
+		search + "/area": {http.StatusOK, fmt.Sprintf(`{"id": "area", "labelIds": ["INBOX"], "internalDate": "%d",
+			"payload": {"headers": [{"name": "From", "value": "alice@example.com"}, {"name": "Subject", "value": "Re: bug"},
+			{"name": "X-AREA-Reaction", "value": %q}]}}`, since.UnixMilli(), mark)},
+		search + "/human": mailJSON("human", since, "INBOX"),
+	}, filter)
+
+	if err != nil || !reflect.DeepEqual(ids(result), []string{"human"}) || len(result.Rejected) != 0 {
+		t.Fatalf("Poll() = %+v, %v, want the mail of the human alone", result, err)
 	}
 }
 

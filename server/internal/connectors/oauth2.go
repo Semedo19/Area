@@ -29,6 +29,10 @@ type OAuth2Provider struct {
 	// names that server, which becomes the account of the Subscription, and
 	// the token of the user is not kept: the nodes act with the bot's.
 	AddsBot bool
+	// PartialGrant is true when the consent page lets the user grant only some
+	// of the Scopes, as Google does past one. The link is then refused:
+	// otherwise the nodes that need the others would fail at each run.
+	PartialGrant bool
 	// ClientID and ClientSecret come from the environment. Without them, the
 	// service cannot be linked on this server.
 	ClientID     string
@@ -81,6 +85,9 @@ var (
 	// errCodeRejected: the service refuses the code (400 code_rejected), or
 	// the refresh token, for good (token_rejected, ADR 0008).
 	errCodeRejected = errors.New("the service refuses the grant")
+	// errScopeMissing: the user did not grant every scope. It is answered as a
+	// code refused, since linking again and granting them all sets it right.
+	errScopeMissing = fmt.Errorf("%w: a scope was not granted", errCodeRejected)
 	// errProviderUnavailable: no answer, or one that cannot be read (502
 	// provider_unavailable).
 	errProviderUnavailable = errors.New("the service did not answer the exchange")
@@ -112,7 +119,10 @@ type tokenAnswer struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int64  `json:"expires_in"`
-	Error        string `json:"error"`
+	// Scope lists what the user granted, separated by spaces. A service may
+	// leave it out when it is what was asked for (RFC 6749, section 5.1).
+	Scope string `json:"scope"`
+	Error string `json:"error"`
 	// Guild is the server where the bot was added, in the answer of Discord
 	// to a link that adds it. It alone counts: the guild_id of the callback
 	// is only a hint (ADR 0019).
@@ -145,6 +155,8 @@ func (p OAuth2Provider) exchange(ctx context.Context, client *http.Client, code,
 		// The server alone is kept. The token of the user, if any, is dropped
 		// here and never stored: an answer without one links all the same.
 		return Tokens{Account: answer.Guild.ID}, nil
+	case p.PartialGrant && !answer.grants(p.Scopes):
+		return Tokens{}, errScopeMissing
 	}
 	return answer.tokens(now)
 }
@@ -209,6 +221,12 @@ func (p OAuth2Provider) postToken(ctx context.Context, client *http.Client, form
 		return tokenAnswer{}, fmt.Errorf("%w: HTTP %d %s", errCodeRejected, response.StatusCode, answer.Error)
 	}
 	return answer, nil
+}
+
+// grants reports whether the user granted every one of scopes.
+func (a tokenAnswer) grants(scopes []string) bool {
+	granted := strings.Fields(a.Scope)
+	return len(granted) == 0 || !slices.ContainsFunc(scopes, func(scope string) bool { return !slices.Contains(granted, scope) })
 }
 
 // tokens returns the tokens of the answer, received at now.

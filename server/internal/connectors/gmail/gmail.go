@@ -1,5 +1,5 @@
-// Package gmail holds the Gmail service and its node types (#86). Users link
-// it through the Google client of the application, with a Subscription of its
+// Package gmail holds the Gmail service and its node types (#86, #87). Users
+// link it through the Google client of the application, with a Subscription of its
 // own, apart from the one of Google Calendar (ADR 0008). The access token
 // lasts 1 h, and the connectors renew it.
 package gmail
@@ -28,11 +28,20 @@ const (
 	TokenURL     = "https://oauth2.googleapis.com/token" //nolint:gosec // a public endpoint, not a credential
 )
 
+// reactionHeader marks the mails that gmail.send_email sends, with the id of
+// the node type. gmail.email_received leaves them out, whoever received them:
+// two accounts whose workflows answer each other would otherwise never stop.
+const reactionHeader = "X-AREA-Reaction"
+
 // Scopes are what the client asks for, and nothing more: reading the mails,
-// for gmail.email_received. The narrower gmail.metadata does not allow a
-// search, which the filter of the Action needs.
+// for gmail.email_received, and sending one, for gmail.send_email. The
+// narrower gmail.metadata does not allow a search, which the filter of the
+// Action needs; gmail.send does not allow to read anything.
 func Scopes() []string {
-	return []string{"https://www.googleapis.com/auth/gmail.readonly"}
+	return []string{
+		"https://www.googleapis.com/auth/gmail.readonly",
+		"https://www.googleapis.com/auth/gmail.send",
+	}
 }
 
 // UserClient returns a copy of client that sends the delegated token of a
@@ -56,6 +65,7 @@ func NewService(apiURL string) node.Service {
 			Description:  node.Text{"en": "The mails of your Gmail account", "fr": "Les mails de votre compte Gmail"},
 			Subscription: node.SubscriptionOAuth2,
 		},
-		Actions: []node.Action{emailReceived{apiURL: apiURL}},
+		Actions:   []node.Action{emailReceived{apiURL: apiURL}},
+		Reactions: []node.Reaction{sendEmail{apiURL: apiURL}},
 	}
 }
