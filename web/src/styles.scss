@@ -16,6 +16,9 @@ html {
   --area-card: #ffffff;
   --area-muted: #6e6e73;
   --area-hairline: #d2d2d7;
+  // Text on a filled accent, and accent-coloured text on a light tint of it: both keep 4.5:1 (WCAG AA).
+  --area-on-accent: #ffffff;
+  --area-accent-text: #4846c7;
 
   @media (prefers-color-scheme: dark) {
     --area-accent: #7d7aff;
@@ -24,6 +27,8 @@ html {
     --area-card: #1c1c1e;
     --area-muted: #a1a1a6;
     --area-hairline: #38383a;
+    --area-on-accent: #000000;
+    --area-accent-text: #a5a3ff;
   }
 
   @include mat.theme(
@@ -266,7 +271,7 @@ h2 {
   display: inline-grid;
   place-items: center;
   background: var(--area-accent);
-  color: #ffffff;
+  color: var(--area-on-accent);
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -310,9 +315,11 @@ main > :not(router-outlet) {
 }
 
 // Lists arrive one item after the other.
+// `backwards`, not `both`: once finished, the animation must not keep its transform, or it would
+// override the one the CDK sets on the other items while a reaction is dragged.
 .list > li,
 .steps > li {
-  animation: area-rise 500ms var(--area-ease) both;
+  animation: area-rise 500ms var(--area-ease) backwards;
 }
 @for $i from 1 through 8 {
   .list > li:nth-child(#{$i}),

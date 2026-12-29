@@ -198,7 +198,7 @@ type Link = 'linked' | 'reconnect' | 'unlinked' | 'none';
     [data-state='linked'] .pill {
       border-color: transparent;
       background: color-mix(in srgb, var(--area-accent) 14%, transparent);
-      color: var(--area-accent);
+      color: var(--area-accent-text);
     }
     [data-state='reconnect'] .pill {
       border-color: transparent;

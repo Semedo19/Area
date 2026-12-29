@@ -34,7 +34,7 @@
   transition: border-color 200ms var(--area-ease);
 }
 .title-input::placeholder {
-  color: var(--area-hairline);
+  color: var(--area-muted);
 }
 .title-input:focus {
   outline: none;

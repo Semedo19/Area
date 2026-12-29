@@ -68,7 +68,7 @@ import { LanguageSwitcher } from '../../shared/language-switcher/language-switch
       place-items: center;
       margin-bottom: 1.5rem;
       background: var(--area-accent);
-      color: #ffffff;
+      color: var(--area-on-accent);
       font-size: 2.5rem;
       font-weight: 600;
       box-shadow: 0 0 0 8px color-mix(in srgb, var(--area-accent) 15%, transparent);
