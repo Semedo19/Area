@@ -183,8 +183,9 @@ du contrat sont montées sous `/api`, et répondent `500 internal_error` tant qu
 Déjà écrites : l'inscription et la connexion locales, web et mobile, la déconnexion et `GET /me` (#37) ; la
 confirmation d'un compte par e-mail et le renvoi du lien (#79, ADR 0030) ; la liaison
 d'un service par OAuth2 et la liste des services reliés (`authorize`, `callback`, `complete`, `GET /subscriptions`,
-#39, ADR 0016) ; la connexion par Google en OIDC, web et mobile (#80, ADR 0029). Toute opération que le contrat ne
-déclare pas publique exige une session (ADR 0008) ; les mots de passe sont hachés par Argon2id (ADR 0020).
+#39, ADR 0016) ; la connexion par Google en OIDC, web et mobile (#80, ADR 0029), et le rattachement
+de Google à un compte existant (#81, ADR 0034). Toute opération que le contrat ne déclare pas publique exige une session
+(ADR 0008) ; les mots de passe sont hachés par Argon2id (ADR 0020).
 
 Le code généré depuis le contrat, la copie du contrat et les fichiers de Swagger UI ne sont pas commités :
 `go generate ./...` les produit, après un clone et après chaque changement de `contracts/openapi.yaml` ou du contrat
@@ -424,15 +425,20 @@ avant une démo.
 
 La connexion par Google passe par OIDC, que l'API mène elle-même (ADR 0008, ADR 0029) : elle échange le code, vérifie
 le jeton d'identité, puis jette les jetons de Google. Un compte est retrouvé par son identité Google, jamais par son
-adresse : une identité inconnue dont l'adresse a déjà un compte local reçoit `409 email_already_registered`. Une
+adresse : une identité inconnue dont l'adresse a déjà un compte confirmé reçoit `409 email_already_registered`. Une
 adresse que Google n'a pas vérifiée (`email_verified`) est refusée, en `400 oauth_exchange_failed`.
+
+Pour se connecter avec Google à un compte existant, on le rattache depuis ce compte, avec sa session et son mot de passe
+(ADR 0034) : `POST /me/identity/authorize`, puis `POST /me/identity/complete` au retour. Un compte a au plus une identité,
+qui ne se retire pas. Si le compte de l'adresse n'a jamais été confirmé, la connexion avec Google le reprend et efface son
+mot de passe.
 
 **Chaque membre crée son propre client OAuth pour travailler en local.** Dans un projet Google Cloud à part, distinct
 de celui de Gmail et de Calendar, *APIs & Services* > *Credentials* > *Create credentials* > *OAuth client ID*, type
 *Web application*, avec l'adresse de retour `http://localhost:8080/api/auth/oidc/callback` (`<API_PUBLIC_URL>` suivi de
 `/api/auth/oidc/callback`). L'écran de consentement ne demande que `openid`, `email` et `profile`. Les trois valeurs
-vont dans `.env`, et le compose les transmet à l'API seule. Sans elles, les quatre opérations `/auth/oidc/…` répondent
-`404` et `GET /api/health` montre `oidc` à `not_configured`. Une fois réglées, la vérification `oidc` relit le
+vont dans `.env`, et le compose les transmet à l'API seule. Sans elles, les opérations `/auth/oidc/…` et `/me/identity/…`
+répondent `404` et `GET /api/health` montre `oidc` à `not_configured`. Une fois réglées, la vérification `oidc` relit le
 document de découverte de Google à chaque tour, et une panne de Google fait répondre `503` (ADR 0026).
 
 | Variable | Rôle | Valeurs | Défaut |
@@ -466,9 +472,9 @@ Au-delà de ces seuils, l'API répond `429 too_many_requests` (ADR 0032) :
 
 | Opérations | Par adresse du client | Par e-mail visé |
 | ---------- | --------------------- | --------------- |
-| connexion, web et mobile | 30 tentatives en 15 min | 100 mots de passe refusés en 15 min |
+| connexion, web et mobile, et mot de passe d'un rattachement | 30 tentatives en 15 min | 100 mots de passe refusés en 15 min |
 | inscription et renvoi du lien de confirmation | 10 appels en 1 h | 30 e-mails en 1 h |
-| connexion OIDC | 60 appels en 15 min | aucun |
+| connexion OIDC et fin d'un rattachement | 60 appels en 15 min | aucun |
 
 En local, tous les clients de la machine ont la même adresse et partagent ces limites. Les compteurs sont en mémoire :
 `docker compose restart api` les remet à zéro.

@@ -38,6 +38,7 @@ Tables présentes à ce jour :
 | `00019_grant_api_read_river_leader.sql` | aucune : l'API lit le bail du leader de River (ADR 0026) | #67 |
 | `00020_create_oidc_identities_and_logins.sql` | `user_identity` : les identités OIDC des comptes ; `oidc_login` : les connexions OIDC en cours (ADR 0029) | #80 |
 | `00021_add_account_confirmation.sql` | colonne `confirmed_at` de `user_account` ; `account_confirmation` : le lien de confirmation d'un compte (ADR 0030) | #79 |
+| `00022_link_oidc_identities.sql` | `oidc_link` : les rattachements d'une identité OIDC en cours ; `user_identity` : une identité au plus par compte et par émetteur (ADR 0034) | #81 |
 
 ```mermaid
 erDiagram
@@ -47,6 +48,7 @@ erDiagram
   user_account ||--o{ subscription : "relie (cascade)"
   user_account ||--o{ oauth_state : "ouvre une liaison (cascade)"
   user_account ||--o{ user_identity : "se connecte par (cascade)"
+  user_account ||--o{ oidc_link : "rattache par (cascade)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   subscription ||--o{ watch : "surveillée par (cascade)"
   watch ||--o{ occurrence : "a vu (cascade)"
@@ -99,6 +101,14 @@ erDiagram
   oidc_login {
     bytea state_hash PK
     bytea binding_hash
+    text client
+    text nonce
+    text code_verifier
+    timestamptz expires_at
+  }
+  oidc_link {
+    bytea state_hash PK
+    uuid user_id FK
     text client
     text nonce
     text code_verifier
@@ -316,9 +326,12 @@ Seule l'API la lit et l'écrit.
 - La clé primaire est le couple (`issuer`, `subject`) : une identité n'appartient qu'à un compte. Deux premières
   connexions simultanées de la même identité : la seconde se heurte à la clé, et retrouve le compte de la première.
 - La première connexion d'une identité inconnue crée le compte, sans mot de passe, et son identité, en une seule
-  instruction : un compte ne reste jamais sans le seul moyen de s'y connecter. Si l'adresse a déjà un compte, rien
-  n'est créé (`409 email_already_registered`) : relier une identité à un compte existant relève de #81.
-- L'index `user_identity_user_id_idx` sert la cascade à la suppression d'un compte.
+  instruction : un compte ne reste jamais sans le seul moyen de s'y connecter. Si l'adresse a un compte confirmé, rien
+  n'est créé (`409 email_already_registered`). Si ce compte n'a jamais été confirmé, l'identité le reprend, toujours en
+  une instruction : `password_hash` est vidé, `confirmed_at` rempli, la ligne d'`account_confirmation` supprimée
+  (ADR 0034).
+- Un compte existant reçoit une identité par `oidc_link`. Il en a au plus une par émetteur :
+  `user_identity_user_id_issuer_key`, dont l'index sert aussi la cascade à la suppression d'un compte.
 
 ### `oidc_login`
 
@@ -342,6 +355,26 @@ Seule l'API la lit et l'écrit.
 - Personne ne possède une connexion en cours : chaque nouvelle connexion supprime toutes celles qui ont expiré, par
   l'index `oidc_login_expires_at_idx`. Des appels sans session peuvent encore la
   remplir, dans la limite de 60 par quart d'heure et par adresse (ADR 0032).
+
+### `oidc_link`
+
+Le rattachement en cours d'une identité OIDC à un compte existant (ADR 0034), à usage unique et valable 10 minutes. Une
+table à part d'`oidc_login` : le `state` d'une connexion ne termine jamais un rattachement, ni l'inverse. Seule l'API la
+lit et l'écrit.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `state_hash` | `bytea` | | clé primaire ; 32 octets, le SHA-256 du `state` | ADR 0034 |
+| `user_id` | `uuid` | | non nul ; compte existant ; supprimé avec lui | ADR 0034 |
+| `client` | `text` | | `web` ou `mobile` : le client vers lequel renvoyer le navigateur | contrat, `IdentityLinkInput` |
+| `nonce` | `text` | | 43 caractères base64url, comme pour `oidc_login` | OIDC Core, §3.1.2.1 |
+| `code_verifier` | `text` | | vérificateur PKCE, 43 à 128 caractères de la RFC 7636 | RFC 7636 |
+| `expires_at` | `timestamptz` | | non nul | ADR 0034 |
+
+- Pas de secret de liaison : la fin du rattachement demande la session du compte, et supprime la ligne en une instruction
+  (`DELETE … RETURNING`) seulement si `user_id` correspond.
+- Ouvrir un rattachement supprime ceux de l'utilisateur qui ont expiré. L'index `oidc_link_user_id_idx` sert ce nettoyage
+  et la cascade à la suppression d'un compte.
 
 ### `workflow`
 
@@ -582,19 +615,22 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `subscription_access_token_sealed`, `subscription_refresh_token_sealed` | un jeton qui n'a pas la forme d'un chiffré, en clair par exemple |
 | `subscription_account_check` | un compte relié vide |
 | `subscription_user_id_fkey` | une Subscription d'un compte qui n'existe pas |
-| `oauth_state_pkey`, `oidc_login_pkey` | deux liaisons, ou deux connexions, de même `state` |
+| `oauth_state_pkey`, `oidc_login_pkey`, `oidc_link_pkey` | deux liaisons, deux connexions ou deux rattachements de même `state` |
 | `oauth_state_state_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `oauth_state_user_id_fkey` | un `state` d'un compte qui n'existe pas |
 | `oauth_state_service_check` | un service hors du motif du contrat |
 | `oauth_state_client_check` | un client autre que `web` ou `mobile` |
 | `oauth_state_code_verifier_check` | un vérificateur hors de la RFC 7636 |
 | `user_identity_pkey` | une identité (émetteur, `sub`) rattachée deux fois |
+| `user_identity_user_id_issuer_key` | une deuxième identité d'un compte chez le même émetteur |
 | `user_identity_issuer_check`, `user_identity_subject_check` | un émetteur ou un `sub` vide, ou de plus de 255 caractères |
 | `user_identity_user_id_fkey` | une identité d'un compte qui n'existe pas |
 | `oidc_login_state_hash_check`, `oidc_login_binding_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `oidc_login_client_check` | un client autre que `web` ou `mobile` |
 | `oidc_login_nonce_check` | un `nonce` qui n'a pas la forme de ceux que l'API tire |
 | `oidc_login_code_verifier_check` | un vérificateur hors de la RFC 7636 |
+| `oidc_link_user_id_fkey` | un rattachement d'un compte qui n'existe pas |
+| `oidc_link_state_hash_check`, `oidc_link_client_check`, `oidc_link_nonce_check`, `oidc_link_code_verifier_check` | les mêmes valeurs que pour `oidc_login` |
 
 S'y ajoutent les clés primaires `id` des autres tables, et les contraintes propres aux tables de River, reprises de son
 schéma.
@@ -670,6 +706,7 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `oauth_state` | lecture, `INSERT`, `DELETE` | — | — | — |
 | `user_identity` | lecture, `INSERT` | — | — | — |
 | `oidc_login` | lecture, `INSERT`, `DELETE` | — | — | — |
+| `oidc_link` | lecture, `INSERT`, `DELETE` | — | — | — |
 | `workflow` | lecture, écriture | lecture | lecture | — |
 | `workflow_node` | lecture, écriture | lecture | lecture | — |
 | `watch` | — | lecture, écriture | — | — |
@@ -801,6 +838,10 @@ premier relevé ; tous les tests de cette section ont été rejoués le 29/12/20
 | `TestOIDCSchemaRejectsAnIdentityTwice`, `TestOIDCSchemaRejectsInvalidRows` | une identité déjà rattachée refusée ; 10 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (29/12/2026) |
 | `TestOIDCSchemaDeletesTheIdentitiesOfAnAccount` | après suppression du compte : 0 identité | conforme (29/12/2026) |
 | `TestOIDCSchemaGrants` | 4 rôles sur `user_identity` et `oidc_login`, comme au §5 | conforme (29/12/2026) |
+| `TestOIDCLinkSchemaRejectsInvalidRows` | une deuxième identité du même émetteur et 5 rattachements interdits, chacun refusé par la contrainte attendue | conforme (29/12/2026) |
+| `TestOIDCLinkSchemaAcceptsAnIdentityOfAnotherIssuer` | deux identités d'un compte, d'émetteurs différents, acceptées | conforme (29/12/2026) |
+| `TestOIDCLinkSchemaDeletesTheLinksOfAnAccount` | après suppression du compte : 0 rattachement | conforme (29/12/2026) |
+| `TestOIDCLinkSchemaGrants` | 4 rôles sur `oidc_link`, comme au §5 | conforme (29/12/2026) |
 | `TestRunSchemaIndexesTheHeldRuns` | `run_held_idx` existe, sur `occurred_at`, partiel sur `status = 'held'` | conforme (11/12/2026) |
 | `TestRunSchemaIndexesTheHistory` | `run_history_idx` existe, sur `(workflow_id, created_at DESC, id DESC)` | conforme (17/12/2026) |
 | `TestRunStepSchemaRejectsInvalidRows` | 23 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
