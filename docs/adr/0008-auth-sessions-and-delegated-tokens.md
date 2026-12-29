@@ -8,7 +8,9 @@
   rotation de leur clé par l'ADR 0031 ; fin du flux OIDC et remise de la session au mobile tranchées par l'ADR 0029 (le
   client termine, `state` lié au client qui a lancé le flux) ; modifié par l'ADR 0029 sur un point : une adresse que
   Google n'a pas vérifiée (`email_verified`) est refusée à la connexion OIDC, au lieu de créer un compte à confirmer ;
-  confirmation des comptes locaux tranchée par l'ADR 0030 (lien à usage unique, envoyé par l'API)
+  confirmation des comptes locaux tranchée par l'ADR 0030 (lien à usage unique, envoyé par l'API) ; rattachement de
+  Google à un compte existant tranché par l'ADR 0034 (session et mot de passe), qui réserve aussi le refus d'une adresse
+  déjà prise aux comptes confirmés
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
@@ -135,9 +137,13 @@ GitHub n'en fait pas partie : son OAuth ne délivre pas de jeton d'identité OID
 - Identité connue : session ouverte sur son compte.
 - Identité inconnue, e-mail absent des comptes : un compte est créé, sans mot de passe. Google doit avoir vérifié
   l'e-mail (`email_verified`), sinon la connexion est refusée (ADR 0029) : le compte est donc confirmé dès sa création.
-- Identité inconnue, e-mail déjà pris : refus (`email_already_registered`). L'utilisateur se connecte avec son mot de
-  passe, puis relie Google depuis ses paramètres, ce qui relance le flux OIDC pour le compte déjà connecté.
-- Un utilisateur ne peut pas retirer son dernier moyen de connexion, mot de passe ou identité externe.
+- Identité inconnue, e-mail d'un compte confirmé : refus (`email_already_registered`). L'utilisateur se connecte avec
+  son mot de passe, puis relie Google depuis ses paramètres, ce qui relance le flux OIDC pour le compte déjà connecté et
+  redemande le mot de passe (ADR 0034).
+- Identité inconnue, e-mail d'un compte jamais confirmé : l'identité reprend ce compte, sans son mot de passe
+  (ADR 0034).
+- Un utilisateur ne peut pas retirer son dernier moyen de connexion, mot de passe ou identité externe. Une identité ne
+  se retire pas pour l'instant (ADR 0034).
 
 ### Jetons délégués
 
