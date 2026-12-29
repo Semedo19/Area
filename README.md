@@ -486,3 +486,25 @@ ni les en-têtes. Les attributs dont le nom désigne un secret (`password`, `tok
 ```sh
 go run ./cmd/api | jq 'select(.status >= 500)'
 ```
+
+## Failles des dépendances
+
+La CI compare les dépendances aux failles publiées, sur chaque PR qui touche le serveur ou un client, à chaque merge et
+chaque lundi (SEC-DEPS, ADR 0033, preuve dans `docs/security/SEC-DEPS.md`) :
+
+| Zone | Outil | Bloque la PR |
+| ---- | ----- | ------------ |
+| `server/` (Go) | `govulncheck` | toute faille que notre code appelle |
+| `web/`, `mobile/`, Swagger UI | OSV-Scanner | faille de score CVSS 7,0 ou plus, ou sans score ; en dessous, un avertissement |
+
+Quand le job « Known vulnerabilities » échoue, sa page de résumé donne le paquet et la version qui corrige. Monter ce
+paquet. Si c'est impossible, accepter la faille dans un fichier `osv-scanner.toml` à côté du lockfile :
+
+```toml
+[[IgnoredVulns]]
+id = "GHSA-xxxx-xxxx-xxxx"
+effectiveUntil = 2027-01-31
+reason = "Pourquoi elle ne nous touche pas, et ce qui nous protège en attendant."
+```
+
+Passé `effectiveUntil`, la faille bloque de nouveau.

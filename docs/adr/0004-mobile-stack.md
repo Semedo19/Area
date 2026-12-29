@@ -1,7 +1,8 @@
 # 0004. Framework du client mobile Android
 
 - **Statut :** Accepté le 2026-11-30 (PR #58 du dépôt de rendu) ; corrigé par l'ADR 0024 sur un point : le HTTP en clair
-  n'est pas limité au build debug pour notre client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas
+  n'est pas limité au build debug pour notre client HTTP (`dart:io`), que les manifestes Android ne contrôlent pas ;
+  complété par l'ADR 0033 (scan des dépendances)
 - **Date :** 2026-11-30
 - **Décideurs :** Guillaume, Lucas, Orion, Thiago
 - **Pourquoi un ADR :** le framework mobile fixe le langage, la chaîne de build de l'APK, le client OpenAPI, l'outil
@@ -68,4 +69,4 @@ Options écartées, pour ce projet :
 - **Neutres :**
   - générateur du client OpenAPI à choisir (`dart` ou `dart-dio`) ;
   - gestion de l'état de l'application à choisir ;
-  - outil d'audit des dépendances à ajouter (OSV-Scanner), Flutter n'en fournissant pas.
+  - outil d'audit des dépendances : OSV-Scanner (ADR 0033), Flutter n'en fournissant pas.
