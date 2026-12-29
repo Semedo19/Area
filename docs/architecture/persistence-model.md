@@ -1,10 +1,12 @@
 # Modèle de persistance
 
-Version 4, du 12/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
+État au 29/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
 contraintes, leurs cascades et les droits de chaque service. Elle suit les ADR 0002 (PostgreSQL), 0007 (modèle de
-workflow), 0008 (sessions et Subscriptions), 0010 (hooks et droits par service), 0014 (rôles et `GRANT`), 0017 (pilote
-et migrations) et 0020 (hachage des mots de passe). La forme d'un workflow et ses règles sont expliquées dans [le
-modèle de workflow](workflow-model.md).
+workflow), 0008 (sessions et Subscriptions), 0010 (hooks et droits par service), 0013 (étapes d'un run), 0014 (rôles et
+`GRANT`), 0016 (liaison d'un service), 0017 (pilote et migrations), 0019 (compte Discord), 0020 (hachage des mots de
+passe), 0026 (santé), 0027 et 0031 (chiffrement des jetons et rotation de la clé), 0029 (connexion OIDC) et 0030
+(confirmation d'un compte). La forme d'un workflow et ses règles sont expliquées dans [le modèle de
+workflow](workflow-model.md), le contenu des colonnes `jsonb` dans [le moteur](engine.md) (§8).
 
 ## 1. En bref
 
@@ -31,7 +33,9 @@ Tables présentes à ce jour :
 | `00014_add_subscription_tokens_and_oauth_states.sql` | colonnes des jetons de `subscription`, `oauth_state` | #39 |
 | `00015_create_run_steps.sql` | `run_step` : le résultat de chaque nœud d'un run | #48 |
 | `00016_add_subscription_account.sql` | colonne `account` de `subscription` : le serveur Discord relié | #52 |
+| `00017_index_run_history.sql` | aucune : l'index `run_history_idx` de l'historique des runs | #73 |
 | `00018_encrypt_subscription_tokens.sql` | jetons de `subscription` chiffrés : effacement de ceux en clair, contraintes du format (ADR 0027) | #75 |
+| `00019_grant_api_read_river_leader.sql` | aucune : l'API lit le bail du leader de River (ADR 0026) | #67 |
 | `00020_create_oidc_identities_and_logins.sql` | `user_identity` : les identités OIDC des comptes ; `oidc_login` : les connexions OIDC en cours (ADR 0029) | #80 |
 | `00021_add_account_confirmation.sql` | colonne `confirmed_at` de `user_account` ; `account_confirmation` : le lien de confirmation d'un compte (ADR 0030) | #79 |
 
@@ -79,6 +83,26 @@ erDiagram
     text service
     text state
     timestamptz reconnected_at
+    bytea access_token
+    bytea refresh_token
+    timestamptz access_token_expires_at
+    text account
+  }
+  oauth_state {
+    bytea state_hash PK
+    uuid user_id FK
+    text service
+    text client
+    text code_verifier
+    timestamptz expires_at
+  }
+  oidc_login {
+    bytea state_hash PK
+    bytea binding_hash
+    text client
+    text nonce
+    text code_verifier
+    timestamptz expires_at
   }
   workflow {
     uuid id PK
@@ -143,6 +167,8 @@ erDiagram
     jsonb params
   }
 ```
+
+`oidc_login` n'a aucun lien : pendant une connexion OIDC, l'utilisateur n'est pas encore connu.
 
 ## 2. Tables
 
@@ -538,6 +564,7 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `run_trigger_type_check` | un type de trigger qui n'est pas de la forme `service.nom` |
 | `run_trigger_outputs_check` | des données du trigger qui ne sont pas un objet JSON |
 | `run_workflow_id_fkey` | un run d'un workflow qui n'existe pas |
+| `run_occurrence_id_fkey` | un run d'une occurrence qui n'existe pas |
 | `run_step_pkey` | deux étapes du même nœud dans un run |
 | `run_step_run_id_seq_key` | deux étapes à la même place dans un run |
 | `run_step_node_id_check`, `run_step_kind_check`, `run_step_node_type_check`, `run_step_status_check`, `run_step_branch_check`, `run_step_error_code_check` | une étape du trigger, une sorte, un type, un statut, une branche ou un code d'erreur hors de leur forme |
@@ -552,7 +579,10 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `subscription_user_id_service_key` | deux Subscriptions d'un compte au même service |
 | `subscription_service_check` | un service vide, ou hors du motif du contrat (`GitHub`, `1password`) |
 | `subscription_state_check` | un état autre que `active` ou `needs_reconnect` |
+| `subscription_access_token_sealed`, `subscription_refresh_token_sealed` | un jeton qui n'a pas la forme d'un chiffré, en clair par exemple |
+| `subscription_account_check` | un compte relié vide |
 | `subscription_user_id_fkey` | une Subscription d'un compte qui n'existe pas |
+| `oauth_state_pkey`, `oidc_login_pkey` | deux liaisons, ou deux connexions, de même `state` |
 | `oauth_state_state_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `oauth_state_user_id_fkey` | un `state` d'un compte qui n'existe pas |
 | `oauth_state_service_check` | un service hors du motif du contrat |
@@ -565,6 +595,9 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `oidc_login_client_check` | un client autre que `web` ou `mobile` |
 | `oidc_login_nonce_check` | un `nonce` qui n'a pas la forme de ceux que l'API tire |
 | `oidc_login_code_verifier_check` | un vérificateur hors de la RFC 7636 |
+
+S'y ajoutent les clés primaires `id` des autres tables, et les contraintes propres aux tables de River, reprises de son
+schéma.
 
 Quand une ligne viole plusieurs contraintes, PostgreSQL rapporte la première dans cet ordre :
 1. les `NOT NULL` ;
@@ -644,7 +677,8 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `run` | lecture | lecture, `INSERT`, `UPDATE (status, finished_at)` | lecture, `UPDATE (status, finished_at)` | — |
 | `run_step` | lecture | — | lecture, `INSERT`, `UPDATE` | — |
 | `river_job` | lecture, `INSERT`, `UPDATE (kind)` | lecture, `INSERT`, `UPDATE (kind)` | lecture, écriture | — |
-| `river_leader`, `river_queue` | — | — | lecture, écriture | — |
+| `river_leader` | lecture | — | lecture, écriture | — |
+| `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
 
 « Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. Seule l'API lit les comptes et les sessions. Elle ne modifie
@@ -657,7 +691,7 @@ référence.
 Les connecteurs enregistrent, renouvellent et suppriment les Subscriptions (ADR 0008). L'API et le planificateur ne
 lisent que `id`, `user_id`, `service`, `state` et `reconnected_at`, par un `GRANT SELECT` colonne par colonne : une
 colonne ajoutée plus tard, comme un jeton, leur reste fermée sans changer de `GRANT`. Ces deux rôles doivent donc
-nommer les colonnes qu'ils lisent : un `SELECT *` sur `subscription` échouera dès que les jetons existeront.
+nommer les colonnes qu'ils lisent : un `SELECT *` sur `subscription` échoue.
 
 Pour les tables de River :
 - l'API (rejeu d'un run) et le planificateur (nouveaux runs) insèrent des tâches. L'insertion de River renvoie la
@@ -669,8 +703,9 @@ Pour les tables de River :
   `river_job` (un `bigserial`, ADR 0014) ;
 - le worker exécute les tâches, élit le leader dans `river_leader` et tient `river_queue`. Leader, il fait aussi la
   maintenance de River : suppression des tâches terminées, reprise des tâches bloquées, suppression des files
-  inutilisées. Il insère aussi la tâche périodique qui rattrape les runs perdus par un worker (ADR 0013), d'où
+  inutilisées. Il insérera aussi la tâche périodique qui rattrape les runs perdus par un worker (ADR 0013, #91), d'où
   `INSERT` sur `river_job` et `USAGE` sur sa séquence ;
+- l'API lit `river_leader` : un bail encore valide prouve qu'un worker tourne (`GET /api/health`, ADR 0026) ;
 - `river_notification` ne sert à River que sous SQLite : aucun rôle n'y a de droit ;
 - le worker n'a pas `MAINTAIN` sur `river_job`, que demande le reindexer de River (`REINDEX`) : ce reindexer est
   désactivé dans la configuration River du worker, `worker.RiverConfig` (§6).
@@ -726,7 +761,8 @@ Les règles viennent de l'ADR 0017 :
 
 ## 8. Preuve
 
-Les tests de `server/internal/database/` jouent les vraies migrations sur un schéma vide, puis :
+Les tests de `server/internal/database/` jouent les vraies migrations sur un schéma vide. Les dates sont celles du
+premier relevé ; tous les tests de cette section ont été rejoués le 29/12/2026, avec le même résultat.
 
 | Test | Résultat attendu | Résultat (10/12/2026) |
 | ---- | ---------------- | --------------------- |
@@ -759,6 +795,12 @@ Les tests de `server/internal/database/` jouent les vraies migrations sur un sch
 | `TestLinkSchemaStateGrants` | 4 rôles × 5 droits sur `oauth_state`, comme au §5 | conforme (12/12/2026) |
 | `TestConnectorsStoreRecordsAndReconnectsASubscription` | en `area_connectors` : Subscription créée avec ses jetons ; reliée à nouveau : jetons remplacés ; reliée après une pause : `active`, `reconnected_at` noté | conforme (12/12/2026) |
 | `TestLinkFlowFromConsentToSubscription` | liaison complète, `state` en `area_api`, Subscription en `area_connectors`, faux fournisseur qui vérifie PKCE ; `state` rejoué refusé | conforme (12/12/2026) |
+| `TestTokenSchemaRefusesATokenInClear` | 5 jetons qui n'ont pas la forme d'un chiffré, refusés par `subscription_access_token_sealed` ou `subscription_refresh_token_sealed` | conforme (29/12/2026) |
+| `TestTokenMigrationErasesTheTokensInClear` | base arrêtée à 00017 puis migrée : jetons en clair effacés, Subscription `needs_reconnect` ; Subscription sans jeton inchangée | conforme (29/12/2026) |
+| `TestOIDCSchemaAcceptsAnIdentityAndALogin` | une identité et une connexion en cours acceptées | conforme (29/12/2026) |
+| `TestOIDCSchemaRejectsAnIdentityTwice`, `TestOIDCSchemaRejectsInvalidRows` | une identité déjà rattachée refusée ; 10 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (29/12/2026) |
+| `TestOIDCSchemaDeletesTheIdentitiesOfAnAccount` | après suppression du compte : 0 identité | conforme (29/12/2026) |
+| `TestOIDCSchemaGrants` | 4 rôles sur `user_identity` et `oidc_login`, comme au §5 | conforme (29/12/2026) |
 | `TestRunSchemaIndexesTheHeldRuns` | `run_held_idx` existe, sur `occurred_at`, partiel sur `status = 'held'` | conforme (11/12/2026) |
 | `TestRunSchemaIndexesTheHistory` | `run_history_idx` existe, sur `(workflow_id, created_at DESC, id DESC)` | conforme (17/12/2026) |
 | `TestRunStepSchemaRejectsInvalidRows` | 23 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme (11/12/2026) |
