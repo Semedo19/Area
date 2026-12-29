@@ -316,7 +316,7 @@ du code, chiffrement, renouvellement) sont déjà écrites.
 | -- | ---- |
 | `server/internal/config/<service>.go` | lire `<SERVICE>_CLIENT_ID` et `<SERVICE>_CLIENT_SECRET` avec `parseClientPair` : les deux ou aucune |
 | `server/internal/config/connectors.go` | un champ dans `Connectors`, et l'appel dans `LoadConnectors` |
-| `catalog.go`, `NewProviders` | adresses, scopes, `PKCE` si le service l'accepte, client du serveur |
+| `catalog.go`, `NewProviders` | adresses, scopes, `PKCE` si le service l'accepte, `PartialGrant` s'il laisse n'accorder qu'une partie des scopes, client du serveur |
 | `catalog.go`, `NewCredentials` | le client HTTP que reçoivent les nœuds, `UserClient` avec le jeton |
 | `server/cmd/connectors/main.go` | passer la configuration à `NewProviders` |
 | `compose.yaml`, service `connectors` | les deux variables, facultatives : `${<SERVICE>_CLIENT_ID:-}` |
@@ -329,6 +329,9 @@ du code, chiffrement, renouvellement) sont déjà écrites.
 
 - **Scopes** : seulement ceux que les nœuds utilisent. En ajouter un plus tard oblige chaque utilisateur à relier le
   service à nouveau.
+- **Accord partiel** : la page de consentement de Google laisse l'utilisateur décocher des scopes. Avec
+  `PartialGrant: true`, la liaison est alors refusée ; sans lui, les nœuds privés de leur scope échoueraient à chaque
+  run.
 - **Adresse de retour** à déclarer chez le service : `<API_PUBLIC_URL>/api/subscriptions/<service>/callback`.
 - **Paramètres propres au service** sur la page de consentement : dans `AuthorizeURL`, comme
   `integration_type=0` pour Discord. Certains services ne donnent un jeton de renouvellement que si on le demande.
