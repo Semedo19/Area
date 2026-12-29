@@ -17,6 +17,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/oauth2"
 
 	"area/server/internal/auth"
@@ -87,18 +88,33 @@ type Login struct {
 	ExpiresAt time.Time
 }
 
-// Store keeps the logins in progress. It applies no rule but the ones its
-// queries hold.
+// Flow is what the callback of the provider needs to know of a state.
+type Flow struct {
+	// Client is the client to send the browser back to.
+	Client Client
+	// Link tells the link of an identity (ADR 0034) from a login.
+	Link bool
+}
+
+// Store keeps the logins and the links in progress. It applies no rule but the
+// ones its queries hold.
 type Store interface {
 	// SaveLogin records the login of state, and deletes the expired ones.
 	SaveLogin(ctx context.Context, state Hash, login Login) error
-	// LoginClient returns the client of the login of state, if it has not
-	// expired at now, or ErrInvalidState. It does not use the state.
-	LoginClient(ctx context.Context, state Hash, now time.Time) (Client, error)
+	// Flow returns the login or the link of state, if it has not expired at
+	// now, or ErrInvalidState. It does not use the state.
+	Flow(ctx context.Context, state Hash, now time.Time) (Flow, error)
 	// ConsumeLogin deletes the login of state if it was opened by client with
 	// binding and has not expired at now, and returns its nonce and PKCE
 	// verifier. Otherwise it changes nothing and returns ErrInvalidState.
 	ConsumeLogin(ctx context.Context, state, binding Hash, client Client, now time.Time) (nonce, verifier string, err error)
+	// SaveLink records the link of state, and deletes the expired ones of its
+	// user.
+	SaveLink(ctx context.Context, state Hash, link Link) error
+	// ConsumeLink deletes the link of state if userID opened it and it has not
+	// expired at now, and returns its nonce and PKCE verifier. Otherwise it
+	// changes nothing and returns ErrInvalidState.
+	ConsumeLink(ctx context.Context, state Hash, userID uuid.UUID, now time.Time) (nonce, verifier string, err error)
 }
 
 // Identifier talks to the provider (Provider).
@@ -108,38 +124,37 @@ type Identifier interface {
 	Identify(ctx context.Context, code, verifier, nonce string) (Claims, error)
 }
 
-// Accounts opens the session of an identity (auth.Service). Its errors are
-// those of package auth.
+// Accounts opens the session of an identity, and links one to an account
+// (auth.Service). Its errors are those of package auth.
 type Accounts interface {
+	HasIdentity(ctx context.Context, account auth.Account, issuer string) (bool, error)
+	CheckIdentityLink(ctx context.Context, account auth.Account, issuer, password string) error
+	LinkIdentity(ctx context.Context, account auth.Account, identity auth.Identity) error
 	IdentityLogin(ctx context.Context, identity auth.Identity, previous string) (string, error)
 }
 
-// Service runs the OIDC login.
+// Service runs the OIDC login, and the link of an identity (link.go).
 type Service struct {
 	store    Store
 	provider Identifier
 	accounts Accounts
-	// webReturnURL is the return address of the web client, empty when the
-	// server knows no web origin.
-	webReturnURL string
-	now          func() time.Time
+	// webOrigin starts the return addresses of the web client. Empty, the
+	// server knows none.
+	webOrigin string
+	now       func() time.Time
 }
 
 // NewService returns the OIDC login. webOrigin is the origin of the web
 // client (WEB_ORIGIN), or empty.
 func NewService(store Store, provider Identifier, accounts Accounts, webOrigin string) *Service {
-	webReturnURL := ""
-	if webOrigin != "" {
-		webReturnURL = webOrigin + webReturnPath
-	}
-	return &Service{store: store, provider: provider, accounts: accounts, webReturnURL: webReturnURL, now: time.Now}
+	return &Service{store: store, provider: provider, accounts: accounts, webOrigin: webOrigin, now: time.Now}
 }
 
 // Authorize opens a login for client, and returns the address of the login
 // page of the provider and the binding secret, which only client must hold
 // until it ends the login.
 func (s *Service) Authorize(ctx context.Context, client Client) (address, binding string, err error) {
-	if client == ClientWeb && s.webReturnURL == "" {
+	if client == ClientWeb && s.webOrigin == "" {
 		return "", "", ErrWebClientNotConfigured
 	}
 	secrets, err := drawSecrets(3)
@@ -168,24 +183,21 @@ func (s *Service) Authorize(ctx context.Context, client Client) (address, bindin
 }
 
 // Callback returns where to send the browser back after the login page of the
-// provider: the address of the client of state, with the outcome in its
-// fragment. It uses nothing and calls nobody (ADR 0029). An unknown or
-// expired state gives ErrInvalidState: no client is known to go back to.
+// provider: the address of the client of state, for a login or for a link, with
+// the outcome in its fragment. It uses nothing and calls nobody (ADR 0029). An
+// unknown or expired state gives ErrInvalidState: no client is known to go back
+// to.
 func (s *Service) Callback(ctx context.Context, state, code, oauthError string) (string, error) {
 	hash, ok := hashSecret(state)
 	if !ok {
 		return "", ErrInvalidState
 	}
-	client, err := s.store.LoginClient(ctx, hash, s.now())
+	flow, err := s.store.Flow(ctx, hash, s.now())
 	if err != nil {
 		return "", err
 	}
-	base := MobileReturnURL
-	if client == ClientWeb {
-		base = s.webReturnURL
-	}
-	if base == "" {
-		// The web origin was removed after the login was opened.
+	if flow.Client == ClientWeb && s.webOrigin == "" {
+		// The web origin was removed after the flow was opened.
 		return "", ErrInvalidState
 	}
 	fragment := url.Values{}
@@ -195,7 +207,21 @@ func (s *Service) Callback(ctx context.Context, state, code, oauthError string) 
 		fragment.Set("state", state)
 		fragment.Set("code", code)
 	}
-	return base + "#" + fragment.Encode(), nil
+	return s.returnURL(flow) + "#" + fragment.Encode(), nil
+}
+
+// returnURL is the address of the client that flow goes back to.
+func (s *Service) returnURL(flow Flow) string {
+	switch {
+	case flow.Client == ClientWeb && flow.Link:
+		return s.webOrigin + webLinkReturnPath
+	case flow.Client == ClientWeb:
+		return s.webOrigin + webReturnPath
+	case flow.Link:
+		return MobileLinkReturnURL
+	default:
+		return MobileReturnURL
+	}
 }
 
 // Complete ends the login of state for client, which proves it opened it with
@@ -214,19 +240,26 @@ func (s *Service) Complete(ctx context.Context, client Client, state, code, bind
 	if err != nil {
 		return "", err
 	}
-	identifyCtx, cancel := context.WithTimeout(ctx, providerTimeout)
-	defer cancel()
-	claims, err := s.provider.Identify(identifyCtx, code, verifier, nonce)
+	identity, err := s.identify(ctx, code, verifier, nonce)
 	if err != nil {
 		return "", err
 	}
-	token, err := s.accounts.IdentityLogin(ctx, auth.Identity{
-		Issuer: s.provider.Issuer(), Subject: claims.Subject, Email: claims.Email,
-	}, previous)
+	token, err := s.accounts.IdentityLogin(ctx, identity, previous)
 	if errors.Is(err, auth.ErrInvalidIdentity) {
 		return "", fmt.Errorf("%w: %w", ErrRejected, err)
 	}
 	return token, err
+}
+
+// identify exchanges code for the identity that the provider proves.
+func (s *Service) identify(ctx context.Context, code, verifier, nonce string) (auth.Identity, error) {
+	ctx, cancel := context.WithTimeout(ctx, providerTimeout)
+	defer cancel()
+	claims, err := s.provider.Identify(ctx, code, verifier, nonce)
+	if err != nil {
+		return auth.Identity{}, err
+	}
+	return auth.Identity{Issuer: s.provider.Issuer(), Subject: claims.Subject, Email: claims.Email}, nil
 }
 
 // drawSecrets draws n random secrets of secretBytes, in unpadded base64url.

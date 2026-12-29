@@ -22,6 +22,8 @@ import (
 	"area/server/internal/auth/authtest"
 	"area/server/internal/database/databasetest"
 	"area/server/internal/logging"
+	"area/server/internal/oidc"
+	"area/server/internal/oidc/oidctest"
 	"area/server/internal/runs"
 	"area/server/internal/subscriptions"
 	"area/server/internal/workflows"
@@ -40,6 +42,9 @@ var isolationChecks = map[string]func(*scene, operation){
 	"getMe":         checkGetMe,
 	"deleteSession": checkDeleteSession,
 
+	"authorizeIdentityLink": checkAuthorizeIdentityLink,
+	"completeIdentityLink":  checkCompleteIdentityLink,
+
 	"listWorkflows":          checkListWorkflows,
 	"createWorkflow":         checkCreateWorkflow,
 	"getWorkflow":            request{success: http.StatusOK}.checkHidden,
@@ -55,13 +60,6 @@ var isolationChecks = map[string]func(*scene, operation){
 
 	"listRuns": checkListRuns,
 	"getRun":   request{success: http.StatusOK}.checkHidden,
-}
-
-// waivedBodies are the bodies of the operations of notImplementedYet that need
-// one: without it, they answer 400 before their code.
-var waivedBodies = map[string]string{
-	"authorizeIdentityLink": `{"client": "web", "password": "a password"}`,
-	"completeIdentityLink":  `{"state": "a state", "code": "a code"}`,
 }
 
 // The guard of the operations to come: one that is added to the contract, or
@@ -86,7 +84,7 @@ func TestEveryOperationWithASessionIsChecked(t *testing.T) {
 		if checked {
 			continue
 		}
-		if got := c.do(op.method, op.at(uuid.New(), uuid.New()), waivedBodies[op.id], session...); got.Code != http.StatusInternalServerError {
+		if got := c.do(op.method, op.at(uuid.New(), uuid.New()), "", session...); got.Code != http.StatusInternalServerError {
 			t.Errorf("%s answers %d: it is implemented, move it from notImplementedYet to isolationChecks", op.id, got.Code)
 		}
 	}
@@ -149,6 +147,37 @@ func checkDeleteSession(s *scene, op operation) {
 
 	wantAPIError(s.t, s.do(http.MethodGet, "/api/me", "", s.bob.session...), http.StatusUnauthorized, "unauthenticated")
 	s.wantUnchanged(s.alice, before)
+}
+
+// bob opens a link with his own password only, and the one alice has opened
+// still ends.
+func checkAuthorizeIdentityLink(s *scene, op operation) {
+	state := s.authorizeLink(s.alice)
+	s.authorizeLink(s.bob)
+	s.setPassword(s.alice, "the password of alice")
+
+	refused := s.do(op.method, "/api"+op.path, linkBody("web", "the password of alice"), s.bob.session...)
+
+	wantAPIError(s.t, refused, http.StatusUnauthorized, "invalid_credentials")
+	if got := s.completeLink(s.alice, state); got.Code != http.StatusNoContent {
+		s.t.Fatalf("end of the link of alice: got %d %s, want 204", got.Code, got.Body)
+	}
+}
+
+// The state of alice is of no use to bob: her identity never logs into his
+// account, nor his into hers (ADR 0034).
+func checkCompleteIdentityLink(s *scene, _ operation) {
+	state := s.authorizeLink(s.alice)
+	alice, bob := s.view(s.alice), s.view(s.bob)
+
+	wantAPIError(s.t, s.completeLink(s.bob, state), http.StatusBadRequest, "invalid_oauth_state")
+
+	s.wantUnchanged(s.alice, alice)
+	s.wantUnchanged(s.bob, bob)
+	if got := s.completeLink(s.alice, state); got.Code != http.StatusNoContent {
+		s.t.Fatalf("end of the link of alice, after the try of bob: got %d %s, want 204", got.Code, got.Body)
+	}
+	s.wantUnchanged(s.bob, bob)
 }
 
 func checkListWorkflows(s *scene, _ operation) {
@@ -290,6 +319,7 @@ type scene struct {
 	ctx        context.Context
 	migrator   *pgx.Conn // writes what the other services would
 	linker     *fakeLinker
+	provider   *oidctest.Provider
 	alice, bob person
 }
 
@@ -300,12 +330,14 @@ func isolationScenes(t *testing.T) func(*testing.T) *scene {
 	ctx, conn, migrator := databasetest.Open(t)
 	discard := slog.New(slog.DiscardHandler)
 	linker := &fakeLinker{}
-	server := api.NewServer(
-		auth.NewService(auth.NewPostgresStore(conn), mailbox, authtest.Inline{}, discard),
+	accounts := auth.NewService(auth.NewPostgresStore(conn), mailbox, authtest.Inline{}, discard)
+	provider := oidctest.NewProvider()
+	server := api.NewServer(accounts,
 		subscriptions.NewService(subscriptions.NewPostgresStore(conn), linker, publicURL, webOrigin),
 		workflows.NewService(workflows.NewPostgresStore(conn), &fakeCatalogue{}, discard),
 		runs.NewService(runs.NewPostgresStore(conn)),
-		&fakeAbout{}, &fakeHealth{healthy: true}, nil, webOrigin, nil, discard)
+		&fakeAbout{}, &fakeHealth{healthy: true},
+		oidc.NewService(oidc.NewPostgresStore(conn), provider, accounts, webOrigin), webOrigin, nil, discard)
 	router := api.NewRouter(logging.New(io.Discard, slog.LevelInfo), server)
 
 	opened := 0
@@ -314,7 +346,7 @@ func isolationScenes(t *testing.T) func(*testing.T) *scene {
 		opened++
 		// Its own address: a single one could not register every scene.
 		user := &client{t: t, router: router, address: address(opened)}
-		s := &scene{client: user, ctx: ctx, migrator: migrator, linker: linker}
+		s := &scene{client: user, ctx: ctx, migrator: migrator, linker: linker, provider: provider}
 		alice, bob := fmt.Sprintf("alice-%d@example.com", opened), fmt.Sprintf("bob-%d@example.com", opened)
 		s.register(alice, password)
 		s.register(bob, password)
@@ -408,6 +440,34 @@ func (s *scene) workflowIDs(p person) []uuid.UUID {
 func (s *scene) runs(p person, query string) runPage {
 	s.t.Helper()
 	return wantRunPage(s.t, s.do(http.MethodGet, "/api/runs"+query, "", p.session...))
+}
+
+// authorizeLink opens the link of an identity to p, and returns its state. The
+// provider then answers for the identity of p, with the code the-code.
+func (s *scene) authorizeLink(p person) string {
+	s.t.Helper()
+	got := s.do(http.MethodPost, authorizeLinkPath, linkBody("web", password), p.session...)
+	if got.Code != http.StatusOK {
+		s.t.Fatalf("authorize the link: got %d %s, want 200", got.Code, got.Body)
+	}
+	return s.provider.Accept("code-of-"+p.id.String(), oidc.Claims{Subject: p.id.String(), Email: "id@example.com"})
+}
+
+func (s *scene) completeLink(p person, state string) *httptest.ResponseRecorder {
+	s.t.Helper()
+	return s.do(http.MethodPost, completeLinkPath, `{"state":"`+state+`","code":"code-of-`+p.id.String()+`"}`, p.session...)
+}
+
+// setPassword replaces the password of p, whose session stays open.
+func (s *scene) setPassword(p person, password string) {
+	s.t.Helper()
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if _, err := s.migrator.Exec(s.ctx, `UPDATE user_account SET password_hash = $2 WHERE id = $1`, p.id, hash); err != nil {
+		s.t.Fatalf("change the password: %v", err)
+	}
 }
 
 // authorize opens the link flow of p to chat, and returns its state.

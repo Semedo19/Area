@@ -137,13 +137,52 @@ func (s *Store) CreateAccountWithIdentity(_ context.Context, identity auth.Ident
 		return auth.Account{}, auth.ErrIdentityTaken
 	}
 	key := strings.ToLower(identity.Email)
-	if _, taken := s.accounts[key]; taken {
+	previous, exists := s.accounts[key]
+	if exists && previous.confirmed {
 		return auth.Account{}, auth.ErrEmailTaken
 	}
 	created := auth.Account{ID: uuid.New(), Email: identity.Email, CreatedAt: time.Now().UTC()}
+	if exists {
+		created.ID = previous.ID
+	}
 	s.accounts[key] = account{Account: created, confirmed: true}
 	s.identities[identityID] = key
 	return created, nil
+}
+
+func (s *Store) HasIdentity(_ context.Context, userID uuid.UUID, issuer string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hasIdentity(userID, issuer), nil
+}
+
+// hasIdentity is HasIdentity for a caller that holds the lock.
+func (s *Store) hasIdentity(userID uuid.UUID, issuer string) bool {
+	for identity, key := range s.identities {
+		if identity.issuer == issuer && s.accounts[key].ID == userID {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) LinkIdentity(_ context.Context, userID uuid.UUID, identity auth.Identity) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	identityID := identityKey{identity.Issuer, identity.Subject}
+	if _, taken := s.identities[identityID]; taken {
+		return auth.ErrIdentityTaken
+	}
+	if s.hasIdentity(userID, identity.Issuer) {
+		return auth.ErrAccountLinked
+	}
+	for key, found := range s.accounts {
+		if found.ID == userID {
+			s.identities[identityID] = key
+			return nil
+		}
+	}
+	return auth.ErrNotFound
 }
 
 func (s *Store) CreateSession(_ context.Context, session auth.Session) error {

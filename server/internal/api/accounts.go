@@ -139,10 +139,15 @@ func (s *Server) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject) (pub
 		return nil, err
 	}
 	account := session.Account
+	linked, err := s.identityLinked(ctx, account)
+	if err != nil {
+		return nil, err
+	}
 	return publicapi.GetMe200JSONResponse{
-		Id:        account.ID,
-		Email:     openapi_types.Email(account.Email),
-		CreatedAt: account.CreatedAt.UTC(),
+		Id:             account.ID,
+		Email:          openapi_types.Email(account.Email),
+		CreatedAt:      account.CreatedAt.UTC(),
+		IdentityLinked: linked,
 	}, nil
 }
 

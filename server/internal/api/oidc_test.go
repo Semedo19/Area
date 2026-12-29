@@ -347,7 +347,7 @@ func TestOIDCLoginWhileTheProviderIsDown(t *testing.T) {
 }
 
 // An address never links an identity (ADR 0008): the owner of the local
-// account logs in with its password, then links the provider (#81).
+// account logs in with its password, then links the provider (identity_test.go).
 func TestOIDCLoginRefusesTheAddressOfALocalAccount(t *testing.T) {
 	e := newOIDCEnv(t)
 	e.register(bob.Email, password)

@@ -39,6 +39,9 @@ var (
 	// first logins of one identity at once: the second one finds the
 	// account of the first.
 	ErrIdentityTaken = errors.New("identity already linked")
+	// ErrAccountLinked: the account already has an identity of this issuer,
+	// one at most (ADR 0034).
+	ErrAccountLinked = errors.New("account already linked to an identity")
 	// ErrInvalidIdentity: the provider gave an identity that cannot make an
 	// account, such as an address that registration would refuse.
 	ErrInvalidIdentity = errors.New("invalid external identity")
@@ -66,7 +69,8 @@ type Identity struct {
 	// Issuer is the issuer of the configuration, not the claim of the token.
 	Issuer  string
 	Subject string
-	// Email is the address the provider gave, used only to create the account.
+	// Email is the address the provider gave and verified, used only to create
+	// the account, or to take over one never confirmed (ADR 0034).
 	Email string
 }
 
@@ -104,9 +108,18 @@ type Store interface {
 	// ErrNotFound.
 	AccountByIdentity(ctx context.Context, issuer, subject string) (Account, error)
 	// CreateAccountWithIdentity adds an account without password, already
-	// confirmed, and links identity to it, both or neither. It returns
-	// ErrEmailTaken or ErrIdentityTaken.
+	// confirmed, and links identity to it, both or neither. An account of the
+	// same address never confirmed is taken over: it loses its password and
+	// its link. It returns ErrEmailTaken, when the account of the address is
+	// confirmed, or ErrIdentityTaken.
 	CreateAccountWithIdentity(ctx context.Context, identity Identity) (Account, error)
+	// HasIdentity reports whether the account of userID has an identity of
+	// issuer.
+	HasIdentity(ctx context.Context, userID uuid.UUID, issuer string) (bool, error)
+	// LinkIdentity links identity to the account of userID. It returns
+	// ErrIdentityTaken when any account has it, or ErrAccountLinked when this
+	// one has another of the same issuer.
+	LinkIdentity(ctx context.Context, userID uuid.UUID, identity Identity) error
 	// CreateSession records a new session, with its account, creation date
 	// and date of last use.
 	CreateSession(ctx context.Context, session Session) error

@@ -135,11 +135,12 @@ func (s *Service) Relogin(ctx context.Context, email, password, previous string)
 
 // IdentityLogin opens a session for an external identity, proved by the OIDC
 // provider (ADR 0008, ADR 0029). A known identity logs into its account. An
-// unknown one gets a new account without password, unless its address
-// already has an account: ErrEmailTaken, since an address never links an
-// identity (#81 links one from the settings). An address that registration
-// would refuse gives ErrInvalidIdentity. previous is the token of the session
-// that the new one replaces, as for Relogin, or empty.
+// unknown one gets a new account without password, or takes over the account
+// of its address if it was never confirmed (ADR 0034). A confirmed one gives
+// ErrEmailTaken, since an address never links an identity: LinkIdentity does,
+// from the account. An address that registration would refuse gives
+// ErrInvalidIdentity. previous is the token of the session that the new one
+// replaces, as for Relogin, or empty.
 func (s *Service) IdentityLogin(ctx context.Context, identity Identity, previous string) (string, error) {
 	account, err := s.accountOf(ctx, identity)
 	if err != nil {

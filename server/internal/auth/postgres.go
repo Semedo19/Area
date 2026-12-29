@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -13,12 +14,18 @@ import (
 // uniqueViolation is the PostgreSQL error code of a duplicate key.
 const uniqueViolation = "23505"
 
-// Unique keys of the migrations: the index on lower(email), and the primary
-// key (issuer, subject) of an external identity.
+// Unique keys of an external identity: its primary key (issuer, subject), and
+// one identity per account and issuer.
 const (
-	emailKey    = "user_account_email_key"
-	identityKey = "user_identity_pkey"
+	identityKey        = "user_identity_pkey"
+	accountIdentityKey = "user_identity_user_id_issuer_key"
 )
+
+// violates reports whether err is a duplicate of the unique key named key.
+func violates(err error, key string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == key
+}
 
 // Querier runs SQL: a *pgxpool.Pool in the service, a *pgx.Conn in tests.
 type Querier interface {
@@ -177,27 +184,62 @@ func (s *PostgresStore) AccountByIdentity(ctx context.Context, issuer, subject s
 
 func (s *PostgresStore) CreateAccountWithIdentity(ctx context.Context, identity Identity) (Account, error) {
 	// One statement, so one transaction: an account is never left without
-	// the identity that is its only way to log in.
+	// the identity that is its only way to log in. No row comes back when the
+	// address belongs to a confirmed account, as in Register. One never
+	// confirmed is locked before its link, in the order of ConfirmAccount. A
+	// new link that commits meanwhile may escape the deletion: it confirms
+	// nothing, since the account is confirmed.
 	account := Account{Email: identity.Email}
 	err := s.db.QueryRow(ctx,
 		`WITH account AS (
-		     INSERT INTO user_account (email, confirmed_at) VALUES ($3, now()) RETURNING id, created_at
+		     INSERT INTO user_account AS a (email, confirmed_at) VALUES ($3, now())
+		     ON CONFLICT (lower(email)) DO UPDATE
+		        SET email = EXCLUDED.email, password_hash = NULL, created_at = EXCLUDED.created_at,
+		            confirmed_at = EXCLUDED.confirmed_at
+		      WHERE a.confirmed_at IS NULL
+		     RETURNING id, created_at
+		 ), confirmation AS (
+		     DELETE FROM account_confirmation c USING account WHERE c.user_id = account.id
 		 ), identity AS (
 		     INSERT INTO user_identity (issuer, subject, user_id) SELECT $1, $2, id FROM account
 		 )
 		 SELECT id, created_at FROM account`,
 		identity.Issuer, identity.Subject, identity.Email,
 	).Scan(&account.ID, &account.CreatedAt)
-	var pgErr *pgconn.PgError
 	switch {
-	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == emailKey:
+	case errors.Is(err, pgx.ErrNoRows):
 		return Account{}, ErrEmailTaken
-	case errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == identityKey:
+	case violates(err, identityKey):
 		return Account{}, ErrIdentityTaken
 	case err != nil:
 		return Account{}, fmt.Errorf("insert account with identity: %w", err)
 	}
 	return account, nil
+}
+
+func (s *PostgresStore) HasIdentity(ctx context.Context, userID uuid.UUID, issuer string) (bool, error) {
+	var linked bool
+	err := s.db.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM user_identity WHERE user_id = $1 AND issuer = $2)`, userID, issuer).Scan(&linked)
+	if err != nil {
+		return false, fmt.Errorf("select identity of account: %w", err)
+	}
+	return linked, nil
+}
+
+func (s *PostgresStore) LinkIdentity(ctx context.Context, userID uuid.UUID, identity Identity) error {
+	_, err := s.db.Exec(ctx,
+		`INSERT INTO user_identity (issuer, subject, user_id) VALUES ($1, $2, $3)`,
+		identity.Issuer, identity.Subject, userID)
+	switch {
+	case violates(err, identityKey):
+		return ErrIdentityTaken
+	case violates(err, accountIdentityKey):
+		return ErrAccountLinked
+	case err != nil:
+		return fmt.Errorf("insert identity: %w", err)
+	}
+	return nil
 }
 
 func (s *PostgresStore) CreateSession(ctx context.Context, session Session) error {

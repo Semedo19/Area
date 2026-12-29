@@ -32,13 +32,13 @@ type Server struct {
 	catalogue Catalogue
 	// health checks the dependencies for GET /health (#67).
 	health Health
-	// oidc runs the OIDC login (#80), nil when no provider is configured.
+	// oidc runs the OIDC login (#80) and the link of an identity (#81), nil when no provider is configured.
 	oidc OIDCLogin
 	// webOrigin is the only Origin allowed to log in on the web, and to
 	// send the session cookie on a request that changes data
 	// (config.Config.WebOrigin).
 	webOrigin string
-	// limits bounds the attempts on the public operations (#196).
+	// limits bounds the attempts on the accounts (#196).
 	limits *attemptLimits
 	logger *slog.Logger
 }
@@ -68,14 +68,6 @@ var notImplemented = publicapi.InternalErrorJSONResponse{
 
 func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (publicapi.ReplayRunResponseObject, error) {
 	return publicapi.ReplayRun500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) AuthorizeIdentityLink(context.Context, publicapi.AuthorizeIdentityLinkRequestObject) (publicapi.AuthorizeIdentityLinkResponseObject, error) {
-	return publicapi.AuthorizeIdentityLink500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
-}
-
-func (*Server) CompleteIdentityLink(context.Context, publicapi.CompleteIdentityLinkRequestObject) (publicapi.CompleteIdentityLinkResponseObject, error) {
-	return publicapi.CompleteIdentityLink500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {

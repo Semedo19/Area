@@ -48,7 +48,9 @@ func keyOf(email string) emailKey {
 	return sha256.Sum256([]byte(strings.ToLower(email)))
 }
 
-// attemptLimits counts the attempts on the public operations of the accounts.
+// attemptLimits counts the attempts on the public operations of the accounts,
+// and on the link of an identity, which tries a password and calls the provider
+// (ADR 0034).
 type attemptLimits struct {
 	// trustedProxies are the only peers whose X-Forwarded-For is read.
 	trustedProxies []netip.Prefix
@@ -77,11 +79,11 @@ func newAttemptLimits(trustedProxies []netip.Prefix) *attemptLimits {
 // passwords without limit (ADR 0032).
 func (l *attemptLimits) byAddress(operationID string) *ratelimit.Limiter[netip.Prefix] {
 	switch operationID {
-	case "CreateSession", "CreateToken":
+	case "CreateSession", "CreateToken", "AuthorizeIdentityLink":
 		return l.loginsByAddress
 	case "Register", "ResendConfirmation":
 		return l.mailsByAddress
-	case "AuthorizeOidc", "CompleteOidcSession", "CompleteOidcToken":
+	case "AuthorizeOidc", "CompleteOidcSession", "CompleteOidcToken", "CompleteIdentityLink":
 		return l.oidcByAddress
 	default:
 		return nil
@@ -89,13 +91,21 @@ func (l *attemptLimits) byAddress(operationID string) *ratelimit.Limiter[netip.P
 }
 
 // byEmail returns the limiter of the e-mail that request targets, with its
-// key, or nil when it targets none.
-func (l *attemptLimits) byEmail(request any) (*ratelimit.Limiter[emailKey], emailKey) {
+// key, or nil when it targets none. The link of an identity targets the one of
+// its session, which ctx holds.
+func (l *attemptLimits) byEmail(ctx context.Context, request any) (*ratelimit.Limiter[emailKey], emailKey) {
 	switch r := request.(type) {
 	case publicapi.CreateSessionRequestObject:
 		return l.loginsByEmail, keyOf(r.Body.Email)
 	case publicapi.CreateTokenRequestObject:
 		return l.loginsByEmail, keyOf(r.Body.Email)
+	case publicapi.AuthorizeIdentityLinkRequestObject:
+		session, err := sessionFrom(ctx)
+		if err != nil {
+			// A bug, which the handler reports.
+			return nil, emailKey{}
+		}
+		return l.loginsByEmail, keyOf(session.Account.Email)
 	case publicapi.RegisterRequestObject:
 		return l.mailsByEmail, keyOf(r.Body.Email)
 	case publicapi.ResendConfirmationRequestObject:
@@ -112,6 +122,7 @@ func (l *attemptLimits) byEmail(request any) (*ratelimit.Limiter[emailKey], emai
 func countsAgainstEmail(response any) bool {
 	switch response.(type) {
 	case publicapi.CreateSession401JSONResponse, publicapi.CreateToken401JSONResponse,
+		publicapi.AuthorizeIdentityLink401JSONResponse,
 		publicapi.Register201Response, publicapi.ResendConfirmation204Response:
 		return true
 	default:
@@ -135,7 +146,7 @@ func (s *Server) limitAttempts(next publicapi.StrictHandlerFunc, operationID str
 			writeTooManyRequests(w)
 			return nil, nil
 		}
-		byEmail, email := s.limits.byEmail(request)
+		byEmail, email := s.limits.byEmail(ctx, request)
 		if byEmail == nil {
 			return next(ctx, w, r, request)
 		}

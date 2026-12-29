@@ -30,7 +30,8 @@ const MaxBodyBytes = 1 << 20
 // operation of the public contract, through the code generated from it, and
 // the description of the API with its browsable interface (ADR 0018). Every
 // operation that the contract does not declare public needs a session
-// (ADR 0008), and the public operations of the accounts are limited (ADR 0032).
+// (ADR 0008), and the public operations of the accounts are limited (ADR 0032),
+// as is the link of an identity (ADR 0034).
 func NewRouter(logger *slog.Logger, server *Server) http.Handler {
 	mux := http.NewServeMux()
 	// The last one runs first: a web login from another origin is refused
