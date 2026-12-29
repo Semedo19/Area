@@ -93,6 +93,7 @@ void main() {
         'id': '3f1c8e2a-5b7d-4c1e-9a2b-6d4e8f0a1b2c',
         'email': 'user@example.com',
         'created_at': '2026-12-08T10:00:00Z',
+        'identity_linked': false,
       }),
     );
 

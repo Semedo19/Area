@@ -57,6 +57,13 @@ var isolationChecks = map[string]func(*scene, operation){
 	"getRun":   request{success: http.StatusOK}.checkHidden,
 }
 
+// waivedBodies are the bodies of the operations of notImplementedYet that need
+// one: without it, they answer 400 before their code.
+var waivedBodies = map[string]string{
+	"authorizeIdentityLink": `{"client": "web", "password": "a password"}`,
+	"completeIdentityLink":  `{"state": "a state", "code": "a code"}`,
+}
+
 // The guard of the operations to come: one that is added to the contract, or
 // implemented, fails here until its isolation is checked.
 func TestEveryOperationWithASessionIsChecked(t *testing.T) {
@@ -79,7 +86,7 @@ func TestEveryOperationWithASessionIsChecked(t *testing.T) {
 		if checked {
 			continue
 		}
-		if got := c.do(op.method, op.at(uuid.New(), uuid.New()), "", session...); got.Code != http.StatusInternalServerError {
+		if got := c.do(op.method, op.at(uuid.New(), uuid.New()), waivedBodies[op.id], session...); got.Code != http.StatusInternalServerError {
 			t.Errorf("%s answers %d: it is implemented, move it from notImplementedYet to isolationChecks", op.id, got.Code)
 		}
 	}

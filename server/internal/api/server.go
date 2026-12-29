@@ -70,6 +70,14 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 	return publicapi.ReplayRun500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
+func (*Server) AuthorizeIdentityLink(context.Context, publicapi.AuthorizeIdentityLinkRequestObject) (publicapi.AuthorizeIdentityLinkResponseObject, error) {
+	return publicapi.AuthorizeIdentityLink500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) CompleteIdentityLink(context.Context, publicapi.CompleteIdentityLinkRequestObject) (publicapi.CompleteIdentityLinkResponseObject, error) {
+	return publicapi.CompleteIdentityLink500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
