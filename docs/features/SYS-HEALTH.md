@@ -9,7 +9,7 @@ Tickets : #67 (endpoint), #102 (compose, démonstration, cette page).
 
 | Critère du sujet | Où l'observer | État |
 | ---------------- | ------------- | ---- |
-| Un endpoint HTTP lisible par une machine rapporte chaque dépendance séparément : au moins la base, les fournisseurs d'authentification tiers et ce qui fait tourner les hooks | `GET /api/health` (§3.1) : `database`, `connectors`, `hooks`, `oidc`, toujours dans cet ordre ; contrat `contracts/openapi.yaml`, schéma `Health` | fait, sauf `oidc` : voir §5 |
+| Un endpoint HTTP lisible par une machine rapporte chaque dépendance séparément : au moins la base, les fournisseurs d'authentification tiers et ce qui fait tourner les hooks | `GET /api/health` (§3.1) : `database`, `connectors`, `hooks`, `oidc`, toujours dans cet ordre ; contrat `contracts/openapi.yaml`, schéma `Health` | fait ; `oidc` demande un client Google configuré (§3.5) |
 | L'échec d'une dépendance requise fait échouer la réponse | `503` dès qu'une entrée requise est `failing` (§3.2 à §3.4) | fait |
 | L'évaluateur arrête le conteneur de la base et la voit identifiée | `docker compose stop db`, puis `GET /api/health` : `database` en `failing` (§3.2) | fait |
 | Les vérifications sont bornées : la réponse arrive en moins d'une seconde, même si une dépendance est injoignable | 300 ms par vérification, toutes en parallèle : base figée, réponse en 0,30 s (§3.3) | fait |
@@ -26,7 +26,7 @@ Les tests le couvrent aussi : `server/internal/health` (délai, parallélisme, c
 | `database` | `SELECT 1` avec le rôle de l'API | oui |
 | `connectors` | l'opération interne `getHealth` des connecteurs, avec le jeton de l'API (ADR 0022) | oui |
 | `hooks` | un bail de leader River encore valide (`expires_at > now()`, heure de la base) : au moins un worker tourne | oui |
-| `oidc` | `not_configured` tant que la connexion OIDC n'existe pas (#80) | non, d'ici là |
+| `oidc` | relit le document de découverte du fournisseur (`OIDC_ISSUER`) ; `not_configured` sans les variables `OIDC_*` | oui, dès qu'il est configuré |
 
 GitHub et Discord ne sont pas vérifiés : ils donnent un accès délégué en OAuth2, pas une authentification (ADR 0008).
 Le résultat est gardé 2 s : un flot d'appels anonymes coûte au plus une vérification toutes les 2 s.
@@ -91,6 +91,22 @@ Un arrêt propre libère le bail : `no_worker` dès l'appel suivant. Un worker t
 jusqu'à son échéance : `no_worker` est apparu au bout de 14 s, sous les 15 s prévues par l'ADR 0026. Relancé, le
 worker reprend le bail en 2 s.
 
+### 3.5 Fournisseur OIDC
+
+`.env.example` laisse les variables `OIDC_*` vides, d'où `not_configured` plus haut. Avec elles (README,
+« Configuration »), `oidc` devient une dépendance requise. Extraits relevés le 29/12/2026, services lancés hors du
+compose, avec `OIDC_ISSUER=https://accounts.google.com`, puis avec un émetteur injoignable :
+
+```json
+{"duration_ms":54,"name":"oidc","required":true,"state":"ok"}
+```
+
+```json
+{"failure":"unreachable","name":"oidc","required":true,"state":"failing"}
+```
+
+La première réponse était en `200`, la seconde, donnée ici sans sa durée, en `503`.
+
 ## 4. Healthcheck du compose et journaux
 
 Le service `api` du compose a un healthcheck : `api healthcheck`, le programme de l'API lui-même, puisque son image
@@ -113,8 +129,8 @@ pas de `name:`, et le nom du conteneur en dépend (`area-api-1`, ou `g-yep-500-p
 rendu).
 
 Le healthcheck appelle `/api/health` toutes les 30 s : les vérifications tournent donc au moins une fois toutes les
-30 s, même si personne n'appelle l'endpoint. Une panne est ainsi journalisée en 30 s au plus. Après #80, cela fera
-aussi un appel au fournisseur OIDC toutes les 30 s.
+30 s, même si personne n'appelle l'endpoint. Une panne est ainsi journalisée en 30 s au plus. Avec OIDC configuré, cela
+fait aussi un appel au fournisseur toutes les 30 s.
 
 La cause d'une panne n'est jamais dans la réponse : seulement dans les journaux de l'API (`docker compose logs api`),
 une ligne quand une dépendance tombe, une quand elle revient, pas une par appel (extrait, sans l'horodatage, et l'erreur de
@@ -131,8 +147,8 @@ dans les journaux de l'API après les quatre pannes ci-dessus.
 
 ## 5. Limites
 
-- **`oidc` n'est pas encore vérifié** : la connexion OIDC n'existe pas (#80). Tant qu'elle manque, le critère « les
-  fournisseurs d'authentification tiers » n'est pas observable. C'est un risque pour M3, noté dans l'ADR 0026.
+- **`oidc` ne s'observe qu'avec un client Google configuré** : la stack de démonstration doit avoir ses variables
+  `OIDC_*`, sinon l'entrée reste `not_configured`.
 - **Le planificateur n'est pas vérifié directement** : arrêté, seuls ses journaux et `docker compose ps` le montrent
   (ADR 0026).
 - **Seul `api` a un healthcheck dans le compose.** `getHealth` des connecteurs exige un jeton d'appelant (ADR 0022),

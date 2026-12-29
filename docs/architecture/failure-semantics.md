@@ -1,8 +1,12 @@
 # Sémantique d'échec
 
-Version 0, du 08/12/2026. Cette page décrit ce qui se passe quand un nœud échoue en cours de run, tel que l'ADR 0013
+État au 29/12/2026. Cette page décrit ce qui se passe quand un nœud échoue en cours de run, tel que l'ADR 0013
 le fixe, avec les ADR 0005 (services), 0008 (jetons délégués), 0009 (valeur manquante) et 0010 (file et runs en
-attente). Le modèle de workflow est dans [sa propre page](workflow-model.md).
+attente). Le modèle de workflow est dans [sa propre page](workflow-model.md), le parcours d'un run dans
+[le moteur](engine.md).
+
+**Deux règles décidées ne sont pas encore écrites dans le serveur** : le rejeu (§7, #281) et le rattrapage d'un run
+perdu (§8, #91). Le §11 donne l'état de chaque élément.
 
 ## 1. En bref
 
@@ -14,7 +18,7 @@ attente). Le modèle de workflow est dans [sa propre page](workflow-model.md).
 - Un jeton refusé met le run **en attente** (`held`) de la reconnexion du service.
 - L'utilisateur **rejoue** un run `failed`, avec la définition actuelle du workflow, à partir du premier nœud qui n'a
   pas réussi.
-- Un run perdu par le worker est rattrapé par une **tâche périodique**, qui le passe `failed`.
+- Un run perdu par le worker sera rattrapé par une **tâche périodique**, qui le passera `failed` (#91).
 
 Garantie centrale : **une réaction réussie n'est jamais refaite**, ni par un nouvel essai, ni par un rejeu, ni par la
 reprise d'un run en attente. Un doublon reste possible dans un seul cas : un appel dont on ne connaît pas l'issue
@@ -135,9 +139,9 @@ Une case vide : pas d'étape pour ce nœud.
 
 ## 5. Nouvel essai
 
-- Les essais et leurs délais croissants sont ceux de River. Le nombre maximal d'essais et les délais sont des valeurs
-  de configuration (#135). En attendant, un run a 5 essais (`jobs.MaxAttempts`) : avec les délais de River, il arrive
-  en dead letter environ 6 minutes après le premier échec.
+- Les essais et leurs délais croissants sont ceux de River. Un run a 5 essais (`jobs.MaxAttempts`) : avec les délais de
+  River, il arrive en dead letter environ 6 minutes après le premier échec. L'ADR 0013 prévoyait ces valeurs en
+  configuration (#135) : elles restent des constantes, ENG-RETRY étant sortie de la sélection le 14/12.
 - Un essai dure au plus 5 minutes (`jobs.RunTimeout`, au lieu de la minute de River par défaut), de quoi exécuter un
   workflow de 4 réactions ou plus. Les délais s'emboîtent pour que le worker ne coupe jamais une REAction que les
   connecteurs exécutent encore, ce qui la ferait exécuter deux fois au nouvel essai : chaque appel à un service est
@@ -145,7 +149,7 @@ Une case vide : pas d'étape pour ce nœud.
   (`config.ReactionTimeout`), avant que leur serveur n'abandonne la réponse (15 s) ; le worker attend cette réponse
   30 s. Une REAction coupée échoue en `timeout`, temporaire. Au-delà des 5 minutes, River coupe l'essai : le nœud en cours échoue en
   `timeout`, temporaire, et cet échec est enregistré malgré la coupure. Il en va de même quand un arrêt du worker coupe
-  l'essai. #135 en fera une valeur de configuration.
+  l'essai.
 - Le budget est **par run** : c'est le compteur de la tâche River. Un nœud tardif dispose donc de moins d'essais qu'un
   nœud du début. Le nombre d'essais de chaque étape est enregistré, ce qui permettrait de passer à un budget par nœud
   sans changer le modèle.
@@ -177,6 +181,9 @@ Une case vide : pas d'étape pour ce nœud.
 
 `POST /api/runs/{run_id}/replay`, depuis le web ou le mobile.
 
+**Pas encore écrit côté API (#281)** : l'opération répond `500`. Le mobile a déjà son bouton (#268), le web pas encore.
+La partie du worker est écrite et testée (`TestExecutorReplaysFromTheFailedNode`).
+
 - L'API verrouille le run, vérifie qu'il est `failed`, le passe `queued` et insère une nouvelle tâche River, dans une
   seule transaction. Deux rejeux simultanés (un double clic, ou le web et le mobile) ne créent donc qu'une tâche : le
   second trouve un run qui n'est plus `failed`, et il est refusé.
@@ -202,14 +209,17 @@ réactive, puis rejoue.
 
 ## 8. Run perdu par le worker
 
-Un worker tué pendant le dernier essai laisse le run `running` : River abandonne la tâche sans rappeler le worker
-(PoC de l'ADR 0013). Une tâche périodique River, exécutée par le worker, cherche les runs `queued`, `running` ou
-`retrying` dont la tâche est terminée, abandonnée, annulée ou absente. Chacun passe `failed` avec `worker_lost` sur
-le premier nœud qui n'a pas réussi, les nœuds suivants `skipped`, et se rejoue ensuite comme tout run de la dead
-letter. La période de cette tâche est une valeur de configuration (#135).
+**Pas encore écrit (#91).** D'ici là, un tel run reste `running`, et bloque la modification et la suppression de son
+workflow.
+
+Un worker tué pendant le dernier essai laisse le run `running` : River abandonne la tâche sans rappeler le worker (PoC
+de l'ADR 0013). L'ADR prévoit une réponse : une tâche périodique River, exécutée par le worker, cherche les runs
+`queued`, `running` ou `retrying` dont la tâche est terminée, abandonnée, annulée ou absente. Chacun passe `failed`
+avec `worker_lost` sur le premier nœud qui n'a pas réussi, les nœuds suivants `skipped`, et se rejoue ensuite comme
+tout run de la dead letter. La période de cette tâche sera une valeur de configuration.
 
 Une erreur de la base au dernier essai a le même effet : le worker ne peut pas écrire l'échec, le run reste `running`,
-et seule cette tâche le rattrape.
+et seule cette tâche le rattrapera.
 
 ## 9. Statuts
 
@@ -322,16 +332,16 @@ Garanties :
 
 Limites acceptées (ADR 0013, conséquences négatives) :
 - **doublon possible** après un délai dépassé ou un worker tué en plein appel : l'effet a pu avoir lieu, et le nœud
-  est réessayé. Le PoC l'a montré : deux messages postés. La protection relève de #136 ; tant qu'elle n'est pas livrée,
-  une REAction peut être exécutée deux fois ;
+  est réessayé. Le PoC l'a montré : deux messages postés. La protection relevait d'ENG-RETRY (#136), sortie de la
+  sélection le 14/12 : l'équipe accepte qu'une REAction puisse être exécutée deux fois ;
 - **un échec arrête aussi les réactions indépendantes** du nœud en échec ;
 - **budget par run** : un nœud tardif dispose de moins d'essais (§5) ;
 - **un run rejoué après une modification mêle deux versions** du workflow, et **un run ignoré peut rester à moitié
   fait** : l'historique montre les deux ;
 - **un run en attente peut ne jamais reprendre** : ignoré si le workflow est désactivé à la reconnexion, en dead letter
   si le nœud en échec a été supprimé ;
-- **un run perdu par le worker reste bloqué** jusqu'à ce que River abandonne sa tâche, puis jusqu'au passage de la
-  tâche de rattrapage, et bloque pendant ce temps la modification du workflow ;
+- **un run perdu par le worker reste bloqué** jusqu'à ce que River abandonne sa tâche, une heure après sa prise, puis
+  jusqu'au passage de la tâche de rattrapage (#91), et bloque pendant ce temps la modification du workflow ;
 - **chaque connecteur classe ses erreurs** : un classement faux donne des essais inutiles ou une dead letter
   prématurée. `HOWTOCONTRIBUTE.md` l'expliquera (#109) ;
 - **une interrogation trop longue bloque sa surveillance** : les connecteurs bornent l'interrogation d'une Action à
@@ -356,7 +366,7 @@ Limites acceptées (ADR 0013, conséquences négatives) :
   documentation, Discord répond alors une liste vide, et non un `403`. Rien ne la distingue d'un salon calme : le
   curseur avance, et les messages postés entre-temps sont perdus.
 
-## 11. État au 11/12
+## 11. État au 29/12
 
 | Élément | État |
 | ------- | ---- |
@@ -367,10 +377,10 @@ Limites acceptées (ADR 0013, conséquences négatives) :
 | Non couvert par le PoC | la condition, deux rejeux simultanés, le `401` d'un jeton non renouvelable, un nœud ajouté avant le nœud en échec, la tâche de rattrapage périodique, la fenêtre de rétention |
 | Exécuteur de run | écrit, branché et testé sur PostgreSQL (`worker.NewExecutor`, #48). `server/internal/database/executor_test.go` : run réussi dans chaque branche et avec la branche prise vide, échec définitif, dernier essai, échec avant la condition, échec de la condition, nouvel essai et lecture des clés d'un essai précédent, essai coupé, jeton refusé puis reprise, connecteurs injoignables, rejeu, `node_removed` (nœud supprimé ou déplacé dans l'autre branche). `worker_test.go` : un run mis en file passe par River jusqu'à l'exécuteur |
 | Exécution d'une REAction par les connecteurs | opération `executeReaction` du contrat interne (`server/contracts/connectors.yaml`), permise au seul worker (ADR 0022) ; testée dans `server/internal/connectors` et `server/internal/connectorsclient` |
-| Planificateur et runs `held` créés pendant une pause | #49 |
-| Nouveaux essais en configuration | #135 |
-| Protection des REActions contre les doublons | #136 |
-| Inspection de la dead letter et rejeu dans les clients | #137 |
+| Runs `held` créés pendant une pause, puis remis en file ou ignorés à la reconnexion | écrits dans le planificateur (`server/internal/scheduler/held.go`, #49), testés sur PostgreSQL (`TestSchedulerHoldsRunsDuringAPause`, `TestSchedulerSettlesHeldRunsByTheStateAtTheReconnection`) |
+| Renouvellement d'un jeton avant de le déclarer refusé | écrit dans les connecteurs (#82) |
+| Rejeu | contrat (#32), worker et mobile (#268) écrits ; API : #281 ; web : à écrire |
+| Nouveaux essais en configuration, protection contre les doublons | #135 et #136, sorties du périmètre avec ENG-RETRY le 14/12 : limites acceptées (§5, §10) |
 | Historique des runs : API | `GET /runs` et `GET /runs/{run_id}` (#73), lus en `area_api` ; `server/internal/runs` testé sur PostgreSQL, réponses vérifiées contre le contrat dans `server/internal/api/runs_test.go` (état au 17/12, #259) |
-| Historique des runs : web, mobile | #94, #98 |
-| Tâche de rattrapage (`worker_lost`) et reprise des runs `held` à la reconnexion | aucun ticket au 08/12 |
+| Historique des runs : web, mobile | écrits (#94, #98) |
+| Tâche de rattrapage (`worker_lost`) | à écrire (#91) |

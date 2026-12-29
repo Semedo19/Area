@@ -1,6 +1,6 @@
 # Modèle de workflow
 
-Version 0, du 08/12/2026. Cette page décrit le modèle fixé par les ADR 0007 (modèle et validation), 0009 (valeur
+État au 29/12/2026. Cette page décrit le modèle fixé par les ADR 0007 (modèle et validation), 0009 (valeur
 manquante), 0010 (hooks), 0012 (`about.json`) et 0023 (validation par les connecteurs), tel que le contrat
 `contracts/openapi.yaml` l'expose. L'exécution et
 les échecs sont dans [la sémantique d'échec](failure-semantics.md).
@@ -285,16 +285,16 @@ Reprises des conséquences négatives des ADR, à expliquer dans les clients et 
   (ADR 0009) ;
 - **l'enregistrement dépend des connecteurs**, qui fournissent le catalogue (ADR 0007).
 
-## 9. État au 12/12
+## 9. État au 29/12
 
 | Élément | État |
 | ------- | ---- |
 | Contrat : workflows, validation, `about.json`, runs | mergé (`contracts/openapi.yaml`, #32) |
 | Registre des types de nœud et validation de leurs paramètres (ENG-EXT) | mergé (`server/internal/node`, #40) |
 | Reconnaissance des key paths | mergée (`server/internal/keypath`) |
-| Schéma en base et règles qu'elle garantit | migration et tests (#30), voir [le modèle de persistance](persistence-model.md) |
-| Endpoint `about.json` généré depuis le registre | #41 |
+| Schéma en base et règles qu'elle garantit | écrits et testés (#30), voir [le modèle de persistance](persistence-model.md) |
+| Endpoint `about.json` généré depuis le registre | écrit (`server/internal/catalogue`, #41) : construit par les connecteurs, servi par l'API sur `GET /api/about.json` |
 | API des workflows et validation de la structure | écrites (`server/internal/workflows`, `server/internal/api/workflows.go`) ; validation contre le catalogue par l'opération interne `validateWorkflow` (`server/internal/connectors/workflows.go`, ADR 0023, #42) |
 | Validation des key paths à l'enregistrement | écrite dans `validateWorkflow` (`server/internal/connectors/workflows.go`, #68), qui trouve les key paths d'un paramètre comme `ValidateParams` (`node.References`) |
 | Substitution et valeur manquante | mergées (`Registry.Substitute`, `server/internal/node`, #171, #177) ; règles complétées dans l'ADR 0009 (#176) |
-| Nœud condition : opérateurs, validation et évaluation | `ValidateCondition`, `EvaluateCondition` et `ConditionOperators` (`server/internal/node`, #44) ; `ValidateCondition` appelée par `validateWorkflow` (#42), `EvaluateCondition` par le worker (#48), `ConditionOperators` à appeler depuis #41 |
+| Nœud condition : opérateurs, validation et évaluation | `ValidateCondition`, `EvaluateCondition` et `ConditionOperators` (`server/internal/node`, #44) ; `ValidateCondition` appelée par `validateWorkflow` (#42), `EvaluateCondition` par le worker (#48), `ConditionOperators` par `about.json` (#41) |
