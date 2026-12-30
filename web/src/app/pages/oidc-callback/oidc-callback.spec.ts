@@ -111,6 +111,22 @@ describe('End of a connection with Google', () => {
     expect(page.root().textContent).not.toContain('hello');
   });
 
+  it('sends back to the login with the address where the connection started', async () => {
+    sessionStorage.setItem(OIDC_RETURN_URL_KEY, '/services');
+    const page = await open('error=access_denied');
+    await page.settle();
+    const back = page.root().querySelector('a[href^="/login"]');
+    expect(back?.getAttribute('href')).toBe('/login?returnUrl=%2Fservices');
+  });
+
+  it('sends back to the login alone when the kept address leaves the application', async () => {
+    sessionStorage.setItem(OIDC_RETURN_URL_KEY, 'https://evil.example');
+    const page = await open('error=access_denied');
+    await page.settle();
+    const back = page.root().querySelector('a[href^="/login"]');
+    expect(back?.getAttribute('href')).toBe('/login');
+  });
+
   it('gives up on an address without state or code', async () => {
     const page = await open('state=s1');
     await page.settle();
