@@ -2,15 +2,15 @@ package config
 
 import "area/server/internal/secret"
 
-// Environment variables of the Google client of Gmail (#86), read by
-// LoadConnectors only.
+// Environment variables of the Google client of Gmail (#86) and
+// Google Calendar (#88), read by LoadConnectors only.
 const (
 	EnvGoogleClientID     = "GOOGLE_CLIENT_ID"
 	EnvGoogleClientSecret = "GOOGLE_CLIENT_SECRET"
 )
 
 // Google holds the credentials of the OAuth2 client through which users link
-// Gmail, and later Google Calendar, each with its own Subscription
+// Gmail and Google Calendar, each with its own Subscription
 // (ADR 0008). It is not the client of the OIDC login, in another Google Cloud
 // project, which only the API reads (OIDC). Only the connectors service reads
 // this one: it builds the consent address with the id, then exchanges the

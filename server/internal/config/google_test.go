@@ -25,7 +25,7 @@ func TestLoadConnectorsReadsTheGoogleClient(t *testing.T) {
 	}
 }
 
-// Both are optional: unset, Gmail cannot be linked, and the services start.
+// Both are optional: unset, Gmail and Google Calendar cannot be linked, and the services start.
 func TestLoadConnectorsWithoutGoogleClient(t *testing.T) {
 	got, err := config.LoadConnectors(env(withCallerTokens(map[string]string{})))
 

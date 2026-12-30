@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"area/server/internal/config"
+	"area/server/internal/connectors/calendar"
 	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
 	"area/server/internal/connectors/gmail"
@@ -19,6 +20,7 @@ import (
 // adds it to its service; adding a service adds one line here (ENG-EXT).
 func NewRegistry() (*node.Registry, error) {
 	return node.NewRegistry(
+		calendar.NewService(calendar.APIURL),
 		discord.NewService(discord.APIURL),
 		github.NewService(github.APIURL),
 		gmail.NewService(gmail.APIURL),
@@ -31,6 +33,16 @@ func NewRegistry() (*node.Registry, error) {
 // is unset stays listed: linking it answers service_not_configured.
 func NewProviders(gitHub config.GitHub, discordApp config.Discord, spotifyApp config.Spotify, google config.Google) map[string]OAuth2Provider {
 	return map[string]OAuth2Provider{
+		"calendar": {
+			AuthorizeURL: calendar.AuthorizeURL,
+			TokenURL:     calendar.TokenURL,
+			Scopes:       []string{calendar.Scope},
+			// The client of Gmail, with a consent of its own (ADR 0008).
+			PKCE:         true,
+			PartialGrant: true,
+			ClientID:     google.ClientID,
+			ClientSecret: google.ClientSecret,
+		},
 		"discord": {
 			AuthorizeURL: discord.AuthorizeURL,
 			TokenURL:     discord.TokenURL,
@@ -84,12 +96,19 @@ func NewProviders(gitHub config.GitHub, discordApp config.Discord, spotifyApp co
 type Credential func(client *http.Client, sub Subscription) (node.Call, error)
 
 // NewCredentials lists, by catalogue id, how the nodes of each service linked
-// through OAuth2 call it: with the delegated token of the user for GitHub, Gmail and
-// Spotify, with the token of the shared bot and the server of the user for Discord
+// through OAuth2 call it: with the delegated token of the user for GitHub, Gmail,
+// Google Calendar and Spotify, with the token of the shared bot and the server of the user for Discord
 // (ADR 0019). A service without a Subscription has no entry: its nodes get
 // the bare client.
 func NewCredentials(discordBot secret.Value) map[string]Credential {
 	return map[string]Credential{
+		"calendar": func(client *http.Client, sub Subscription) (node.Call, error) {
+			if sub.Access.Reveal() == "" {
+				// Linking Google Calendar again gives a token.
+				return node.Call{}, node.Permanent(node.CodeTokenRejected, "the Google Calendar subscription has no token: link Google Calendar again")
+			}
+			return node.Call{HTTP: calendar.UserClient(client, calendar.APIURL, sub.Access)}, nil
+		},
 		"discord": func(client *http.Client, sub Subscription) (node.Call, error) {
 			if discordBot.Reveal() == "" {
 				// Discord would refuse every call: no need to make one.

@@ -9,6 +9,7 @@ import (
 
 	"area/server/internal/config"
 	"area/server/internal/connectors"
+	"area/server/internal/connectors/calendar"
 	"area/server/internal/connectors/discord"
 	"area/server/internal/connectors/github"
 	"area/server/internal/connectors/gmail"
@@ -136,6 +137,32 @@ func TestNewProvidersGmail(t *testing.T) {
 	}
 }
 
+// The link of Google Calendar has its own consent (ADR 0008), with the client
+// of Gmail: it asks for the events of the calendars the user owns, nothing
+// more, and for a refresh token at each link.
+func TestNewProvidersCalendar(t *testing.T) {
+	app := config.Google{ClientID: "1234-abc.apps.googleusercontent.com", ClientSecret: secret.New("the-secret")}
+
+	got := connectors.NewProviders(config.GitHub{}, config.Discord{}, config.Spotify{}, app)["calendar"]
+
+	if got.AuthorizeURL != calendar.AuthorizeURL || got.TokenURL != calendar.TokenURL || !got.PKCE || got.AddsBot {
+		t.Fatalf("NewProviders()[calendar] = %+v, want the endpoints of Google with PKCE", got)
+	}
+	if want := []string{"https://www.googleapis.com/auth/calendar.events.owned"}; !slices.Equal(got.Scopes, want) || !got.PartialGrant {
+		t.Fatalf("Scopes = %v, PartialGrant = %t, want %v and true", got.Scopes, got.PartialGrant, want)
+	}
+	address, err := url.Parse(got.AuthorizeURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if query := address.Query(); query.Get("access_type") != "offline" || query.Get("prompt") != "consent" {
+		t.Fatalf("consent page %s, want a refresh token at each link", got.AuthorizeURL)
+	}
+	if got.ClientID != app.ClientID || got.ClientSecret.Reveal() != "the-secret" {
+		t.Fatalf("the client of Google Calendar is not the configured one: %+v", got)
+	}
+}
+
 // Every service of the catalogue linked through OAuth2 gives its nodes the
 // token of its Subscription, and no other service has credentials: without
 // them, its nodes would call it without any token.
@@ -202,6 +229,20 @@ func TestNewCredentialsSpotify(t *testing.T) {
 
 func TestNewCredentialsGmail(t *testing.T) {
 	credential := connectors.NewCredentials(secret.Value{})["gmail"]
+
+	call, err := credential(&http.Client{}, connectors.Subscription{State: "active", Access: secret.New("user-token")})
+	if err != nil || call.HTTP == nil || call.Account != "" {
+		t.Fatalf("got %+v, %v; want a client and no account", call, err)
+	}
+	// Linked without a token: only linking again can fix it.
+	_, err = credential(&http.Client{}, connectors.Subscription{State: "active"})
+	if failure := (*node.Error)(nil); !errors.As(err, &failure) || failure.Code != node.CodeTokenRejected {
+		t.Fatalf("without a token: %v, want token_rejected", err)
+	}
+}
+
+func TestNewCredentialsCalendar(t *testing.T) {
+	credential := connectors.NewCredentials(secret.Value{})["calendar"]
 
 	call, err := credential(&http.Client{}, connectors.Subscription{State: "active", Access: secret.New("user-token")})
 	if err != nil || call.HTTP == nil || call.Account != "" {
