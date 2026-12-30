@@ -90,6 +90,7 @@
       "unauthenticated": "Votre session a expiré. Reconnectez-vous.",
       "invalid_credentials": "Adresse e-mail ou mot de passe incorrect.",
       "origin_not_allowed": "Cette demande vient d'une adresse non autorisée.",
+      "forbidden": "Cette page est réservée aux administrateurs.",
       "account_not_confirmed": "Votre compte n'est pas encore confirmé. Ouvrez le lien reçu par e-mail.",
       "account_disabled": "Ce compte a été désactivé par un administrateur.",
       "not_found": "Élément introuvable.",
@@ -102,6 +103,7 @@
       "workflow_inactive": "Le workflow est désactivé : impossible de relancer.",
       "workflow_paused": "Le workflow est en pause : impossible de relancer.",
       "node_removed": "L'étape en échec n'existe plus dans le workflow : impossible de relancer.",
+      "account_is_admin": "Ce compte est administrateur : retirez-lui d'abord ce rôle.",
       "too_many_requests": "Trop de tentatives. Réessayez dans quelques minutes.",
       "internal_error": "Le serveur a rencontré une erreur. Réessayez plus tard.",
       "connectors_unavailable": "Les services connectés sont momentanément indisponibles.",
@@ -320,7 +322,8 @@
       "node_removed": "L'étape en échec ne fait plus partie du workflow.",
       "worker_lost": "L'exécution a été interrompue par un arrêt du serveur.",
       "invalid_params": "Les paramètres de l'étape ne sont pas valides.",
-      "unknown_node_type": "Ce type d'étape n'est plus disponible."
+      "unknown_node_type": "Ce type d'étape n'est plus disponible.",
+      "service_disabled": "Ce service a été désactivé par un administrateur."
     },
     "retryPlanned": "Un nouvel essai est prévu."
   },

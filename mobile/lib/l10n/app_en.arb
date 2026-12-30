@@ -453,6 +453,10 @@
   "@stepErrorUnknownNodeType": {
     "description": "Step error unknown_node_type."
   },
+  "stepErrorServiceDisabled": "An administrator disabled this service.",
+  "@stepErrorServiceDisabled": {
+    "description": "Step error service_disabled."
+  },
   "errorRunNotFound": "This run no longer exists.",
   "@errorRunNotFound": {
     "description": "Refused: not_found, for a run."

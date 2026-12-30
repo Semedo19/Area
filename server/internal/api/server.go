@@ -70,6 +70,32 @@ func (*Server) ReplayRun(context.Context, publicapi.ReplayRunRequestObject) (pub
 	return publicapi.ReplayRun500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }
 
+// The administration area (ADR 0035, #130 to #133).
+
+func (*Server) AdminListUsers(context.Context, publicapi.AdminListUsersRequestObject) (publicapi.AdminListUsersResponseObject, error) {
+	return publicapi.AdminListUsers500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) AdminUpdateUser(context.Context, publicapi.AdminUpdateUserRequestObject) (publicapi.AdminUpdateUserResponseObject, error) {
+	return publicapi.AdminUpdateUser500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) AdminListUserWorkflows(context.Context, publicapi.AdminListUserWorkflowsRequestObject) (publicapi.AdminListUserWorkflowsResponseObject, error) {
+	return publicapi.AdminListUserWorkflows500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) AdminListServices(context.Context, publicapi.AdminListServicesRequestObject) (publicapi.AdminListServicesResponseObject, error) {
+	return publicapi.AdminListServices500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) AdminUpdateService(context.Context, publicapi.AdminUpdateServiceRequestObject) (publicapi.AdminUpdateServiceResponseObject, error) {
+	return publicapi.AdminUpdateService500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
+func (*Server) AdminListAudit(context.Context, publicapi.AdminListAuditRequestObject) (publicapi.AdminListAuditResponseObject, error) {
+	return publicapi.AdminListAudit500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
+}
+
 func (*Server) DeleteSubscription(context.Context, publicapi.DeleteSubscriptionRequestObject) (publicapi.DeleteSubscriptionResponseObject, error) {
 	return publicapi.DeleteSubscription500JSONResponse{InternalErrorJSONResponse: notImplemented}, nil
 }

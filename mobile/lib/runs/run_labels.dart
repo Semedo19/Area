@@ -42,6 +42,7 @@ String stepErrorLabel(AppLocalizations l10n, StepErrorCode code) =>
       StepErrorCode.workerLost => l10n.stepErrorWorkerLost,
       StepErrorCode.invalidParams => l10n.stepErrorInvalidParams,
       StepErrorCode.unknownNodeType => l10n.stepErrorUnknownNodeType,
+      StepErrorCode.serviceDisabled => l10n.stepErrorServiceDisabled,
     };
 
 /// A date of a run, in the local time of the phone and the language of the

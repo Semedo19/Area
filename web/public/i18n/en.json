@@ -90,6 +90,7 @@
       "unauthenticated": "Your session has expired. Log in again.",
       "invalid_credentials": "Wrong email address or password.",
       "origin_not_allowed": "This request comes from an address that is not allowed.",
+      "forbidden": "This page is for administrators only.",
       "account_not_confirmed": "Your account is not confirmed yet. Open the link you received by email.",
       "account_disabled": "This account was disabled by an administrator.",
       "not_found": "Item not found.",
@@ -102,6 +103,7 @@
       "workflow_inactive": "The workflow is off: it cannot be replayed.",
       "workflow_paused": "The workflow is paused: it cannot be replayed.",
       "node_removed": "The failed step is no longer in the workflow: it cannot be replayed.",
+      "account_is_admin": "This account is an administrator: remove that role first.",
       "too_many_requests": "Too many attempts. Try again in a few minutes.",
       "internal_error": "The server ran into an error. Try again later.",
       "connectors_unavailable": "Connected services are temporarily unavailable.",
@@ -320,7 +322,8 @@
       "node_removed": "The failed step is no longer part of the workflow.",
       "worker_lost": "The run was interrupted by a stop of the server.",
       "invalid_params": "The parameters of the step are not valid.",
-      "unknown_node_type": "This type of step is no longer available."
+      "unknown_node_type": "This type of step is no longer available.",
+      "service_disabled": "This service was disabled by an administrator."
     },
     "retryPlanned": "Another attempt is planned."
   },
