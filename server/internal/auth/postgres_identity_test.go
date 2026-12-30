@@ -70,6 +70,9 @@ func TestPostgresStoreRefusesTheAddressOfAnotherAccount(t *testing.T) {
 	if _, err := store.Register(ctx, email, argonHash, link(1)); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.ConfirmAccount(ctx, link(1).TokenHash, linkTime); err != nil {
+		t.Fatal(err)
+	}
 
 	_, err := store.CreateAccountWithIdentity(ctx, identity("sub-1", "ALICE@example.com"))
 
@@ -96,7 +99,7 @@ func TestIdentityLoginJoinsTheAccountOfAConcurrentFirstLogin(t *testing.T) {
 	defer func() { _ = first.Rollback(ctx) }()
 	var account uuid.UUID
 	if err := first.QueryRow(ctx,
-		`WITH account AS (INSERT INTO user_account (email) VALUES ($3) RETURNING id)
+		`WITH account AS (INSERT INTO user_account (email, confirmed_at) VALUES ($3, now()) RETURNING id)
 		 INSERT INTO user_identity (issuer, subject, user_id) SELECT $1, $2, id FROM account RETURNING user_id`,
 		issuer, "sub-1", email,
 	).Scan(&account); err != nil {

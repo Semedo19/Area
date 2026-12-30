@@ -36,12 +36,12 @@ func TestPostgresStoreReadsTheClientWithoutUsingTheLogin(t *testing.T) {
 	saveLogin(t, ctx, store, oidc.Hash{1}, oidc.ClientWeb, time.Now().Add(time.Minute))
 
 	for range 2 {
-		client, err := store.LoginClient(ctx, oidc.Hash{1}, time.Now())
-		if err != nil || client != oidc.ClientWeb {
-			t.Fatalf("LoginClient = %q, %v, want web", client, err)
+		flow, err := store.Flow(ctx, oidc.Hash{1}, time.Now())
+		if err != nil || flow != (oidc.Flow{Client: oidc.ClientWeb}) {
+			t.Fatalf("Flow = %+v, %v, want a web login", flow, err)
 		}
 	}
-	if _, err := store.LoginClient(ctx, oidc.Hash{2}, time.Now()); !errors.Is(err, oidc.ErrInvalidState) {
+	if _, err := store.Flow(ctx, oidc.Hash{2}, time.Now()); !errors.Is(err, oidc.ErrInvalidState) {
 		t.Fatalf("unknown state: got %v, want ErrInvalidState", err)
 	}
 }
@@ -79,8 +79,8 @@ func TestPostgresStoreRefusesAnExpiredLogin(t *testing.T) {
 	expiresAt := time.Now().Add(time.Minute)
 	saveLogin(t, ctx, store, oidc.Hash{1}, oidc.ClientMobile, expiresAt)
 
-	if _, err := store.LoginClient(ctx, oidc.Hash{1}, expiresAt); !errors.Is(err, oidc.ErrInvalidState) {
-		t.Fatalf("LoginClient: got %v, want ErrInvalidState", err)
+	if _, err := store.Flow(ctx, oidc.Hash{1}, expiresAt); !errors.Is(err, oidc.ErrInvalidState) {
+		t.Fatalf("Flow: got %v, want ErrInvalidState", err)
 	}
 	if _, _, err := store.ConsumeLogin(ctx, oidc.Hash{1}, oidc.Hash{9}, oidc.ClientMobile, expiresAt); !errors.Is(err, oidc.ErrInvalidState) {
 		t.Fatalf("ConsumeLogin: got %v, want ErrInvalidState", err)

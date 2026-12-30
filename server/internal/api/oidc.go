@@ -12,11 +12,15 @@ import (
 	"area/server/internal/oidc"
 )
 
-// OIDCLogin runs the OIDC login (oidc.Service, ADR 0029).
+// OIDCLogin runs the OIDC login (oidc.Service, ADR 0029), and the link of an
+// identity to an account (ADR 0034).
 type OIDCLogin interface {
 	Authorize(ctx context.Context, client oidc.Client) (address, binding string, err error)
 	Callback(ctx context.Context, state, code, oauthError string) (string, error)
 	Complete(ctx context.Context, client oidc.Client, state, code, binding, previous string) (string, error)
+	AuthorizeLink(ctx context.Context, account auth.Account, client oidc.Client, password string) (address string, err error)
+	CompleteLink(ctx context.Context, account auth.Account, state, code string) error
+	Linked(ctx context.Context, account auth.Account) (bool, error)
 }
 
 // bindingCookie carries the binding secret of a web login (ADR 0029). Its
@@ -124,9 +128,10 @@ func (s *Server) AuthorizeOidc(ctx context.Context, request publicapi.AuthorizeO
 	return answer, nil
 }
 
-// OidcCallback sends the browser back to the client that opened the login,
-// with the outcome of the login page in the fragment. It logs nobody in: the
-// client ends the login with its binding secret (ADR 0029).
+// OidcCallback sends the browser back to the client that opened the login or
+// the link, with the outcome of the login page in the fragment. It logs nobody
+// in and links nothing: the client ends a login with its binding secret (ADR
+// 0029), a link with its session (ADR 0034).
 func (s *Server) OidcCallback(ctx context.Context, request publicapi.OidcCallbackRequestObject) (publicapi.OidcCallbackResponseObject, error) {
 	if s.oidc == nil {
 		return publicapi.OidcCallback404JSONResponse{OidcNotConfiguredJSONResponse: publicapi.OidcNotConfiguredJSONResponse(oidcNotConfigured)}, nil

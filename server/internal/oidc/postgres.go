@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -16,8 +17,8 @@ type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// PostgresStore keeps the logins in progress in oidc_login, as the role
-// area_api.
+// PostgresStore keeps the logins in progress in oidc_login, and the links in
+// oidc_link, as the role area_api.
 type PostgresStore struct {
 	db Querier
 }
@@ -45,17 +46,22 @@ func (s *PostgresStore) SaveLogin(ctx context.Context, state Hash, login Login) 
 	return nil
 }
 
-func (s *PostgresStore) LoginClient(ctx context.Context, state Hash, now time.Time) (Client, error) {
+func (s *PostgresStore) Flow(ctx context.Context, state Hash, now time.Time) (Flow, error) {
+	// A state is 32 random bytes: it is never in both tables.
 	var client string
+	var link bool
 	err := s.db.QueryRow(ctx,
-		`SELECT client FROM oidc_login WHERE state_hash = $1 AND expires_at > $2`, state[:], now).Scan(&client)
+		`SELECT client, false FROM oidc_login WHERE state_hash = $1 AND expires_at > $2
+		UNION ALL
+		SELECT client, true FROM oidc_link WHERE state_hash = $1 AND expires_at > $2`,
+		state[:], now).Scan(&client, &link)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrInvalidState
+		return Flow{}, ErrInvalidState
 	}
 	if err != nil {
-		return "", fmt.Errorf("read the login: %w", err)
+		return Flow{}, fmt.Errorf("read the flow of a state: %w", err)
 	}
-	return Client(client), nil
+	return Flow{Client: Client(client), Link: link}, nil
 }
 
 func (s *PostgresStore) ConsumeLogin(ctx context.Context, state, binding Hash, client Client, now time.Time) (string, string, error) {
@@ -72,6 +78,37 @@ func (s *PostgresStore) ConsumeLogin(ctx context.Context, state, binding Hash, c
 	}
 	if err != nil {
 		return "", "", fmt.Errorf("use the login: %w", err)
+	}
+	return nonce, verifier, nil
+}
+
+func (s *PostgresStore) SaveLink(ctx context.Context, state Hash, link Link) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM oidc_link WHERE user_id = $1 AND expires_at <= now()`, link.UserID); err != nil {
+		return fmt.Errorf("delete the expired links: %w", err)
+	}
+	_, err := s.db.Exec(ctx,
+		`INSERT INTO oidc_link (state_hash, user_id, client, nonce, code_verifier, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		state[:], link.UserID, string(link.Client), link.Nonce, link.Verifier, link.ExpiresAt)
+	if err != nil {
+		return fmt.Errorf("insert the link: %w", err)
+	}
+	return nil
+}
+
+func (s *PostgresStore) ConsumeLink(ctx context.Context, state Hash, userID uuid.UUID, now time.Time) (string, string, error) {
+	// One statement, as in ConsumeLogin: another user deletes nothing.
+	var nonce, verifier string
+	err := s.db.QueryRow(ctx,
+		`DELETE FROM oidc_link
+		WHERE state_hash = $1 AND user_id = $2 AND expires_at > $3
+		RETURNING nonce, code_verifier`,
+		state[:], userID, now).Scan(&nonce, &verifier)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrInvalidState
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("use the link: %w", err)
 	}
 	return nonce, verifier, nil
 }

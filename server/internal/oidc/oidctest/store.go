@@ -9,21 +9,24 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"area/server/internal/oidc"
 )
 
-// Store keeps the logins in progress in memory, with the rules of the queries
+// Store keeps the logins and the links in progress in memory, with the rules of the queries
 // of oidc.PostgresStore.
 type Store struct {
 	mu     sync.Mutex
 	logins map[oidc.Hash]oidc.Login
+	links  map[oidc.Hash]oidc.Link
 }
 
 var _ oidc.Store = (*Store)(nil)
 
 // NewStore returns an empty Store.
 func NewStore() *Store {
-	return &Store{logins: map[oidc.Hash]oidc.Login{}}
+	return &Store{logins: map[oidc.Hash]oidc.Login{}, links: map[oidc.Hash]oidc.Link{}}
 }
 
 func (s *Store) SaveLogin(_ context.Context, state oidc.Hash, login oidc.Login) error {
@@ -39,14 +42,34 @@ func (s *Store) SaveLogin(_ context.Context, state oidc.Hash, login oidc.Login) 
 	return nil
 }
 
-func (s *Store) LoginClient(_ context.Context, state oidc.Hash, now time.Time) (oidc.Client, error) {
+func (s *Store) Flow(_ context.Context, state oidc.Hash, now time.Time) (oidc.Flow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	login, ok := s.logins[state]
-	if !ok || !login.ExpiresAt.After(now) {
-		return "", oidc.ErrInvalidState
+	if login, ok := s.logins[state]; ok && login.ExpiresAt.After(now) {
+		return oidc.Flow{Client: login.Client}, nil
 	}
-	return login.Client, nil
+	if link, ok := s.links[state]; ok && link.ExpiresAt.After(now) {
+		return oidc.Flow{Client: link.Client, Link: true}, nil
+	}
+	return oidc.Flow{}, oidc.ErrInvalidState
+}
+
+func (s *Store) SaveLink(_ context.Context, state oidc.Hash, link oidc.Link) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.links[state] = link
+	return nil
+}
+
+func (s *Store) ConsumeLink(_ context.Context, state oidc.Hash, userID uuid.UUID, now time.Time) (string, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	link, ok := s.links[state]
+	if !ok || link.UserID != userID || !link.ExpiresAt.After(now) {
+		return "", "", oidc.ErrInvalidState
+	}
+	delete(s.links, state)
+	return link.Nonce, link.Verifier, nil
 }
 
 func (s *Store) ConsumeLogin(_ context.Context, state, binding oidc.Hash, client oidc.Client, now time.Time) (string, string, error) {

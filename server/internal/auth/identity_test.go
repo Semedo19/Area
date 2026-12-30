@@ -67,7 +67,7 @@ func TestIdentityLoginFindsTheAccountByIdentityNotByAddress(t *testing.T) {
 }
 
 // An address never links an identity: the owner of the local account links it
-// from the settings, once logged in (#81).
+// from the account, once logged in (ADR 0034).
 func TestIdentityLoginRefusesTheAddressOfAnotherAccount(t *testing.T) {
 	service, _, _ := registered(t)
 
