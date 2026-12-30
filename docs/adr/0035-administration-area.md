@@ -68,7 +68,8 @@ Ce qui existe déjà :
 
 ### Rôle
 
-- `user_account` gagne `is_admin boolean NOT NULL DEFAULT false`. Le rôle de l'API la lit, et ne peut pas l'écrire.
+- `user_account` gagne `is_admin boolean NOT NULL DEFAULT false`. Le rôle de l'API la lit, et ne peut pas l'écrire,
+  ni sur un compte existant ni à sa création : son `INSERT` sur `user_account` se limite aux colonnes qu'il remplit.
 - La commande vit dans le programme `migrate`, qui a déjà le rôle `area_migrator` : le conteneur de l'API n'a jamais
   ses identifiants. `docker compose run --rm migrate admin grant <e-mail>` (ou `revoke`) sort en `0` si le compte
   existe, en `1` sinon, et inscrit l'action dans le journal avec l'acteur `operator`.
@@ -80,22 +81,23 @@ Ce qui existe déjà :
 
 ### Utilisateurs
 
-- `user_account` gagne `disabled_at timestamptz`. Désactiver un compte supprime toutes ses sessions dans la même
-  transaction (ADR 0008).
+- `user_account` gagne `disabled_at` et `enabled_at` (`timestamptz`). Désactiver un compte supprime toutes ses sessions
+  dans la même transaction (ADR 0008).
 - Un compte désactivé reçoit `403 account_disabled` à la connexion, par mot de passe comme par OIDC, après la
   vérification du mot de passe, comme le contrat le dit déjà.
 - **Ses workflows ne se déclenchent plus** : le planificateur ignore les déclencheurs des comptes désactivés. Ils
-  repartent à la réactivation, avec un curseur remis à la date de réactivation, pour ne pas rejouer ce qui est arrivé
-  entre-temps.
+  repartent à la réactivation, et `enabled_at` sert alors de seuil, comme `reconnected_at` pour une Subscription
+  (ADR 0010) : ce qui est arrivé entre-temps ne lance rien.
 - Un administrateur ne peut pas désactiver son propre compte, ni celui d'un autre administrateur (`409
   account_is_admin`) : il faut d'abord retirer le rôle par la commande. Il reste donc toujours un moyen de revenir.
 
 ### Services
 
-- Nouvelle table `service_state (service text PRIMARY KEY, disabled_at timestamptz NOT NULL, disabled_by uuid)`. Une
-  ligne veut dire « désactivé » ; pas de ligne, « actif ».
-- Le planificateur n'interroge plus les Actions d'un service désactivé. À la réactivation, le curseur repart de la date
-  de réactivation, comme pour un compte.
+- Nouvelle table `service_state (service text PRIMARY KEY, disabled_at timestamptz, disabled_by uuid, enabled_at
+  timestamptz)`. `disabled_at` rempli veut dire « désactivé ». Pas de ligne : jamais désactivé. La ligne reste après la
+  réactivation, sinon sa date serait perdue.
+- Le planificateur n'interroge plus les Actions d'un service désactivé. À la réactivation, `enabled_at` sert de
+  seuil, comme pour un compte.
 - Le worker refuse une REAction d'un service désactivé, avant tout appel, par une erreur définitive `service_disabled`
   (ADR 0013) : l'étape apparaît en échec dans l'historique, avec cette raison.
 - Le catalogue (`about.json`) ne change pas (ADR 0012) : il décrit ce que le produit sait faire, pas ce qui tourne.
@@ -135,8 +137,10 @@ Ce qui existe déjà :
   - **une Action d'un service désactivé ne laisse aucune trace** : le planificateur ne l'interroge plus, donc rien
     n'apparaît dans l'historique. Seule la REAction d'un service désactivé montre une étape en échec. Nous l'acceptons :
     l'état du service se lit dans la zone d'administration ;
-  - **ce qui arrive pendant la désactivation est perdu**, pour un compte comme pour un service : le curseur repart de la
+  - **ce qui arrive pendant la désactivation est perdu**, pour un compte comme pour un service : le seuil est la
     réactivation. Le rejouer pourrait lancer d'un coup des dizaines de workflows ;
+  - **le journal garde des adresses e-mail après la suppression d'un compte**, pour rester lisible. SEC-GDPR doit dire
+    si elles y restent, et combien de temps ;
   - **un run déjà en file part quand même** après la désactivation d'un compte : le worker ne vérifie que le service ;
   - **nommer un administrateur demande un accès au serveur** : sur la machine de démonstration, il faut le faire avant
     la soutenance ;
