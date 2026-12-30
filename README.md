@@ -429,9 +429,9 @@ adresse : une identité inconnue dont l'adresse a déjà un compte confirmé re�
 adresse que Google n'a pas vérifiée (`email_verified`) est refusée, en `400 oauth_exchange_failed`.
 
 Pour se connecter avec Google à un compte existant, on le rattache depuis ce compte, avec sa session et son mot de passe
-(ADR 0034) : `POST /me/identity/authorize`, puis `POST /me/identity/complete` au retour. Un compte a au plus une identité,
-qui ne se retire pas. Si le compte de l'adresse n'a jamais été confirmé, la connexion avec Google le reprend et efface son
-mot de passe.
+(ADR 0034) : `POST /me/identity/authorize`, puis `POST /me/identity/complete` au retour. Un compte a au plus une identité
+par fournisseur, qui ne se retire pas. Si le compte de l'adresse n'a jamais été confirmé, la connexion avec Google le
+reprend et efface son mot de passe.
 
 **Chaque membre crée son propre client OAuth pour travailler en local.** Dans un projet Google Cloud à part, distinct
 de celui de Gmail et de Calendar, *APIs & Services* > *Credentials* > *Create credentials* > *OAuth client ID*, type
