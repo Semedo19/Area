@@ -49,6 +49,7 @@ final about = await callApi(
 | `ApiFailure` | Cas |
 | ------------ | --- |
 | `ServerUnreachable` | pas de réponse, ou pas de réponse avant `responseTimeout` (le client généré présente une coupure réseau comme un `400`) |
+| `ServerChanged` | l'adresse du serveur a changé dans les Réglages pendant une connexion : le jeton de l'ancien serveur est jeté, pour ne jamais partir vers le nouveau |
 | `ServerError` | un `ApiError`, dont l'écran traduit le code |
 | `RequestRejected` | un `422`, avec toutes les règles enfreintes et leur chemin |
 | `UnexpectedAnswer` | une réponse hors contrat, ou que ce build ne sait pas lire : page qui n'est pas du JSON, valeur d'énumération inconnue |
@@ -106,8 +107,8 @@ keytool -genkeypair -v -keystore ~/keys/area-release.jks -alias area -keyalg RSA
 
 ## Session
 
-L'écran de connexion ouvre une session par `POST /auth/token`, ou par Google (voir « Connexion avec Google »). Son jeton est rangé dans le stockage chiffré d'Android
-(`flutter_secure_storage`, clé dans le Keystore, ADR 0008), puis envoyé en `Authorization: Bearer`. La session se ferme :
+L'écran de connexion ouvre une session par `POST /auth/token`, ou par Google (voir « Connexion avec Google »).
+Son jeton est rangé dans le stockage chiffré d'Android (`flutter_secure_storage`, clé dans le Keystore, ADR 0008), puis envoyé en `Authorization: Bearer`. La session se ferme :
 - par le bouton de déconnexion, qui prévient le serveur s'il répond, et oublie le jeton dans tous les cas ;
 - quand le serveur ne l'accepte plus (`401`) ;
 - quand l'adresse du serveur change, puisque le jeton appartient à l'autre serveur.
@@ -150,6 +151,10 @@ N'importe quelle application peut ouvrir une adresse `eu.area.mobile://` : rien 
 serveur refuse un `state` qui ne va pas avec le secret. Si Android ferme l'application pendant que la page de Google est
 ouverte, le secret est perdu : il faut recommencer. Un serveur sans OIDC garde le bouton, et l'application explique que
 la connexion avec Google n'y est pas proposée.
+
+`flutter_web_auth_2` gère l'onglet, le retour et l'annulation, un code Android délicat à écrire et à maintenir nous-mêmes ;
+`url_launcher` avec `app_links` nous en laissait une partie. Son coût : 13 paquets de plus dans `pubspec.lock`, dont des
+paquets indirects pour d'autres plateformes qu'Android, alors que l'ADR 0004 compte sur peu de dépendances.
 
 **Essayer sur un vrai téléphone avec une stack locale.** Google n'accepte pas d'adresse de retour en `http` sur l'IP du
 PC, seulement sur `localhost` ou `127.0.0.1`. Le téléphone, branché en USB, doit donc joindre le PC par cette adresse :

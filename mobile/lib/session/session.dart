@@ -75,12 +75,14 @@ class Session extends ChangeNotifier {
 
   /// Opens a session. Throws an [ApiFailure] if the server refuses it.
   Future<void> signIn(String email, String password) async {
+    final address = _settings.address;
     final session = await callApi(
       (abort) => AuthApi(_api).createToken(
         Credentials(email: email, password: password),
         abortTrigger: abort,
       ),
     );
+    _checkSameServer(address);
     await _open(session.token);
   }
 
@@ -125,7 +127,7 @@ class Session extends ChangeNotifier {
   /// A sign-in belongs to the server at [address], where it started: its
   /// token must never go to another one, saved in the settings meanwhile.
   void _checkSameServer(String? address) {
-    if (_settings.address != address) throw const OidcCancelled();
+    if (_settings.address != address) throw const ServerChanged();
   }
 
   Future<void> _open(String token) async {

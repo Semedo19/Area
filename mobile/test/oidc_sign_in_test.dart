@@ -172,13 +172,46 @@ void main() {
 
       await expectLater(
         session.signInWithOidc(),
-        throwsA(isA<OidcCancelled>()),
+        throwsA(isA<ServerChanged>()),
       );
       // The state and the code never leave for the other server.
       expect(requests, hasLength(1));
       expect(session.signedIn, isFalse);
       expect(store.token, isNull);
     });
+
+    for (final (path, pages) in [
+      ('/api/auth/oidc/authorize', 0),
+      ('/api/auth/oidc/token', 1),
+    ]) {
+      test('a server changed during $path never gives its session', () async {
+        final settings = await _settings();
+        final store = MemoryTokenStore();
+        final requests = <http.Request>[];
+        final answer = _server(requests: requests);
+        final browser = FakeOidcBrowser.returning('state=s-1&code=c-1');
+        final session = await _session(
+          browser,
+          settings: settings,
+          store: store,
+          server: (request) async {
+            if (request.url.path == path) {
+              await settings.setAddress('https://other.test');
+            }
+            return answer(request);
+          },
+        );
+
+        await expectLater(
+          session.signInWithOidc(),
+          throwsA(isA<ServerChanged>()),
+        );
+        expect(browser.opened, hasLength(pages));
+        expect(requests.last.url.path, path);
+        expect(session.signedIn, isFalse);
+        expect(store.token, isNull);
+      });
+    }
   });
 
   group('the sign-in screen', () {
@@ -237,8 +270,31 @@ void main() {
       );
     });
 
+    testWidgets('explains a server without OIDC, and opens no browser', (
+      tester,
+    ) async {
+      final browser = FakeOidcBrowser.returning('state=s-1&code=c-1');
+      await start(
+        tester,
+        await _session(
+          browser,
+          server: _server(authorize: apiError(404, 'not_found')),
+        ),
+      );
+
+      await tester.tap(google);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining(
+          'This server does not offer signing in with Google.',
+        ),
+        findsOneWidget,
+      );
+      expect(browser.opened, isEmpty);
+    });
+
     for (final (status, code, message) in [
-      (404, 'not_found', 'This server does not offer signing in with Google.'),
       (409, 'email_already_registered', 'An account already uses this email'),
       (400, 'invalid_oauth_state', 'This sign-in has expired.'),
       (400, 'oauth_exchange_failed', 'Google could not confirm who you are.'),

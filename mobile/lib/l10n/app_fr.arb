@@ -38,6 +38,7 @@
   "workflowPaused": "En pause : reconnectez un service sur le web",
   "retry": "Réessayer",
   "errorUnreachable": "Le serveur est injoignable. Vérifiez l'adresse et votre connexion.",
+  "errorServerChanged": "L'adresse du serveur a changé pendant la connexion. Reconnectez-vous.",
   "errorInvalidCredentials": "E-mail ou mot de passe incorrect.",
   "errorAccountNotConfirmed": "Confirmez d'abord votre compte avec le lien reçu par e-mail.",
   "errorAccountDisabled": "Ce compte est désactivé.",

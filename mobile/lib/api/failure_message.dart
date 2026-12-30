@@ -8,6 +8,7 @@ String failureMessage(
   ApiFailure failure,
 ) => switch (failure) {
   ServerUnreachable() => l10n.errorUnreachable,
+  ServerChanged() => l10n.errorServerChanged,
   ServerError(code: 'invalid_credentials') => l10n.errorInvalidCredentials,
   ServerError(code: 'account_not_confirmed') => l10n.errorAccountNotConfirmed,
   ServerError(code: 'account_disabled') => l10n.errorAccountDisabled,

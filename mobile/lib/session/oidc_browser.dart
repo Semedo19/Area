@@ -9,7 +9,7 @@ sealed class OidcFailure implements Exception {
   const OidcFailure();
 }
 
-/// The user closed the page or refused, or changed the server meanwhile.
+/// The user closed the page or refused.
 final class OidcCancelled extends OidcFailure {
   const OidcCancelled();
 }

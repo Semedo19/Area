@@ -125,6 +125,12 @@ final class ServerUnreachable extends ApiFailure {
   final Object? cause;
 }
 
+/// The server address was changed in the settings during the call: its answer
+/// comes from the previous server, and must not be used.
+final class ServerChanged extends ApiFailure {
+  const ServerChanged();
+}
+
 /// An ApiError answer. [code] is translated by the screens; [message] is a
 /// technical detail in English, shown as is.
 final class ServerError extends ApiFailure {

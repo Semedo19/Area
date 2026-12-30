@@ -162,6 +162,10 @@
   "@errorUnreachable": {
     "description": "No answer from the server."
   },
+  "errorServerChanged": "The server address changed while signing in. Sign in again.",
+  "@errorServerChanged": {
+    "description": "The server address was saved in the settings before the sign-in ended."
+  },
   "errorInvalidCredentials": "Wrong email or password.",
   "@errorInvalidCredentials": {
     "description": "Sign-in refused: invalid_credentials."
