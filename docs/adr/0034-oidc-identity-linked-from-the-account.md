@@ -62,9 +62,9 @@
 ## Décision
 
 > Une identité OIDC est rattachée à un compte **depuis ce compte**, avec **sa session et son mot de passe**. Le callback
-> reste commun, et le client termine **avec sa session**. Un compte a **au plus une identité**, qui ne se retire pas. À
-> la connexion, une identité dont l'adresse est celle d'un compte **jamais confirmé** reprend ce compte, **sans son mot
-> de passe**. L'adresse d'un compte **confirmé** est toujours refusée.
+> reste commun, et le client termine **avec sa session**. Un compte a **au plus une identité par
+> fournisseur**, qui ne se retire pas. À la connexion, une identité dont l'adresse est celle d'un compte **jamais
+> confirmé** reprend ce compte, **sans son mot de passe**. L'adresse d'un compte **confirmé** est toujours refusée.
 
 ### Déroulé du rattachement
 

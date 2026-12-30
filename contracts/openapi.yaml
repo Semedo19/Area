@@ -575,9 +575,10 @@ paths:
         Le fournisseur revient ensuite sur `GET /auth/oidc/callback`, la même adresse que pour
         une connexion, qui redirige vers le client.
 
-        Un compte a au plus une identité : s'il en a déjà une, `409 account_already_linked`,
-        sans vérifier le mot de passe. C'est toujours le cas d'un compte créé par OIDC, qui n'a
-        pas de mot de passe.
+        Un compte a au plus une identité de ce fournisseur : s'il en a déjà une,
+        `409 account_already_linked`, sans vérifier le mot de passe. C'est le cas d'un compte créé
+        par OIDC, qui n'a pas de mot de passe, tant que le serveur garde le même fournisseur.
+        Après un changement de fournisseur, ce compte reçoit `401 invalid_credentials`.
       requestBody:
         required: true
         content:
@@ -614,7 +615,7 @@ paths:
         "404":
           $ref: "#/components/responses/OidcNotConfigured"
         "409":
-          description: Le compte a déjà une identité (`account_already_linked`).
+          description: Le compte a déjà une identité de ce fournisseur (`account_already_linked`).
           content:
             application/json:
               schema:
@@ -667,7 +668,8 @@ paths:
         "409":
           description: |
             - `identity_already_linked` : cette identité connecte déjà à un autre compte.
-            - `account_already_linked` : le compte a reçu une identité depuis le lancement.
+            - `account_already_linked` : le compte a reçu une identité de ce fournisseur depuis le
+              lancement.
           content:
             application/json:
               schema:
@@ -1521,7 +1523,7 @@ components:
         | `not_found` | 404 | ressource introuvable, ou à un autre utilisateur |
         | `email_already_registered` | 409 | e-mail déjà utilisé par un compte confirmé |
         | `identity_already_linked` | 409 | identité OIDC déjà rattachée à un autre compte |
-        | `account_already_linked` | 409 | le compte a déjà une identité OIDC |
+        | `account_already_linked` | 409 | le compte a déjà une identité du fournisseur OIDC |
         | `workflow_active` | 409 | workflow actif : le désactiver d'abord |
         | `workflow_has_running_runs` | 409 | un run `queued`, `running` ou `retrying` n'est pas fini |
         | `workflow_modified` | 409 | le workflow a changé depuis sa lecture : le relire |
@@ -1718,8 +1720,8 @@ components:
         identity_linked:
           type: boolean
           description: |
-            Une identité du fournisseur OIDC connecte à ce compte (ADR 0034). `false` : le client
-            peut proposer d'en rattacher une.
+            Une identité du fournisseur OIDC configuré connecte à ce compte (ADR 0034). `false` : le
+            client peut proposer d'en rattacher une.
     PausePolicy:
       type: string
       description: |
