@@ -61,6 +61,26 @@ void main() {
     expect(store.token, isNull);
   });
 
+  test('a server changed while signing in never gives its session', () async {
+    final settings = await _settings();
+    final store = MemoryTokenStore();
+    final session = await fakeSession(
+      settings,
+      store: store,
+      server: fakeServer((_) async {
+        await settings.setAddress('https://other.test');
+        return json(200, SessionToken(token: 'tok-1'));
+      }),
+    );
+
+    await expectLater(
+      session.signIn('user@example.com', 'secret-password'),
+      throwsA(isA<ServerChanged>()),
+    );
+    expect(session.signedIn, isFalse);
+    expect(store.token, isNull);
+  });
+
   test('a session the server rejects signs out', () async {
     final store = MemoryTokenStore('expired');
     final session = await fakeSession(

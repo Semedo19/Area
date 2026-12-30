@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:area_api/api.dart';
+import 'package:area_mobile/session/oidc_browser.dart';
 import 'package:area_mobile/session/session.dart';
 import 'package:area_mobile/session/token_store.dart';
 import 'package:area_mobile/settings/server_settings.dart';
@@ -21,6 +22,25 @@ class MemoryTokenStore implements TokenStore {
 
   @override
   Future<void> delete() async => token = null;
+}
+
+/// A browser that never shows a page, in place of the one of the device: it
+/// keeps the address of the page, and comes back with what [onOpen] gives.
+class FakeOidcBrowser implements OidcBrowser {
+  FakeOidcBrowser(this.onOpen);
+
+  /// Comes back with [fragment], as the callback of the server does.
+  FakeOidcBrowser.returning(String fragment)
+    : this(() async => Uri.parse('eu.area.mobile://auth/callback#$fragment'));
+
+  final Future<Uri> Function() onOpen;
+  final opened = <Uri>[];
+
+  @override
+  Future<Uri> open(Uri page) {
+    opened.add(page);
+    return onOpen();
+  }
 }
 
 /// A fake server answering [handler]. The answers are built from the models
@@ -68,9 +88,13 @@ Future<Session> fakeSession(
   String? token,
   MockClient? server,
   MemoryTokenStore? store,
+  OidcBrowser? browser,
 }) => Session.load(
   settings,
   store ?? MemoryTokenStore(token),
+  browser:
+      browser ??
+      FakeOidcBrowser(() async => throw StateError('unexpected browser')),
   httpClient:
       server ?? fakeServer((_) async => throw StateError('unexpected call')),
 );

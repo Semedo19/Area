@@ -7,16 +7,19 @@ import 'package:http/http.dart' as http;
 import '../api/api_client.dart';
 import '../api/api_failure.dart';
 import '../settings/server_settings.dart';
+import 'oidc_browser.dart';
+import 'oidc_return.dart';
 import 'token_store.dart';
 
 /// The signed-in session of the mobile client (ADR 0008): a bearer token,
-/// obtained by `POST /auth/token` and kept in encrypted storage.
+/// obtained by `POST /auth/token` or `POST /auth/oidc/token` and kept in
+/// encrypted storage.
 ///
 /// Every call to the API goes through [call] or [callWithoutResult], so that a
 /// session the server no longer accepts (401) signs the user out. Changing the
 /// server address also signs out: the token belongs to the other server.
 class Session extends ChangeNotifier {
-  Session._(this._settings, this._store, this._http, this._token)
+  Session._(this._settings, this._store, this._http, this._browser, this._token)
     : _address = _settings.address {
     _settings.addListener(_onSettingsChanged);
   }
@@ -26,6 +29,7 @@ class Session extends ChangeNotifier {
     ServerSettings settings,
     TokenStore store, {
     http.Client? httpClient,
+    OidcBrowser browser = const DeviceOidcBrowser(),
   }) async {
     String? token;
     try {
@@ -33,12 +37,19 @@ class Session extends ChangeNotifier {
     } on Exception {
       token = null;
     }
-    return Session._(settings, store, httpClient ?? defaultHttpClient(), token);
+    return Session._(
+      settings,
+      store,
+      httpClient ?? defaultHttpClient(),
+      browser,
+      token,
+    );
   }
 
   final ServerSettings _settings;
   final TokenStore _store;
   final http.Client _http;
+  final OidcBrowser _browser;
   String? _token;
   String? _address;
   ApiClient? _client;
@@ -64,15 +75,65 @@ class Session extends ChangeNotifier {
 
   /// Opens a session. Throws an [ApiFailure] if the server refuses it.
   Future<void> signIn(String email, String password) async {
+    final address = _settings.address;
     final session = await callApi(
       (abort) => AuthApi(_api).createToken(
         Credentials(email: email, password: password),
         abortTrigger: abort,
       ),
     );
-    _token = session.token;
+    _checkSameServer(address);
+    await _open(session.token);
+  }
+
+  /// Opens a session with the OIDC provider of the server (ADR 0029), in the
+  /// browser of the device. Throws an [OidcFailure] if it ends there, and an
+  /// [ApiFailure] if the server refuses it.
+  ///
+  /// The binding secret stays in this call, never on the disk: if Android
+  /// kills the app meanwhile, the user signs in again.
+  Future<void> signInWithOidc() async {
+    final address = _settings.address;
+    final auth = AuthApi(_api);
+    final authorization = await callApi(
+      (abort) => auth.authorizeOidc(
+        AuthorizeInput(client: AuthorizeInputClientEnum.mobile),
+        abortTrigger: abort,
+      ),
+    );
+    final page = Uri.tryParse(authorization.authorizationUrl);
+    final binding = authorization.binding;
+    // An OIDC provider is always in https. Another scheme could open an app.
+    if (page == null || !page.isScheme('https') || binding == null) {
+      throw const UnexpectedAnswer(null, 'no https page or no binding');
+    }
+    _checkSameServer(address);
+    final result = readOidcReturn(await _browser.open(page));
+    _checkSameServer(address);
+    final session = await callApi(
+      (abort) => auth.completeOidcToken(
+        OidcTokenInput(
+          state: result.state,
+          code: result.code,
+          binding: binding,
+        ),
+        abortTrigger: abort,
+      ),
+    );
+    _checkSameServer(address);
+    await _open(session.token);
+  }
+
+  /// A sign-in belongs to the server at [address], where it started: its
+  /// token must never go to another one, saved in the settings meanwhile.
+  void _checkSameServer(String? address) {
+    if (_settings.address != address) throw const ServerChanged();
+  }
+
+  Future<void> _open(String token) async {
+    _token = token;
     try {
-      await _store.write(session.token);
+      await _store.write(token);
     } on Exception {
       // Signed in for this launch only: the next one asks again.
     }

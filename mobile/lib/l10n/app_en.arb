@@ -90,6 +90,46 @@
   "@loginPasswordRequired": {
     "description": "Validation error: empty password."
   },
+  "loginOr": "or",
+  "@loginOr": {
+    "description": "Between the button that signs in with a password and the one that signs in with Google."
+  },
+  "loginWithGoogle": "Continue with Google",
+  "@loginWithGoogle": {
+    "description": "Button that signs in with a Google account."
+  },
+  "errorOidcCancelled": "Signing in with Google was cancelled.",
+  "@errorOidcCancelled": {
+    "description": "The user closed the Google page or refused."
+  },
+  "errorOidcNotOffered": "This server does not offer signing in with Google. Sign in with your password.",
+  "@errorOidcNotOffered": {
+    "description": "Refused: no OIDC provider on this server."
+  },
+  "errorOidcEmailTaken": "An account already uses this email address. Sign in with your password.",
+  "@errorOidcEmailTaken": {
+    "description": "Refused: email_already_registered, with Google."
+  },
+  "errorOidcExpired": "This sign-in has expired. Start again.",
+  "@errorOidcExpired": {
+    "description": "Refused: invalid_oauth_state."
+  },
+  "errorOidcNotConfirmed": "Google could not confirm who you are. Start again.",
+  "@errorOidcNotConfirmed": {
+    "description": "Refused: oauth_exchange_failed."
+  },
+  "errorOidcRefused": "Google refused the sign-in. Try again later, or sign in with your password.",
+  "@errorOidcRefused": {
+    "description": "An OAuth2 error relayed by the server."
+  },
+  "errorOidcUnavailable": "Google is temporarily unavailable. Try again later, or sign in with your password.",
+  "@errorOidcUnavailable": {
+    "description": "Refused: identity_provider_unavailable, or temporarily_unavailable from Google."
+  },
+  "errorOidcBrowser": "No browser could be opened. Install or enable one, or sign in with your password.",
+  "@errorOidcBrowser": {
+    "description": "The device could not show the Google page."
+  },
   "signOut": "Sign out",
   "@signOut": {
     "description": "Button that closes the session."
@@ -121,6 +161,10 @@
   "errorUnreachable": "The server cannot be reached. Check the address and your connection.",
   "@errorUnreachable": {
     "description": "No answer from the server."
+  },
+  "errorServerChanged": "The server address changed while signing in. Sign in again.",
+  "@errorServerChanged": {
+    "description": "The server address was saved in the settings before the sign-in ended."
   },
   "errorInvalidCredentials": "Wrong email or password.",
   "@errorInvalidCredentials": {
