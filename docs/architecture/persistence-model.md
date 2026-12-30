@@ -1,6 +1,6 @@
 # Modèle de persistance
 
-État au 29/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
+État au 30/12/2026. Cette page décrit les tables créées par les migrations de `server/migrations/`, leurs
 contraintes, leurs cascades et les droits de chaque service. Elle suit les ADR 0002 (PostgreSQL), 0007 (modèle de
 workflow), 0008 (sessions et Subscriptions), 0010 (hooks et droits par service), 0013 (étapes d'un run), 0014 (rôles et
 `GRANT`), 0016 (liaison d'un service), 0017 (pilote et migrations), 0019 (compte Discord), 0020 (hachage des mots de
@@ -38,6 +38,7 @@ Tables présentes à ce jour :
 | `00019_grant_api_read_river_leader.sql` | aucune : l'API lit le bail du leader de River (ADR 0026) | #67 |
 | `00020_create_oidc_identities_and_logins.sql` | `user_identity` : les identités OIDC des comptes ; `oidc_login` : les connexions OIDC en cours (ADR 0029) | #80 |
 | `00021_add_account_confirmation.sql` | colonne `confirmed_at` de `user_account` ; `account_confirmation` : le lien de confirmation d'un compte (ADR 0030) | #79 |
+| `00023_create_administration.sql` | colonnes `is_admin`, `disabled_at` et `enabled_at` de `user_account` ; `service_state` : les services désactivés ; `admin_audit` : le journal d'administration (ADR 0035) | #130 |
 
 ```mermaid
 erDiagram
@@ -47,6 +48,8 @@ erDiagram
   user_account ||--o{ subscription : "relie (cascade)"
   user_account ||--o{ oauth_state : "ouvre une liaison (cascade)"
   user_account ||--o{ user_identity : "se connecte par (cascade)"
+  user_account |o--o{ service_state : "désactive (SET NULL)"
+  user_account |o--o{ admin_audit : "agit (SET NULL)"
   workflow ||--|{ workflow_node : "contient (cascade)"
   subscription ||--o{ watch : "surveillée par (cascade)"
   watch ||--o{ occurrence : "a vu (cascade)"
@@ -59,6 +62,23 @@ erDiagram
     text password_hash
     timestamptz created_at
     timestamptz confirmed_at
+    boolean is_admin
+    timestamptz disabled_at
+    timestamptz enabled_at
+  }
+  service_state {
+    text service PK
+    timestamptz disabled_at
+    uuid disabled_by FK
+    timestamptz enabled_at
+  }
+  admin_audit {
+    uuid id PK
+    timestamptz at
+    uuid actor_id FK
+    text actor
+    text action
+    text target
   }
   account_confirmation {
     uuid user_id PK
@@ -185,6 +205,9 @@ Le compte d'un utilisateur, qui possède ses workflows et ses sessions. #30 a cr
 | `password_hash` | `text` | | haché Argon2id au format PHC (`$argon2id$…`) ; vide pour un compte OIDC, sans mot de passe | ADR 0020, ADR 0008 |
 | `created_at` | `timestamptz` | `now()` | non nul | contrat |
 | `confirmed_at` | `timestamptz` | | vide tant que le lien reçu par e-mail n'a pas été ouvert : le compte ne se connecte pas | ADR 0030 |
+| `is_admin` | `boolean` | `false` | non nul ; écrit par la seule commande `migrate admin`, jamais par l'API | ADR 0035 |
+| `disabled_at` | `timestamptz` | | vide tant que le compte est actif | ADR 0035 |
+| `enabled_at` | `timestamptz` | | dernière réactivation, vide s'il n'y en a jamais eu ; seuil du planificateur | ADR 0035 |
 
 - L'adresse est gardée telle que saisie. L'index unique `user_account_email_key` porte sur `lower(email)` :
   `Alice@example.com` et `alice@example.com` désignent le même compte. Il sert aussi à la connexion, qui cherche par
@@ -193,7 +216,38 @@ Le compte d'un utilisateur, qui possède ses workflows et ses sessions. #30 a cr
   créés avant 00021 le sont à la date de leur création.
 - S'inscrire avec l'adresse d'un compte jamais confirmé réécrit ce compte (adresse, haché, date de création) et son lien,
   en une seule instruction. Il n'a jamais ouvert de session : il ne possède rien.
-- La désactivation du compte (ENG-ADMIN) ajoutera sa colonne.
+- `enabled_at` joue le rôle de `reconnected_at` pour une Subscription : ce qui est arrivé pendant la désactivation ne
+  lance aucun workflow.
+
+### `service_state`
+
+L'état des services, pour tous les utilisateurs (ADR 0035). Un service sans ligne n'a jamais été désactivé. La ligne
+reste après la réactivation, pour garder sa date.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `service` | `text` | | clé primaire ; identifiant du catalogue, comme `github` | ADR 0035 |
+| `disabled_at` | `timestamptz` | | vide tant que le service est actif | ADR 0035 |
+| `disabled_by` | `uuid` | | l'administrateur ; vide si le service est actif ou si son compte est supprimé | ADR 0035 |
+| `enabled_at` | `timestamptz` | | dernière réactivation ; même seuil que pour un compte | ADR 0035 |
+
+### `admin_audit`
+
+Le journal des actions d'administration qui ont changé un état (ADR 0035). Aucun service ne peut le modifier ni
+l'effacer.
+
+| Colonne | Type | Défaut | Règle | Source |
+| ------- | ---- | ------ | ----- | ------ |
+| `id` | `uuid` | `gen_random_uuid()` | clé primaire | contrat |
+| `at` | `timestamptz` | `now()` | non nul | contrat |
+| `actor_id` | `uuid` | | l'administrateur ; vide pour la commande de l'exploitant, ou si son compte est supprimé | ADR 0035 |
+| `actor` | `text` | | non nul ; 1 à 254 caractères ; son adresse au moment de l'action, ou `operator` | contrat |
+| `action` | `text` | | non nul ; l'une des six actions du contrat (`AuditAction`) | contrat |
+| `target` | `text` | | non nul ; 1 à 254 caractères ; adresse du compte ou identifiant du service visé | contrat |
+
+- Les adresses sont copiées : le journal se lit encore après la suppression d'un compte. Il garde donc une adresse
+  personnelle, à traiter par SEC-GDPR.
+- L'index `admin_audit_at_idx` sert la page du journal, du plus récent au plus ancien.
 
 ### `account_confirmation`
 
@@ -548,6 +602,13 @@ Chaque règle porte un nom. Une violation renvoie une erreur PostgreSQL qui le d
 | `account_confirmation_token_hash_key` | un même jeton pour deux comptes |
 | `account_confirmation_token_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `account_confirmation_user_id_fkey` | un lien d'un compte qui n'existe pas |
+| `service_state_pkey` | deux états d'un même service |
+| `service_state_service_check` | un identifiant de service hors du format du catalogue |
+| `service_state_disabled_by_fkey` | un service désactivé par un compte qui n'existe pas |
+| `service_state_disabled_by_active_check` | un service actif qui garde l'administrateur de sa désactivation |
+| `admin_audit_action_check` | une action hors des six du journal |
+| `admin_audit_actor_check` | une action sans acteur |
+| `admin_audit_target_check` | une action sans cible |
 | `user_session_pkey` | deux sessions de même jeton |
 | `user_session_token_hash_check` | une empreinte qui ne fait pas 32 octets |
 | `user_session_user_id_fkey` | une session d'un compte qui n'existe pas |
@@ -644,6 +705,8 @@ flowchart LR
 - Supprimer un compte supprime ses sessions, ses Subscriptions, ses workflows et leurs nœuds, dans la même
   instruction (ADR 0005, ADR 0008, SEC-GDPR). La révocation des jetons auprès des fournisseurs, avant cette
   suppression, relève des connecteurs (#128).
+- Supprimer le compte d'un administrateur laisse le journal et l'état des services : `admin_audit.actor_id` et
+  `service_state.disabled_by` passent à `NULL`.
 - Supprimer un workflow supprime ses nœuds, ses runs et leurs étapes.
 - Supprimer une Subscription supprime ses surveillances et leurs occurrences. Les runs restent : leur
   `occurrence_id` passe à `NULL`, comme lors de la purge des occurrences.
@@ -663,7 +726,9 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 
 | Table | `area_api` | `area_scheduler` | `area_worker` | `area_connectors` |
 | ----- | ---------- | ---------------- | ------------- | ----------------- |
-| `user_account` | lecture, `INSERT`, `UPDATE (email, password_hash, created_at, confirmed_at)` | — | — | — |
+| `user_account` | lecture, `INSERT (email, password_hash, confirmed_at)`, `UPDATE (email, password_hash, created_at, confirmed_at, disabled_at, enabled_at)` | lecture de `id`, `disabled_at` et `enabled_at` | — | — |
+| `service_state` | lecture, `INSERT`, `UPDATE (disabled_at, disabled_by, enabled_at)` | lecture | lecture | — |
+| `admin_audit` | lecture, `INSERT` | — | — | — |
 | `account_confirmation` | lecture, écriture | — | — | — |
 | `user_session` | lecture, `INSERT`, `DELETE`, `UPDATE (last_seen_at)` | — | — | — |
 | `subscription` | lecture des 5 colonnes de 00010 | lecture des 5 colonnes de 00010 | — | lecture, écriture |
@@ -681,9 +746,11 @@ l'ADR 0010, corrigé par l'ADR 0017 pour les tâches River :
 | `river_queue` | — | — | lecture, écriture | — |
 | `river_notification` | — | — | — | — |
 
-« Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. Seule l'API lit les comptes et les sessions. Elle ne modifie
-d'une session que sa date de dernière utilisation, et d'un compte que ce que demandent sa confirmation et le
-remplacement d'une inscription jamais confirmée. Changer un mot de passe ou supprimer un compte (SEC-GDPR) ajoutera
+« Écriture » désigne `INSERT`, `UPDATE` et `DELETE`. Seule l'API lit les comptes et les sessions ; le
+planificateur ne lit d'un compte que ses dates de désactivation et de réactivation. L'API ne modifie d'une session que
+sa date de dernière utilisation, et d'un compte que ce que demandent sa confirmation, le remplacement d'une inscription
+jamais confirmée et sa désactivation. Elle ne peut écrire `is_admin` ni à la création d'un compte ni après : 00023 a
+remplacé l'`INSERT` sur toute la table, donné par 00009, par trois colonnes. Changer un mot de passe ou supprimer un compte (SEC-GDPR) ajoutera
 ses droits avec sa tâche. PostgreSQL vérifie une clé étrangère avec les droits du propriétaire de la table, pas avec
 ceux du rôle qui écrit : les autres services n'ont pas besoin de lire `user_account` pour écrire une ligne qui le
 référence.
@@ -835,6 +902,15 @@ vérifient la confirmation des comptes :
 | `TestConfirmationSchemaDeletesTheLinkOfAnAccount` | compte supprimé : son lien avec lui | conforme |
 | `TestConfirmationSchemaGrants` | droits du §5, `UPDATE` de colonne compris | conforme |
 | `TestConfirmationMigrationKeepsTheAccountsUsable` | compte créé avant 00021 : confirmé ; créé après : à confirmer | conforme |
+
+Le 30/12/2026, ces tests de `admin_schema_test.go` vérifient les tables d'administration :
+
+| Test | Résultat attendu | Résultat (30/12/2026) |
+| ---- | ---------------- | --------------------- |
+| `TestAdminSchemaRejectsInvalidRows` | 7 lignes interdites, chacune refusée par la contrainte attendue (§3) | conforme |
+| `TestAdminSchemaDefaults` | un nouveau compte est actif et n'est pas administrateur | conforme |
+| `TestAdminSchemaOutlivesTheAdministrator` | administrateur supprimé : son journal reste, et le service reste désactivé | conforme |
+| `TestAdminSchemaGrants` | droits du §5 : l'API ne peut ni écrire `is_admin`, ni modifier ou effacer le journal | conforme |
 
 Sans base, ces tests sont sautés. Pour les rejouer sur le compose de #28 :
 
