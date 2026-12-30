@@ -1866,8 +1866,8 @@ components:
           type: string
           format: email
           description: |
-            Adresse de l'administrateur qui l'a désactivé, au moment de l'action. Absent si le
-            service est actif.
+            Adresse de l'administrateur qui l'a désactivé. Absent si le service est actif, ou si
+            le compte de cet administrateur a été supprimé.
     ServiceStateUpdate:
       type: object
       additionalProperties: false
