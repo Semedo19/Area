@@ -33,20 +33,45 @@
   sans un mot et reste lisible dès 16 px.
 - **Couleurs** :
 
+  | Rôle | Clair | Sombre | Variable du web |
+  | ---- | ----- | ------ | --------------- |
+  | Accent (un seul) : logo, nœuds du builder, pastilles | `#5E5CE6` | `#7D7AFF` | `--area-accent` |
+  | Encre | `#1D1D1F` | `#F5F5F7` | `--area-ink` |
+  | Fond de page | `#F5F5F7` | `#000000` | `--area-canvas` |
+  | Cartes | `#FFFFFF` | `#1C1C1E` | `--area-card` |
+  | Texte secondaire | `#6E6E73` | `#A1A1A6` | `--area-muted` |
+  | Filets et bordures, sans texte | `#D2D2D7` | `#38383A` | `--area-hairline` |
+  | Texte posé sur l'accent (initiale de l'utilisateur) | `#FFFFFF` | `#000000` | `--area-on-accent` |
+  | Accent en texte, sur une teinte claire de l'accent (pastille « Relié », option choisie) | `#4846C7` | `#A5A3FF` | `--area-accent-text` |
+
+  Les deux dernières lignes existent pour le contraste : l'accent seul, sous du texte ou en texte sur sa propre teinte,
+  descend sous 4,5 (WCAG AA). Avec elles, chaque texte dépasse 4,5 dans les deux thèmes (#293).
+
+  Les composants Material (boutons pleins, cases, barres de chargement) prennent leurs couleurs dans des palettes
+  Material 3 générées à partir de l'accent et de l'encre, dans `web/src/_theme-colors.scss`, à ne pas modifier à la main :
+
+  ```bash
+  cd web && npx ng generate @angular/material:theme-color --primary-color='#5E5CE6' --neutral-color='#1D1D1F'
+  ```
+
+  Ces palettes donnent deux teintes à reprendre telles quelles sur le mobile :
+
   | Rôle | Clair | Sombre |
   | ---- | ----- | ------ |
-  | Accent (un seul) | `#5E5CE6` | `#7D7AFF` |
-  | Encre | `#1D1D1F` | `#F5F5F7` |
-  | Fond de page | `#F5F5F7` | `#000000` |
-  | Cartes | `#FFFFFF` | `#1C1C1E` |
-  | Texte secondaire | `#6E6E73` | `#A1A1A6` |
+  | Fond des boutons pleins (`primary`, tons 40 et 80) | `#4D4AD5` | `#C2C1FF` |
+  | État « À reconnecter » d'un service (`tertiary-container`, tons 90 et 30, texte tons 10 et 90) | `#FFD7F6`, texte `#380039` | `#7E0C7F`, texte `#FFD7F6` |
 
-  Les palettes Material 3 du web sont générées à partir de l'accent et de l'encre (`web/src/_theme-colors.scss`).
+  Le générateur tire le magenta de « À reconnecter » de l'accent. C'est la seule couleur hors de la famille indigo : un
+  service à reconnecter doit se voir dans la liste.
+
   Le mode sombre suit toujours le réglage du système.
 - **Police** : celle du système (San Francisco sur les appareils Apple, Segoe UI, Roboto…). Rien n'est téléchargé
   chez un tiers.
-- **Formes** : cartes à grands arrondis (28 px), boutons d'action en pilule, beaucoup d'espace, barre du haut
-  translucide.
+- **Formes** : cartes à grands arrondis (24 px ; 28 px pour les trois grandes cartes de l'accueil), champs à 14 px,
+  listes déroulantes à 16 px, boutons d'action en pilule, beaucoup d'espace, barre du haut translucide.
+- **Mouvement** : les pages et les listes apparaissent en glissant, et le logo de l'accueil lance une onde. Toute
+  animation s'arrête d'elle-même en moins de 5 s (WCAG 2.2.2), et le réglage « mouvement réduit » du système les coupe,
+  sauf les barres de chargement.
 
 Mise en œuvre :
 - web : ticket #96, en commençant par la page d'accueil et l'en-tête ;
