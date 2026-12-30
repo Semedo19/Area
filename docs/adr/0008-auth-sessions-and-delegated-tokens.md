@@ -8,7 +8,8 @@
   rotation de leur clé par l'ADR 0031 ; fin du flux OIDC et remise de la session au mobile tranchées par l'ADR 0029 (le
   client termine, `state` lié au client qui a lancé le flux) ; modifié par l'ADR 0029 sur un point : une adresse que
   Google n'a pas vérifiée (`email_verified`) est refusée à la connexion OIDC, au lieu de créer un compte à confirmer ;
-  confirmation des comptes locaux tranchée par l'ADR 0030 (lien à usage unique, envoyé par l'API)
+  confirmation des comptes locaux tranchée par l'ADR 0030 (lien à usage unique, envoyé par l'API) ; désactivation d'un
+  compte par un administrateur tranchée par l'ADR 0035 (sessions supprimées, workflows arrêtés)
 - **Date :** 2026-12-04
 - **Décideurs :** Orion (proposition), à valider par Thiago (base, connecteurs), Guillaume (client web) et Lucas
   (client mobile)
