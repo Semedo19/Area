@@ -10,6 +10,9 @@ $font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sys
 
 html {
   color-scheme: light dark;
+  // A field reached with Tab scrolls clear of the sticky header and of the builder's save bar
+  // (WCAG 2.4.11).
+  scroll-padding: 4.5rem 0 6rem;
   --area-accent: #5e5ce6;
   --area-ink: #1d1d1f;
   --area-canvas: #f5f5f7;
@@ -210,6 +213,10 @@ h2 {
     0 2px 6px rgb(0 0 0 / 6%),
     0 16px 40px rgb(0 0 0 / 12%);
 }
+.area-select-panel {
+  // At the end of the list, the wheel must not scroll the page, which closes the panel.
+  overscroll-behavior: contain;
+}
 .area-select-panel .mat-mdc-option {
   min-height: 44px;
   border-radius: 10px;
@@ -247,8 +254,13 @@ h2 {
   font-size: 0.75rem;
   color: var(--area-muted);
 }
+/* On the tint of the chosen option, the accent and the grey drop under 4.5:1: a deeper accent, and
+   a grey pulled toward the ink (5.8:1 in light, 7.2:1 in dark). */
 .area-select-panel .mat-mdc-option.mdc-list-item--selected .option-name {
-  color: var(--area-accent);
+  color: var(--area-accent-text);
+}
+.area-select-panel .mat-mdc-option.mdc-list-item--selected :is(.option-desc, .option-type) {
+  color: color-mix(in srgb, var(--area-muted) 75%, var(--area-ink));
 }
 .area-select-panel .mat-mdc-optgroup-label {
   min-height: 32px;
@@ -350,10 +362,12 @@ mat-card,
 }
 
 // The system asks for less motion: nothing moves.
+// Except Material's progress bars: without their animation, the bar stays off screen and
+// nothing shows that a page is loading.
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :not(.mat-mdc-progress-bar, .mat-mdc-progress-bar *),
+  :not(.mat-mdc-progress-bar *)::before,
+  :not(.mat-mdc-progress-bar *)::after {
     animation: none !important;
     transition: none !important;
   }

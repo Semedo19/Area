@@ -139,15 +139,16 @@ const STEPS = ['trigger', 'condition', 'reactions'] as const;
       border: none;
       background: var(--area-accent);
     }
-    /* The three nodes light up in turn, as a run goes through the workflow. */
+    /* The three nodes light up in turn, once, as a run goes through the workflow. Over by 4.8 s:
+       an animation that lasts more than 5 s would need a way to stop it (WCAG 2.2.2). */
     .step:nth-child(1) .node {
-      animation: run 3.6s ease-in-out 0.8s infinite;
+      animation: run 3.6s ease-in-out 0.4s;
     }
     .step:nth-child(2) .node {
-      animation: run 3.6s ease-in-out 1.6s infinite;
+      animation: run 3.6s ease-in-out 0.8s;
     }
     .step:nth-child(3) .node {
-      animation: run 3.6s ease-in-out 2.4s infinite;
+      animation: run 3.6s ease-in-out 1.2s;
     }
     @keyframes run {
       0%,

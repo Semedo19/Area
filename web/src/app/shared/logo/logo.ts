@@ -43,14 +43,15 @@ import { Component, input } from '@angular/core';
     .pulse {
       opacity: 0;
     }
-    /* Draws the A, then the trigger node sends a ring outwards, as a workflow starting. */
+    /* Draws the A, then the trigger node sends one ring outwards, as a workflow starting. Over by
+       3.3 s: an animation that lasts more than 5 s would need a way to stop it (WCAG 2.2.2). */
     .animated .stroke {
       stroke-dasharray: 1;
       animation: draw 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
     .animated .pulse {
       transform-origin: 32px 12px;
-      animation: pulse 2.4s cubic-bezier(0.2, 0.8, 0.2, 1) 900ms infinite;
+      animation: pulse 2.4s cubic-bezier(0.2, 0.8, 0.2, 1) 900ms;
     }
     @keyframes draw {
       from {

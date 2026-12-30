@@ -238,14 +238,14 @@ export class Builder implements OnInit {
 
   /** The keys the condition may compare, grouped by the node that publishes them. */
   protected readonly conditionGroups = computed(() => {
-    const groups: { node: string; label: string; keys: VisibleKey[] }[] = [];
+    // The trigger's label is translated in the template: translate() here would run before a
+    // new language is loaded, and the computed would keep the raw key.
+    const groups: { node: string; label: string | null; keys: VisibleKey[] }[] = [];
     for (const key of this.conditionKeys()) {
       let group = groups.find((g) => g.node === key.node);
       if (!group) {
         const label =
-          key.node === 'trigger'
-            ? this.transloco.translate('builder.trigger')
-            : `${key.node} · ${this.catalogue.name(key.nodeType)}`;
+          key.node === 'trigger' ? null : `${key.node} · ${this.catalogue.name(key.nodeType)}`;
         group = { node: key.node, label, keys: [] };
         groups.push(group);
       }

@@ -155,7 +155,7 @@
                     >
                       <mat-select-trigger>{{ leftName() }}</mat-select-trigger>
                       @for (group of conditionGroups(); track group.node) {
-                        <mat-optgroup [label]="group.label">
+                        <mat-optgroup [label]="group.label ?? ('builder.trigger' | transloco)">
                           @for (key of group.keys; track key.path) {
                             <mat-option [value]="key.path" [attr.data-value]="key.path">
                               <span class="option-row">

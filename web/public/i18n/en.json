@@ -39,7 +39,7 @@
       },
       "reactions": {
         "title": "Reactions",
-        "text": "Post a message, comment, create a task: as many actions as needed, in order."
+        "text": "Post a message, comment, create an issue: as many actions as needed, in order."
       }
     }
   },
@@ -197,7 +197,7 @@
     },
     "notLinkable": "This server cannot link this service yet. Tell the administrator.",
     "summary": {
-      "one": "{{linked}} of {{total}} service linked",
+      "one": "{{linked}} of {{total}} services linked",
       "other": "{{linked}} of {{total}} services linked"
     },
     "triggers": "Triggers",

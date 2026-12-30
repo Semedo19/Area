@@ -39,7 +39,7 @@
       },
       "reactions": {
         "title": "Des réactions",
-        "text": "Publier un message, commenter, créer une tâche : autant d'actions que nécessaire, dans l'ordre."
+        "text": "Publier un message, commenter, créer une issue : autant d'actions que nécessaire, dans l'ordre."
       }
     }
   },
