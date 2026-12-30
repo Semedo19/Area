@@ -256,9 +256,9 @@ func TestWorkflowSchemaGrants(t *testing.T) {
 	// privilege left out must be refused.
 	want := map[string]map[string][]string{
 		"area_api": {
-			// plus UPDATE of some columns, for the confirmation (00021), a
-			// column grant that has_table_privilege does not count
-			"user_account": {"SELECT", "INSERT"},
+			// plus INSERT and UPDATE of some columns (00021, 00023), column
+			// grants that has_table_privilege does not count
+			"user_account": {"SELECT"},
 			// plus UPDATE (last_seen_at), another column grant
 			"user_session":  {"SELECT", "INSERT", "DELETE"},
 			"workflow":      all,
