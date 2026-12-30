@@ -106,7 +106,7 @@ keytool -genkeypair -v -keystore ~/keys/area-release.jks -alias area -keyalg RSA
 
 ## Session
 
-L'écran de connexion ouvre une session par `POST /auth/token`. Son jeton est rangé dans le stockage chiffré d'Android
+L'écran de connexion ouvre une session par `POST /auth/token`, ou par Google (voir « Connexion avec Google »). Son jeton est rangé dans le stockage chiffré d'Android
 (`flutter_secure_storage`, clé dans le Keystore, ADR 0008), puis envoyé en `Authorization: Bearer`. La session se ferme :
 - par le bouton de déconnexion, qui prévient le serveur s'il répond, et oublie le jeton dans tous les cas ;
 - quand le serveur ne l'accepte plus (`401`) ;
@@ -135,6 +135,32 @@ Chaque écran tient sur un téléphone et une tablette, en portrait et en paysag
 640 px, le contenu garde cette largeur, centré (`lib/layout/readable_width.dart`) : des lignes et des champs étirés
 sur toute une tablette se lisent mal. `test/responsive_test.dart` ouvre chaque écran sur ces quatre tailles, et en
 paysage avec le texte à 200 % (WCAG 1.4.4) : un débordement fait échouer le test.
+
+## Connexion avec Google
+
+« Continuer avec Google » suit l'ADR 0029 (`Session.signInWithOidc`) :
+
+1. `POST /auth/oidc/authorize` donne l'adresse de la page de Google et un secret de liaison, gardé en mémoire seulement ;
+2. `flutter_web_auth_2` ouvre cette page dans un onglet du navigateur, au-dessus de l'application, qui ne voit rien de ce
+   que l'utilisateur y tape ;
+3. le serveur renvoie vers `eu.area.mobile://auth/callback`, que le manifeste Android déclare ;
+4. `POST /auth/oidc/token` termine avec le `state`, le `code` et le secret, et donne le jeton de la session.
+
+N'importe quelle application peut ouvrir une adresse `eu.area.mobile://` : rien de ce qu'elle porte n'est cru, et le
+serveur refuse un `state` qui ne va pas avec le secret. Si Android ferme l'application pendant que la page de Google est
+ouverte, le secret est perdu : il faut recommencer. Un serveur sans OIDC garde le bouton, et l'application explique que
+la connexion avec Google n'y est pas proposée.
+
+**Essayer sur un vrai téléphone avec une stack locale.** Google n'accepte pas d'adresse de retour en `http` sur l'IP du
+PC, seulement sur `localhost` ou `127.0.0.1`. Le téléphone, branché en USB, doit donc joindre le PC par cette adresse :
+
+```bash
+adb reverse tcp:8080 tcp:8080
+```
+
+Dans les Réglages de l'application, saisir ensuite `http://127.0.0.1:8080`, et déclarer
+`<API_PUBLIC_URL>/api/auth/oidc/callback` dans le client OAuth de Google (README de la racine). Une instance en `https` ne
+demande rien de tout cela.
 
 ## Adresse du serveur
 

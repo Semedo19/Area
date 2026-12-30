@@ -6,9 +6,12 @@ import '../l10n/app_localizations.dart';
 import '../layout/readable_width.dart';
 import '../settings/server_settings.dart';
 import '../settings/settings_screen.dart';
+import 'oidc_browser.dart';
+import 'oidc_message.dart';
 import 'session.dart';
 
-/// Signs in with an email and a password (`POST /auth/token`, ADR 0008).
+/// Signs in with an email and a password (`POST /auth/token`, ADR 0008), or
+/// with Google (ADR 0029).
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.session, required this.settings});
 
@@ -36,17 +39,47 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     final l10n = AppLocalizations.of(context);
+    await _run(() async {
+      try {
+        await widget.session.signIn(_email.text.trim(), _password.text);
+        return null;
+      } on ApiFailure catch (failure) {
+        return failureMessage(l10n, failure);
+      }
+    });
+  }
+
+  Future<void> _continueWithGoogle() async {
+    final l10n = AppLocalizations.of(context);
+    await _run(() async {
+      try {
+        await widget.session.signInWithOidc();
+        return null;
+      } on OidcFailure catch (failure) {
+        return oidcFailureMessage(l10n, failure);
+      } on ApiFailure catch (failure) {
+        return oidcRefusalMessage(l10n, failure);
+      }
+    });
+  }
+
+  /// Runs one sign-in at a time, and shows the message it gives when it
+  /// fails. On success, the app shows the workflow list.
+  Future<void> _run(Future<String?> Function() signIn) async {
     setState(() {
       _busy = true;
       _error = null;
     });
+    String? error;
     try {
-      // On success, the app shows the workflow list.
-      await widget.session.signIn(_email.text.trim(), _password.text);
-    } on ApiFailure catch (failure) {
-      if (mounted) setState(() => _error = failureMessage(l10n, failure));
+      error = await signIn();
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = error;
+        });
+      }
     }
   }
 
@@ -114,6 +147,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: Text(l10n.loginSubmit),
+                ),
+                const SizedBox(height: 16),
+                Text(l10n.loginOr, textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: _busy ? null : _continueWithGoogle,
+                  child: Text(l10n.loginWithGoogle),
                 ),
               ],
             ),
