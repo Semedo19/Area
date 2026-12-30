@@ -1,3 +1,4 @@
+import 'package:area_mobile/api/api_failure.dart';
 import 'package:area_mobile/session/oidc_browser.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,16 @@ void main() {
     // The scheme that the Android manifest declares.
     expect(arguments['callbackUrlScheme'], 'eu.area.mobile');
     expect(back.fragment, 'state=s&code=c');
+  });
+
+  test('an address that cannot be read is an unexpected answer', () async {
+    // Any app can open one. Android accepts this port, Dart does not.
+    _plugin((_) async => 'eu.area.mobile://auth:x/callback#state=s&code=c');
+
+    await expectLater(
+      const DeviceOidcBrowser().open(_page),
+      throwsA(isA<UnexpectedAnswer>()),
+    );
   });
 
   test('a page closed by the user is a cancellation', () async {

@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
+import '../api/api_failure.dart';
+
 /// Why a sign-in with the OIDC provider ended before the server was asked to
 /// open the session. What the server refuses is an `ApiFailure`, as anywhere.
 sealed class OidcFailure implements Exception {
@@ -31,7 +33,8 @@ final class OidcBrowserFailed extends OidcFailure {
 /// what the user types there (RFC 8252).
 abstract interface class OidcBrowser {
   /// Opens [page] and waits for the address that the callback of the server
-  /// redirects to (ADR 0029). Throws an [OidcFailure] if it never comes.
+  /// redirects to (ADR 0029). Throws an [OidcFailure] if it never comes, and
+  /// an [UnexpectedAnswer] if it cannot be read.
   Future<Uri> open(Uri page);
 }
 
@@ -59,6 +62,10 @@ class DeviceOidcBrowser implements OidcBrowser {
       throw error.code == _cancelled
           ? const OidcCancelled()
           : OidcBrowserFailed(error);
+    } on FormatException {
+      // Any app can open an address with this scheme. Without the error, which
+      // quotes the address: it may hold a code.
+      throw const UnexpectedAnswer(null, 'unreadable return of the sign-in');
     }
   }
 }
