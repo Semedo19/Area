@@ -14,7 +14,7 @@ import { MatCardModule } from '@angular/material/card';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { toUiError } from '../../core/api-errors';
-import { safeReturnUrl } from '../../core/return-url';
+import { DEFAULT_RETURN_URL, safeReturnUrl } from '../../core/return-url';
 import { SessionService } from '../../core/session';
 import { OIDC_RETURN_URL_KEY } from '../../shared/oidc-button/oidc-button';
 import { OidcResult } from './oidc-result';
@@ -54,7 +54,9 @@ const COMPLETION_ERRORS: Readonly<Record<string, string>> = {
           @if (errorKey(); as key) {
             <div #summary class="form-error" role="alert" tabindex="-1">{{ key | transloco }}</div>
             <div class="form-actions">
-              <a mat-flat-button routerLink="/login">{{ 'oidc.toLogin' | transloco }}</a>
+              <a mat-flat-button routerLink="/login" [queryParams]="backParams()">{{
+                'oidc.toLogin' | transloco
+              }}</a>
             </div>
           } @else {
             <p role="status">{{ 'oidc.signingIn' | transloco }}</p>
@@ -73,6 +75,8 @@ export class OidcCallback implements OnInit {
   private readonly summary = viewChild<ElementRef<HTMLElement>>('summary');
 
   protected readonly errorKey = signal<string | null>(null);
+  /** Back to the login with the address where the connection started, if it is a safe one. */
+  protected readonly backParams = signal<{ returnUrl: string } | null>(null);
 
   async ngOnInit(): Promise<void> {
     const { state, code, error } = this.route.snapshot.data['result'] as OidcResult;
@@ -80,6 +84,10 @@ export class OidcCallback implements OnInit {
     // Read once: a later connection must not come back to this address.
     const returnUrl = sessionStorage.getItem(OIDC_RETURN_URL_KEY);
     sessionStorage.removeItem(OIDC_RETURN_URL_KEY);
+    const target = safeReturnUrl(returnUrl);
+    if (target !== DEFAULT_RETURN_URL) {
+      this.backParams.set({ returnUrl: target });
+    }
 
     if (error !== null) {
       return this.fail(`oidc.oauth.${OAUTH_ERRORS.has(error) ? error : 'server_error'}`);
@@ -92,7 +100,7 @@ export class OidcCallback implements OnInit {
       if (!user) {
         return this.fail('errors.sessionNotKept');
       }
-      await this.router.navigateByUrl(safeReturnUrl(returnUrl));
+      await this.router.navigateByUrl(target);
     } catch (failure: unknown) {
       const uiError = toUiError(failure);
       this.fail(COMPLETION_ERRORS[uiError.code] ?? uiError.key);
