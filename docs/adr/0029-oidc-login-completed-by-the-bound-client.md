@@ -1,7 +1,9 @@
 # 0029. Connexion OIDC terminée par le client qui l'a lancée
 
 - **Statut :** Accepté le 2026-12-22 (#279) ; complété par l'ADR 0030 : un compte créé par OIDC est confirmé dès sa
-  création, et par l'ADR 0032 : limite des appels par adresse
+  création, et par l'ADR 0032 : limite des appels par adresse ; modifié par l'ADR 0034 sur un point : l'adresse d'un
+  compte jamais confirmé n'est plus refusée, l'identité reprend ce compte ; rattachement à un compte déjà connecté tranché
+  par l'ADR 0034
 - **Date :** 2026-12-21 ; complété le 2026-12-22 : une adresse e-mail non vérifiée par le fournisseur est refusée (#284)
 - **Décideurs :** Orion (proposition et choix, #80), à valider par Guillaume (client web, #95), Lucas (client mobile,
   #99) et Thiago (base)
@@ -103,8 +105,10 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
    Puis, selon l'ADR 0008 :
    - identité (émetteur, `sub`) connue : session sur son compte ;
    - identité inconnue, e-mail libre : compte créé sans mot de passe, identité rattachée, session ouverte ;
-   - identité inconnue, e-mail déjà pris : `409 email_already_registered`. Relier Google à ce compte depuis ses
-     paramètres relève de #81.
+   - identité inconnue, e-mail d'un compte jamais confirmé : l'identité reprend ce compte, sans son mot de passe
+     (ADR 0034) ;
+   - identité inconnue, e-mail d'un compte confirmé : `409 email_already_registered`. Relier Google à ce compte depuis
+     ses paramètres : ADR 0034.
 
    Le jeton d'accès et le jeton d'identité de Google sont jetés après la vérification : l'API n'en garde aucun.
 
@@ -116,7 +120,7 @@ Les chemins sont ceux du contrat, servis sous `/api` (ADR 0006).
 | Google refuse le `code`, ou le jeton d'identité ne passe pas une vérification, ou n'a pas d'`email` vérifié (`email_verified` absent, faux ou qui n'est pas un booléen) | `400 oauth_exchange_failed`, la raison journalisée sans valeur secrète |
 | Fournisseur injoignable, ou qui répond `5xx` (découverte, clés, échange) | `503 identity_provider_unavailable`, nouveau code |
 | OIDC non configuré | `404 not_found`, sur les quatre opérations |
-| E-mail d'un compte local, identité inconnue | `409 email_already_registered` |
+| E-mail d'un compte confirmé, identité inconnue | `409 email_already_registered` |
 
 ### Configuration
 
@@ -212,7 +216,8 @@ Options écartées, pour ce projet :
 - **Neutres :**
   - confirmation d'un compte créé par OIDC : son adresse est toujours vérifiée par le fournisseur, il est donc
     confirmé dès sa création (ADR 0030) ;
-  - rattachement d'une identité à un compte déjà connecté, et retrait du dernier moyen de connexion : #81 ;
+  - rattachement d'une identité à un compte déjà connecté : ADR 0034, qui reprend ce callback avec une autre page de
+    retour et ne permet pas de retirer une identité ;
   - limite des tentatives : les trois `POST` partagent 60 appels en 15 minutes par adresse (ADR 0032) ;
   - le client OAuth Google de la connexion est dans un projet Google Cloud séparé de celui de Gmail et de Calendar,
     avec les seuls scopes `openid`, `email` et `profile` (ADR 0008).

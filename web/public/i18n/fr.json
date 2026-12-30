@@ -94,6 +94,8 @@
       "account_disabled": "Ce compte a été désactivé par un administrateur.",
       "not_found": "Élément introuvable.",
       "email_already_registered": "Un compte utilise déjà cette adresse e-mail.",
+      "identity_already_linked": "Ce compte externe est déjà rattaché à un autre compte AREA.",
+      "account_already_linked": "Votre compte est déjà rattaché à un compte externe.",
       "workflow_active": "Désactivez le workflow avant de le modifier.",
       "workflow_has_running_runs": "Une exécution de ce workflow n'est pas terminée.",
       "workflow_modified": "Le workflow a changé entre-temps. Rechargez-le.",

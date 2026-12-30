@@ -94,6 +94,8 @@
       "account_disabled": "This account was disabled by an administrator.",
       "not_found": "Item not found.",
       "email_already_registered": "An account already uses this email address.",
+      "identity_already_linked": "This external account is already linked to another AREA account.",
+      "account_already_linked": "Your account is already linked to an external account.",
       "workflow_active": "Turn the workflow off before editing it.",
       "workflow_has_running_runs": "A run of this workflow is not finished.",
       "workflow_modified": "The workflow changed in the meantime. Reload it.",

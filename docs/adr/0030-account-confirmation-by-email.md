@@ -1,6 +1,7 @@
 # 0030. Confirmation d'un compte par un lien envoyé par e-mail
 
-- **Statut :** Accepté le 2026-12-26 (#289) ; complété par l'ADR 0032 : limite des e-mails envoyés
+- **Statut :** Accepté le 2026-12-26 (#289) ; complété par l'ADR 0032 : limite des e-mails envoyés, et par l'ADR 0034 :
+  une connexion Google reprend un compte de même adresse jamais confirmé
 - **Date :** 2026-12-23
 - **Décideurs :** Orion (proposition et choix, #79), à valider par Thiago (base, compose), Guillaume (client web) et
   Lucas (client mobile)
@@ -127,8 +128,8 @@
 - **Positives :**
   - une adresse confirmée appartient à quelqu'un qui en lit les messages ;
   - personne ne prend l'adresse d'un autre en s'inscrivant avec : le tiers ne reçoit pas le lien, et le propriétaire
-    ne peut pas confirmer le mot de passe du tiers. Le propriétaire peut toujours s'inscrire avec un mot de passe,
-    mais pas se connecter avec Google (voir plus bas) ;
+    ne peut pas confirmer le mot de passe du tiers. Le propriétaire peut toujours s'inscrire avec un mot de passe, ou
+    se connecter avec Google (ADR 0034) ;
   - le parcours complet se rejoue sur un clone neuf, sans compte chez un fournisseur.
 - **Négatives :**
   - **un e-mail peut se perdre en silence.** API arrêtée brutalement, file pleine ou serveur SMTP en panne :
@@ -138,10 +139,8 @@
   - **la dernière inscription gagne.** Si un tiers s'inscrit avec l'adresse de quelqu'un juste après lui, le lien du
     propriétaire ne vaut plus, et son mot de passe est refusé avec un nouveau lien : il doit s'inscrire de nouveau. Un
     tiers qui recommence peut donc le gêner, dans la limite de 10 inscriptions par heure et par adresse (ADR 0032).
-  - **un compte jamais confirmé bloque la connexion avec Google.** Si un tiers s'inscrit avec l'adresse de quelqu'un
-    sans la confirmer, la première connexion du propriétaire avec Google reçoit `409 email_already_registered` (ADR
-    0029), et le message lui parle d'un mot de passe qu'il n'a pas choisi. Il s'en sort en s'inscrivant lui-même. Ce
-    que doit faire Google dans ce cas relève de #81.
+  - **une connexion avec Google efface le mot de passe d'un compte jamais confirmé** de même adresse, et son lien
+    (ADR 0034). Sans cela, l'inscription d'un tiers bloquerait la connexion Google du propriétaire.
   - **une étape de plus** : le mot de passe est saisi à l'inscription, à la confirmation, puis à la connexion.
   - **n'importe qui peut faire envoyer des e-mails** à une adresse non confirmée, dans la limite de 30 par heure
     (ADR 0032).

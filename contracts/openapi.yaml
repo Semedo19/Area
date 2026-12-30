@@ -385,6 +385,10 @@ paths:
         `POST /auth/oidc/authorize`, qui termine par `POST /auth/oidc/session` (web) ou
         `POST /auth/oidc/token` (mobile), avec le secret de liaison (ADR 0029).
 
+        Il sert aussi au rattachement d'une identité, lancé par `POST /me/identity/authorize` :
+        il ne rattache rien non plus, et l'adresse de retour du client est différente. Le client
+        termine alors par `POST /me/identity/complete`, avec sa session (ADR 0034).
+
         Le résultat passe dans le **fragment** de l'adresse, jamais dans la query, comme pour
         `GET /subscriptions/{service}/callback` : le client le lit, puis l'efface de l'adresse
         (`history.replaceState`).
@@ -417,9 +421,13 @@ paths:
             Location:
               description: |
                 Adresse de retour du client, fixée par la configuration du serveur :
-                `<adresse du web>/login/callback` pour `web`,
-                `eu.area.mobile://auth/callback` pour `mobile`. Elle est suivie du fragment
-                `#state=…&code=…`, ou de `#error=…` si l'utilisateur a refusé.
+                - connexion : `<adresse du web>/login/callback` pour `web`,
+                  `eu.area.mobile://auth/callback` pour `mobile` ;
+                - rattachement : `<adresse du web>/identity/callback` pour `web`,
+                  `eu.area.mobile://identity/callback` pour `mobile`.
+
+                Elle est suivie du fragment `#state=…&code=…`, ou de `#error=…` si l'utilisateur
+                a refusé.
               schema:
                 type: string
         "400":
@@ -447,9 +455,12 @@ paths:
         `nonce`), puis, selon l'ADR 0008 :
         - identité connue : session sur son compte ;
         - identité inconnue, e-mail libre : compte créé sans mot de passe, puis session ;
-        - identité inconnue, e-mail d'un compte existant : `409 email_already_registered`.
-          L'utilisateur se connecte avec son mot de passe, puis relie le fournisseur depuis
-          ses paramètres (#81).
+        - identité inconnue, e-mail d'un compte jamais confirmé : l'identité reprend ce compte,
+          qui est confirmé et perd son mot de passe et son lien de confirmation, puis session
+          (ADR 0034) ;
+        - identité inconnue, e-mail d'un compte confirmé : `409 email_already_registered`.
+          L'utilisateur se connecte avec son mot de passe, puis rattache le fournisseur par
+          `POST /me/identity/authorize`.
 
         Comme `POST /auth/session`, la session est posée dans le cookie `area_session`, et
         celle que le navigateur avait déjà est supprimée. Aucun jeton du fournisseur n'est
@@ -550,6 +561,128 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/identity/authorize:
+    post:
+      operationId: authorizeIdentityLink
+      tags: [auth]
+      summary: Lancer le rattachement d'une identité OIDC
+      description: |
+        Prépare le rattachement d'une identité du fournisseur OIDC au compte connecté (ADR 0008,
+        ADR 0034), et renvoie l'adresse de son écran de connexion, que le client ouvre dans le
+        navigateur. Une fois rattachée, l'identité connecte à ce compte, en plus du mot de passe.
+
+        Le mot de passe du compte est redemandé : une session volée ne suffit pas à ajouter un
+        moyen de connexion. Le serveur tire un `state`, un `nonce` et un vérificateur PKCE,
+        gardés 10 minutes pour un seul usage et pour cet utilisateur.
+
+        Le fournisseur revient ensuite sur `GET /auth/oidc/callback`, la même adresse que pour
+        une connexion, qui redirige vers le client.
+
+        Un compte a au plus une identité de ce fournisseur : s'il en a déjà une,
+        `409 account_already_linked`, sans vérifier le mot de passe. C'est le cas d'un compte créé
+        par OIDC, qui n'a pas de mot de passe, tant que le serveur garde le même fournisseur.
+        Après un changement de fournisseur, ce compte reçoit `401 invalid_credentials`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IdentityLinkInput"
+      responses:
+        "200":
+          description: Adresse de l'écran de connexion du fournisseur.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthorizeRedirect"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: |
+            - `unauthenticated` : session absente, expirée ou supprimée.
+            - `invalid_credentials` : mot de passe incorrect. La session reste valable : le client
+              ne déconnecte pas l'utilisateur.
+          headers:
+            Set-Cookie:
+              description: |
+                Pour `unauthenticated` seulement : efface le cookie de session refusé, comme pour
+                toute opération qui demande une session.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OidcNotConfigured"
+        "409":
+          description: Le compte a déjà une identité de ce fournisseur (`account_already_linked`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/IdentityProviderUnavailable"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /me/identity/complete:
+    post:
+      operationId: completeIdentityLink
+      tags: [auth]
+      summary: Terminer le rattachement d'une identité OIDC
+      description: |
+        Appelé par le client après la redirection du callback, avec sa session (ADR 0034). Le
+        serveur consomme le `state` seulement s'il a été ouvert par cet utilisateur, échange le
+        code et vérifie le jeton d'identité, comme `POST /auth/oidc/session`, puis rattache
+        l'identité au compte.
+
+        L'e-mail de l'identité peut différer de celui du compte, qui ne change pas. La session en
+        cours et le mot de passe restent valables. Aucun jeton du fournisseur n'est gardé.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OidcCompletion"
+      responses:
+        "204":
+          description: Identité rattachée. `identity_linked` vaut désormais `true` dans `GET /me`.
+        "400":
+          description: |
+            - `invalid_oauth_state` : `state` inconnu, expiré ou déjà utilisé, ouvert par un autre
+              utilisateur, ou pour une connexion. Le `state` d'un autre n'est pas consommé.
+            - `oauth_exchange_failed` : le fournisseur refuse le code, ou son jeton d'identité ne
+              passe pas une vérification, ou ne donne pas d'e-mail vérifié.
+            - `invalid_request` : requête mal formée.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/OidcNotConfigured"
+        "409":
+          description: |
+            - `identity_already_linked` : cette identité connecte déjà à un autre compte.
+            - `account_already_linked` : le compte a reçu une identité de ce fournisseur depuis le
+              lancement.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/IdentityProviderUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
   /workflows:
@@ -1393,7 +1526,9 @@ components:
         | `account_not_confirmed` | 403 | compte pas encore confirmé |
         | `account_disabled` | 403 | compte désactivé par un administrateur |
         | `not_found` | 404 | ressource introuvable, ou à un autre utilisateur |
-        | `email_already_registered` | 409 | e-mail déjà utilisé par un compte ; à l'inscription, par un compte confirmé |
+        | `email_already_registered` | 409 | e-mail déjà utilisé par un compte confirmé |
+        | `identity_already_linked` | 409 | identité OIDC déjà rattachée à un autre compte |
+        | `account_already_linked` | 409 | le compte a déjà une identité du fournisseur OIDC |
         | `workflow_active` | 409 | workflow actif : le désactiver d'abord |
         | `workflow_has_running_runs` | 409 | un run `queued`, `running` ou `retrying` n'est pas fini |
         | `workflow_modified` | 409 | le workflow a changé depuis sa lecture : le relire |
@@ -1418,6 +1553,8 @@ components:
         - account_disabled
         - not_found
         - email_already_registered
+        - identity_already_linked
+        - account_already_linked
         - workflow_active
         - workflow_has_running_runs
         - workflow_modified
@@ -1574,7 +1711,7 @@ components:
     User:
       type: object
       additionalProperties: false
-      required: [id, email, created_at]
+      required: [id, email, created_at, identity_linked]
       properties:
         id:
           type: string
@@ -1585,6 +1722,11 @@ components:
         created_at:
           type: string
           format: date-time
+        identity_linked:
+          type: boolean
+          description: |
+            Une identité du fournisseur OIDC configuré connecte à ce compte (ADR 0034). `false` : le
+            client peut proposer d'en rattacher une.
     PausePolicy:
       type: string
       description: |
@@ -1973,6 +2115,21 @@ components:
             adresse fixe de sa configuration : aucune adresse de retour n'est fournie par le
             client.
           enum: [web, mobile]
+    IdentityLinkInput:
+      type: object
+      additionalProperties: false
+      required: [client, password]
+      properties:
+        client:
+          type: string
+          description: |
+            Client vers lequel revenir après l'écran de connexion, comme pour
+            `POST /auth/oidc/authorize`.
+          enum: [web, mobile]
+        password:
+          type: string
+          format: password
+          description: Mot de passe du compte connecté, tel que saisi. Jamais journalisé.
     CompleteSubscriptionInput:
       type: object
       additionalProperties: false

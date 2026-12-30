@@ -1,6 +1,7 @@
 # 0032. Limite des tentatives par adresse du client et par e-mail visé
 
-- **Statut :** Accepté le 2026-12-28 (#296)
+- **Statut :** Accepté le 2026-12-28 (#296) ; complété par l'ADR 0034 : les deux opérations du rattachement d'une
+  identité, avec une session, partagent ces compteurs
 - **Date :** 2026-12-28
 - **Décideurs :** Orion (proposition et choix, #196), à valider par Thiago (compose, déploiement), Guillaume (client
   web) et Lucas (client mobile)
@@ -137,7 +138,7 @@
     compléter. À vérifier dans #113, en IPv4 et en IPv6, avec un en-tête falsifié.
 - **Neutres :**
   - un `429` se voit dans la ligne `request served` de l'API, avec son statut et sa route, sans adresse ni e-mail ;
-  - les opérations avec une session ne sont pas limitées.
+  - les opérations avec une session ne sont pas limitées, sauf les deux du rattachement d'une identité (ADR 0034).
 
 ## Sources
 
