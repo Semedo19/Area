@@ -398,28 +398,40 @@ service passe à « À reconnecter », et le bouton apparaît.
 comptes qui se répondent automatiquement ne s'arrêteraient jamais : `Re: bug` correspond encore au filtre `subject:bug`.
 L'envoi pose l'en-tête `X-AREA-Reaction`, que l'Action lit. Un workflow Gmail ne peut donc pas en lancer un autre par mail.
 
+Google Calendar utilise le même client OAuth que Gmail, mais se relie à part, avec son propre consentement (ADR 0008) et un
+seul scope : `calendar.events.owned`, qui lit et écrit les événements des agendas dont l'utilisateur est propriétaire. Un
+agenda partagé par quelqu'un d'autre ne peut donc pas être utilisé. Retirer l'accès d'AREA dans son compte Google coupe les
+deux services à la fois.
+
+**`calendar.event_starting` se déclenche une fois par événement et par heure de début**, dès qu'il reste moins de N minutes.
+Un événement déplacé se déclenche donc à nouveau. Les événements sur la journée entière, ceux que l'utilisateur a refusés et
+ceux qu'AREA crée ne se déclenchent jamais : sinon, un workflow qui crée un événement à `{{ trigger.start }}` se
+relancerait sans fin. `calendar.create_event` marque pour cela ses événements par la propriété privée `areaReaction`.
+Désactiver puis réactiver le workflow pendant ces N minutes le relance pour le même événement.
+
 **Chaque membre crée son propre client OAuth pour travailler en local**, sur
 [console.cloud.google.com](https://console.cloud.google.com), dans un projet Google Cloud à part, distinct de celui de la
 connexion OIDC (ADR 0008) :
 
-- activer l'API *Gmail API* ;
-- écran de consentement : type *External*, scopes `https://www.googleapis.com/auth/gmail.readonly` et
-  `https://www.googleapis.com/auth/gmail.send`, et chaque compte Gmail à relier dans les utilisateurs de test (100 au
-  plus) ;
-- *Credentials* > *Create credentials* > *OAuth client ID*, type *Web application*, avec l'adresse de retour
-  `http://localhost:8080/api/subscriptions/gmail/callback`. Avec `API_PUBLIC_URL=http://127.0.0.1:8080`, que demande
-  Spotify, ajouter aussi `http://127.0.0.1:8080/api/subscriptions/gmail/callback`.
+- activer les API *Gmail API* et *Google Calendar API* ;
+- écran de consentement : type *External*, scopes `https://www.googleapis.com/auth/gmail.readonly`,
+  `https://www.googleapis.com/auth/gmail.send` et `https://www.googleapis.com/auth/calendar.events.owned`, et chaque
+  compte Google à relier dans les utilisateurs de test (100 au plus) ;
+- *Credentials* > *Create credentials* > *OAuth client ID*, type *Web application*, avec les adresses de retour
+  `http://localhost:8080/api/subscriptions/gmail/callback` et
+  `http://localhost:8080/api/subscriptions/calendar/callback`. Avec `API_PUBLIC_URL=http://127.0.0.1:8080`, que demande
+  Spotify, ajouter aussi les deux mêmes adresses sur `http://127.0.0.1:8080`.
 
 Google refuse une adresse de retour en `http` ou sur une adresse IP, sauf en local : depuis un téléphone, avec l'adresse
-de la machine sur le réseau, Gmail ne peut pas être relié.
+de la machine sur le réseau, Gmail et Google Calendar ne peuvent pas être reliés.
 
 **L'app reste au statut *Testing* : l'accès expire 7 jours après le consentement.** La Subscription passe alors « à
-reconnecter », et ses workflows sont en pause jusqu'à ce que l'utilisateur relie Gmail. Relier Gmail moins de 7 jours
-avant une démo.
+reconnecter », et ses workflows sont en pause jusqu'à ce que l'utilisateur relie le service. Relier Gmail et
+Google Calendar moins de 7 jours avant une démo.
 
 | Variable | Rôle | Valeurs | Défaut |
 | -------- | ---- | ------- | ------ |
-| `GOOGLE_CLIENT_ID` | connecteurs seuls : identifiant du client OAuth de Gmail, à ne pas confondre avec `OIDC_CLIENT_ID` | donné par Google | aucun : Gmail ne peut pas être relié |
+| `GOOGLE_CLIENT_ID` | connecteurs seuls : identifiant du client OAuth de Gmail et de Google Calendar, à ne pas confondre avec `OIDC_CLIENT_ID` | donné par Google | aucun : ni Gmail ni Google Calendar ne peuvent être reliés |
 | `GOOGLE_CLIENT_SECRET` | connecteurs seuls : secret du client, jamais affiché ; à donner avec `GOOGLE_CLIENT_ID` | donné par Google | aucun |
 
 La connexion par Google passe par OIDC, que l'API mène elle-même (ADR 0008, ADR 0029) : elle échange le code, vérifie

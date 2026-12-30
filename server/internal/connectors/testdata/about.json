@@ -262,6 +262,208 @@
         {
           "deprecated": false,
           "description": {
+            "en": "An event of your calendar starts soon. All-day events, those you declined and those created by AREA never match.",
+            "fr": "Un événement de votre agenda commence bientôt. Les événements sur la journée entière, ceux que vous avez refusés et ceux qu'AREA crée ne correspondent jamais."
+          },
+          "id": "calendar.event_starting",
+          "name": {
+            "en": "Event starting soon",
+            "fr": "Événement imminent"
+          },
+          "outputs": [
+            {
+              "id": "title",
+              "name": {
+                "en": "Title",
+                "fr": "Titre"
+              },
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "id": "start",
+              "name": {
+                "en": "Start",
+                "fr": "Début"
+              },
+              "optional": false,
+              "type": "datetime"
+            },
+            {
+              "id": "location",
+              "name": {
+                "en": "Place",
+                "fr": "Lieu"
+              },
+              "optional": true,
+              "type": "string"
+            },
+            {
+              "id": "link",
+              "name": {
+                "en": "Event link",
+                "fr": "Lien de l'événement"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "event_id",
+              "name": {
+                "en": "Event id",
+                "fr": "Identifiant de l'événement"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "Empty for your main calendar. Otherwise the id of a calendar you own, given in its settings, such as abc123@group.calendar.google.com.",
+                "fr": "Vide pour votre agenda principal. Sinon l'identifiant d'un agenda dont vous êtes propriétaire, donné dans ses paramètres, par exemple abc123@group.calendar.google.com."
+              },
+              "id": "calendar",
+              "name": {
+                "en": "Calendar",
+                "fr": "Agenda"
+              },
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "A whole number, such as 15, up to 10080 (one week).",
+                "fr": "Un nombre entier, par exemple 15, jusqu'à 10080 (une semaine)."
+              },
+              "id": "minutes",
+              "name": {
+                "en": "Minutes before the start",
+                "fr": "Minutes avant le début"
+              },
+              "required": true,
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "description": {
+        "en": "The events of your Google calendars",
+        "fr": "Les événements de vos agendas Google"
+      },
+      "id": "calendar",
+      "name": {
+        "en": "Google Calendar",
+        "fr": "Google Agenda"
+      },
+      "reactions": [
+        {
+          "deprecated": false,
+          "description": {
+            "en": "Creates an event in one of your calendars",
+            "fr": "Crée un événement dans un de vos agendas"
+          },
+          "id": "calendar.create_event",
+          "name": {
+            "en": "Create an event",
+            "fr": "Créer un événement"
+          },
+          "outputs": [
+            {
+              "id": "event_id",
+              "name": {
+                "en": "Event id",
+                "fr": "Identifiant de l'événement"
+              },
+              "optional": false,
+              "type": "string"
+            },
+            {
+              "id": "link",
+              "name": {
+                "en": "Event link",
+                "fr": "Lien de l'événement"
+              },
+              "optional": false,
+              "type": "string"
+            }
+          ],
+          "params": [
+            {
+              "description": {
+                "en": "Empty for your main calendar. Otherwise the id of a calendar you own, given in its settings, such as abc123@group.calendar.google.com.",
+                "fr": "Vide pour votre agenda principal. Sinon l'identifiant d'un agenda dont vous êtes propriétaire, donné dans ses paramètres, par exemple abc123@group.calendar.google.com."
+              },
+              "id": "calendar",
+              "name": {
+                "en": "Calendar",
+                "fr": "Agenda"
+              },
+              "required": false,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "The title of the event.",
+                "fr": "Le titre de l'événement."
+              },
+              "id": "title",
+              "name": {
+                "en": "Title",
+                "fr": "Titre"
+              },
+              "required": true,
+              "type": "string"
+            },
+            {
+              "description": {
+                "en": "A date given by a previous node, or a date with its time zone, such as 2027-01-04T09:00:00+01:00.",
+                "fr": "Une date donnée par un nœud précédent, ou une date avec son fuseau horaire, par exemple 2027-01-04T09:00:00+01:00."
+              },
+              "id": "start",
+              "name": {
+                "en": "Start",
+                "fr": "Début"
+              },
+              "required": true,
+              "type": "datetime"
+            },
+            {
+              "description": {
+                "en": "A whole number, such as 30, up to 10080 (one week).",
+                "fr": "Un nombre entier, par exemple 30, jusqu'à 10080 (une semaine)."
+              },
+              "id": "duration",
+              "name": {
+                "en": "Duration in minutes",
+                "fr": "Durée en minutes"
+              },
+              "required": true,
+              "type": "number"
+            },
+            {
+              "description": {
+                "en": "The text of the event, if any.",
+                "fr": "Le texte de l'événement, s'il y en a un."
+              },
+              "id": "description",
+              "name": {
+                "en": "Description",
+                "fr": "Description"
+              },
+              "required": false,
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "subscription": "oauth2"
+    },
+    {
+      "actions": [
+        {
+          "deprecated": false,
+          "description": {
             "en": "A member posts a message in a channel of your server",
             "fr": "Un membre publie un message dans un salon de votre serveur"
           },

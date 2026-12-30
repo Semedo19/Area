@@ -92,9 +92,9 @@ func run() int {
 
 	// The services linked through OAuth2 (ADR 0016): the OAuth App of GitHub,
 	// the application of Discord, which adds its bot (ADR 0019), the app of
-	// Spotify, and the client of Google for Gmail.
+	// Spotify, and the client of Google for Gmail and Google Calendar.
 	providers := connectors.NewProviders(cfg.GitHub, cfg.Discord, cfg.Spotify, cfg.Google)
-	// The nodes call GitHub, Gmail and Spotify with the token of their user,
+	// The nodes call GitHub, Google and Spotify with the token of their user,
 	// Discord with the token of the bot, in the server of their user (#214).
 	credentials := connectors.NewCredentials(cfg.DiscordBotToken)
 	server := connectors.NewServer(registry, providers, credentials, connectors.NewPostgresStore(pool, tokens), client, logger)

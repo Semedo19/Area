@@ -62,7 +62,8 @@ type Connectors struct {
 	// Spotify is the app through which users link Spotify; unset, they
 	// cannot.
 	Spotify Spotify
-	// Google is the client through which users link Gmail; unset, they cannot.
+	// Google is the client through which users link Gmail and Google Calendar;
+	// unset, they cannot.
 	Google Google
 	// DiscordBotToken is the token of the bot shared by every user
 	// (ADR 0019). Empty, the Discord nodes fail: Discord refuses their calls.
