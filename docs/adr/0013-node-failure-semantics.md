@@ -3,7 +3,8 @@
 - **Statut :** Accepté le 2026-12-07 (#150) ; complété par l'ADR 0009 (complément du 2026-12-09) : un key path hors
   déclaration à l'exécution fait échouer le nœud en `invalid_params`, définitif ; complété par l'ADR 0027 : un jeton
   altéré en base est traité comme un jeton refusé (`token_rejected`), un jeton chiffré par une clé que les connecteurs
-  n'ont pas est une erreur des connecteurs (`connectors_unavailable` pour le worker)
+  n'ont pas est une erreur des connecteurs (`connectors_unavailable` pour le worker) ; complété par l'ADR 0035 : le code
+  `service_disabled`, définitif, pour une REAction d'un service désactivé par un administrateur
 - **Date :** 2026-12-06
 - **Décideurs :** Thiago (proposition), à valider par Orion (modèle de workflow, valeur manquante, jetons délégués),
   Lucas (connecteurs, contrat v0) et Guillaume (ADR 0005)

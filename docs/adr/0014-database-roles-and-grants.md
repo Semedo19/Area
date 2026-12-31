@@ -1,7 +1,8 @@
 # 0014. Compte des migrations et droits des services en base
 
 - **Statut :** Accepté le 2026-12-07 (#154) ; ses points renvoyés à #29 sont tranchés par l'ADR 0017 (outil, lancement,
-  import des migrations de River)
+  import des migrations de River) ; précisé par l'ADR 0035 : un droit donné sur toute une table s'étend à ses futures
+  colonnes, donc l'`INSERT` de l'API sur `user_account` passe colonne par colonne
 - **Date :** 2026-12-07
 - **Décideurs :** Thiago (base de données, proposition), à valider par Guillaume (ADR 0005) et Orion
 - **Pourquoi un ADR :** les ADR 0002 et 0005 fixent le but, un rôle par service limité aux données dont il a besoin,
