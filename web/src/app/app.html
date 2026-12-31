@@ -1,118 +1,126 @@
 <a class="skip-link" href="#main" (click)="$event.preventDefault(); main.focus()">{{
   'app.skipToContent' | transloco
 }}</a>
-<mat-toolbar class="app-bar">
-  <a class="brand" routerLink="/">{{ 'app.name' | transloco }}</a>
+<header class="app-bar">
+  <div class="bar">
+    <a class="brand" routerLink="/">
+      <app-logo [size]="26" />
+      <span>{{ 'app.name' | transloco }}</span>
+    </a>
 
-  @if (narrow()) {
-    <span class="spacer"></span>
-    <nav [attr.aria-label]="'nav.label' | transloco">
-      <button
-        mat-icon-button
-        type="button"
-        [matMenuTriggerFor]="menu"
-        [attr.aria-label]="'nav.menu' | transloco"
-      >
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24">
-          <path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />
-        </svg>
-      </button>
-    </nav>
-    <mat-menu #menu="matMenu">
-      @if (session.user(); as user) {
-        <p class="menu-account">{{ 'nav.signedInAs' | transloco: { email: user.email } }}</p>
-      }
-      <a
-        mat-menu-item
-        routerLink="/"
-        routerLinkActive="active"
-        [routerLinkActiveOptions]="{ exact: true }"
-        ariaCurrentWhenActive="page"
-        >{{ 'nav.home' | transloco }}</a
-      >
-      @if (session.signedIn()) {
+    @if (!narrow()) {
+      <nav class="links" [attr.aria-label]="'nav.label' | transloco">
         <a
-          mat-menu-item
-          routerLink="/workflows"
+          routerLink="/"
           routerLinkActive="active"
+          [routerLinkActiveOptions]="{ exact: true }"
           ariaCurrentWhenActive="page"
-          >{{ 'nav.workflows' | transloco }}</a
+          >{{ 'nav.home' | transloco }}</a
         >
-        <a
-          mat-menu-item
-          routerLink="/services"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ 'nav.services' | transloco }}</a
-        >
-        <button mat-menu-item type="button" (click)="logout()">
-          {{ 'nav.logout' | transloco }}
-        </button>
-      } @else if (session.known()) {
-        <a
-          mat-menu-item
-          routerLink="/login"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ 'nav.login' | transloco }}</a
-        >
-        <a
-          mat-menu-item
-          routerLink="/register"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ 'nav.register' | transloco }}</a
-        >
-      }
-    </mat-menu>
-  } @else {
-    <nav [attr.aria-label]="'nav.label' | transloco">
-      <a
-        mat-button
-        routerLink="/"
-        routerLinkActive="active"
-        [routerLinkActiveOptions]="{ exact: true }"
-        ariaCurrentWhenActive="page"
-        >{{ 'nav.home' | transloco }}</a
-      >
-      @if (session.signedIn()) {
-        <a
-          mat-button
-          routerLink="/workflows"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ 'nav.workflows' | transloco }}</a
-        >
-        <a
-          mat-button
-          routerLink="/services"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ 'nav.services' | transloco }}</a
-        >
-      }
-    </nav>
-    <span class="spacer"></span>
-    @if (session.user(); as user) {
-      <span class="account">{{ 'nav.signedInAs' | transloco: { email: user.email } }}</span>
-      <button mat-stroked-button type="button" (click)="logout()">
-        {{ 'nav.logout' | transloco }}
-      </button>
-    } @else if (session.known()) {
-      <a mat-button routerLink="/login" routerLinkActive="active" ariaCurrentWhenActive="page">{{
-        'nav.login' | transloco
-      }}</a>
-      <a
-        mat-flat-button
-        routerLink="/register"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        >{{ 'nav.register' | transloco }}</a
-      >
+        @if (session.signedIn()) {
+          <a routerLink="/workflows" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+            'nav.workflows' | transloco
+          }}</a>
+          <a routerLink="/services" routerLinkActive="active" ariaCurrentWhenActive="page">{{
+            'nav.services' | transloco
+          }}</a>
+        }
+      </nav>
     }
-  }
-  <app-language-switcher />
-</mat-toolbar>
+
+    <div class="end">
+      <app-language-switcher />
+
+      @if (session.user(); as user) {
+        <button
+          class="avatar"
+          type="button"
+          [matMenuTriggerFor]="account"
+          [attr.aria-label]="'nav.account' | transloco: { email: user.email }"
+        >
+          {{ initial(user.email) }}
+        </button>
+        <mat-menu #account="matMenu" xPosition="before" class="account-menu">
+          <div class="account-head">
+            <span class="avatar small" aria-hidden="true">{{ initial(user.email) }}</span>
+            <span class="account-email">{{ user.email }}</span>
+          </div>
+          <a mat-menu-item routerLink="/profile">{{ 'nav.profile' | transloco }}</a>
+          <a mat-menu-item routerLink="/services">{{ 'nav.services' | transloco }}</a>
+          <button mat-menu-item type="button" (click)="logout()">
+            {{ 'nav.logout' | transloco }}
+          </button>
+        </mat-menu>
+      } @else if (session.known() && !narrow()) {
+        <a class="text-link" routerLink="/login" routerLinkActive="active">{{
+          'nav.login' | transloco
+        }}</a>
+        <a mat-flat-button routerLink="/register">{{ 'home.start' | transloco }}</a>
+      }
+
+      @if (narrow()) {
+        <nav [attr.aria-label]="'nav.label' | transloco">
+          <button
+            mat-icon-button
+            type="button"
+            [matMenuTriggerFor]="menu"
+            [attr.aria-label]="'nav.menu' | transloco"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22">
+              <path
+                d="M4 8h16M4 16h16"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </nav>
+        <mat-menu #menu="matMenu" xPosition="before">
+          <a
+            mat-menu-item
+            routerLink="/"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            ariaCurrentWhenActive="page"
+            >{{ 'nav.home' | transloco }}</a
+          >
+          @if (session.signedIn()) {
+            <a
+              mat-menu-item
+              routerLink="/workflows"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              >{{ 'nav.workflows' | transloco }}</a
+            >
+            <a
+              mat-menu-item
+              routerLink="/services"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              >{{ 'nav.services' | transloco }}</a
+            >
+          } @else if (session.known()) {
+            <a
+              mat-menu-item
+              routerLink="/login"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              >{{ 'nav.login' | transloco }}</a
+            >
+            <a
+              mat-menu-item
+              routerLink="/register"
+              routerLinkActive="active"
+              ariaCurrentWhenActive="page"
+              >{{ 'nav.register' | transloco }}</a
+            >
+          }
+        </mat-menu>
+      }
+    </div>
+  </div>
+</header>
 @if (logoutFailed()) {
   <p class="form-error logout-error" role="alert">{{ 'errors.logoutFailed' | transloco }}</p>
 }

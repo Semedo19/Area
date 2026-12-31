@@ -3,6 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { TRANSLOCO_LOADER, TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
+import { map, of, timer } from 'rxjs';
+import en from '../../../../public/i18n/en.json';
+import fr from '../../../../public/i18n/fr.json';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { About } from '@api';
 import { authInterceptor } from '../../core/auth.interceptor';
@@ -95,11 +99,32 @@ const about = {
   },
 } as unknown as About;
 
+/** Only French is loaded up front; English comes a moment after it is asked for, as over HTTP. */
+const lateEnglish = [
+  TranslocoTestingModule.forRoot({
+    langs: { fr },
+    translocoConfig: {
+      availableLangs: ['fr', 'en'],
+      defaultLang: 'fr',
+      reRenderOnLangChange: true,
+    },
+    preloadLangs: true,
+  }),
+];
+const lateEnglishLoader = {
+  provide: TRANSLOCO_LOADER,
+  useValue: {
+    getTranslation: (lang: string) => (lang === 'en' ? timer(20).pipe(map(() => en)) : of(fr)),
+  },
+};
+
 describe('Builder page', () => {
-  async function open(url = '/workflows/new') {
+  async function open(url = '/workflows/new', i18n: unknown[] = [translocoTesting]) {
+    const late = i18n[0] !== translocoTesting;
     TestBed.configureTestingModule({
-      imports: [translocoTesting],
+      imports: i18n as never[],
       providers: [
+        ...(late ? [lateEnglishLoader] : []),
         provideRouter([
           { path: 'workflows/new', component: Builder },
           { path: 'workflows/:id/edit', component: Builder },
@@ -125,11 +150,47 @@ describe('Builder page', () => {
       field(id).dispatchEvent(new Event('input'));
       await settle();
     };
-    const choose = async (id: string, value: string) => {
-      const select = root().querySelector(`#${id}`) as HTMLSelectElement;
-      select.value = value;
-      select.dispatchEvent(new Event('change'));
+    // Types, data and operators are Material lists: open one, then click the option, which
+    // opens in an overlay outside the page.
+    // The panel of the list just opened: a closed one may still fade out in the overlay.
+    const open = async (id: string) => {
+      (root().querySelector(`#${id} .mat-mdc-select-trigger`) as HTMLElement).click();
       await settle();
+      const panels = document.querySelectorAll('.mat-mdc-select-panel');
+      return panels[panels.length - 1];
+    };
+    const close = async (id: string) => {
+      root()
+        .querySelector(`#${id}`)
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+    };
+    const choose = async (id: string, value: string) => {
+      const panel = await open(id);
+      const option = panel?.querySelector(`mat-option[data-value="${CSS.escape(value)}"]`);
+      if (!option) {
+        await close(id);
+        throw new Error(`no choice "${value}" in ${id}`);
+      }
+      (option as HTMLElement).click();
+      await settle();
+    };
+    const options = async (id: string) => {
+      const panel = await open(id);
+      const values = [...(panel?.querySelectorAll('mat-option') ?? [])].map((o) =>
+        o.getAttribute('data-value'),
+      );
+      await close(id);
+      return values;
+    };
+    // The headings of the groups of a list, as shown.
+    const groups = async (id: string) => {
+      const panel = await open(id);
+      const labels = [...(panel?.querySelectorAll('.mat-mdc-optgroup-label') ?? [])].map((l) =>
+        l.textContent?.trim(),
+      );
+      await close(id);
+      return labels;
     };
     const click = async (label: string) => {
       const button = [...root().querySelectorAll('button')].find(
@@ -145,25 +206,20 @@ describe('Builder page', () => {
       root().querySelector('form')?.dispatchEvent(new Event('submit'));
       await settle();
     };
-    return { harness, backend, root, settle, type, choose, click, submit };
+    return { harness, backend, root, settle, type, choose, options, groups, click, submit };
   }
 
-  async function ready() {
-    const page = await open();
+  async function ready(i18n: unknown[] = [translocoTesting]) {
+    const page = await open('/workflows/new', i18n);
     page.backend.expectOne('/api/about.json').flush(about);
     await page.settle();
     return page;
   }
 
-  const options = (root: HTMLElement, id: string) =>
-    [...(root.querySelector(`#${id}`) as HTMLSelectElement).options]
-      .filter((o) => !o.disabled)
-      .map((o) => o.value);
-
   it('offers the types of the catalogue, without the deprecated ones', async () => {
     const page = await ready();
-    expect(options(page.root(), 'trigger-type')).toEqual(['github.issue_opened']);
-    expect(options(page.root(), 'node_1-type')).toEqual([
+    expect(await page.options('trigger-type')).toEqual(['github.issue_opened']);
+    expect(await page.options('node_1-type')).toEqual([
       'discord.send_message',
       'github.comment_issue',
     ]);
@@ -179,14 +235,14 @@ describe('Builder page', () => {
     await page.type('node_1-text', 'Nouvelle issue : {{ trigger.title }}');
 
     await page.click('Ajouter une condition');
-    expect(options(page.root(), 'condition-left')).toEqual([
+    expect(await page.options('condition-left')).toEqual([
       '{{ trigger.title }}',
       '{{ trigger.labels }}',
       '{{ trigger.number }}',
       '{{ node_1.message_url }}',
     ]);
     await page.choose('condition-left', '{{ trigger.labels }}');
-    expect(options(page.root(), 'condition-operator')).toEqual(['contains', 'is_empty']);
+    expect(await page.options('condition-operator')).toEqual(['contains', 'is_empty']);
     await page.choose('condition-operator', 'contains');
     await page.type('condition-right', 'urgent');
     await page.choose('node_3-type', 'github.comment_issue');
@@ -487,6 +543,23 @@ describe('Builder page', () => {
     page.backend.expectOne('/api/workflows').flush({}, { status: 201, statusText: 'Created' });
   });
 
+  it('names the groups of the compared data in the language just chosen', async () => {
+    const page = await ready([lateEnglish]);
+    await page.choose('trigger-type', 'github.issue_opened');
+    await page.choose('node_1-type', 'discord.send_message');
+    await page.click('Ajouter une condition');
+    expect(await page.groups('condition-left')).toEqual([
+      'Déclencheur',
+      'node_1 · Envoyer un message',
+    ]);
+
+    TestBed.inject(TranslocoService).setActiveLang('en');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await page.settle();
+
+    expect((await page.groups('condition-left'))[0]).toBe('Trigger');
+  });
+
   it('asks before removing a condition that has reactions in its branches', async () => {
     const page = await demo();
     await page.click('Ajouter une condition');
@@ -567,8 +640,12 @@ describe('Builder page', () => {
       return page;
     }
 
+    // The value of a text field, by its id.
     const value = (root: HTMLElement, id: string) =>
       (root.querySelector(`#${id}`) as HTMLInputElement).value;
+    // A Material list shows the name of its choice, not its value.
+    const shown = (root: HTMLElement, id: string) =>
+      root.querySelector(`#${id} .mat-mdc-select-value-text`)?.textContent?.trim();
 
     it('fills the builder with the stored workflow, keeping the ids of its nodes', async () => {
       const page = await edit();
@@ -576,7 +653,7 @@ describe('Builder page', () => {
       expect(value(page.root(), 'workflow-name')).toBe('Issues urgentes');
       expect(value(page.root(), 'trigger-repo')).toBe('octo/demo');
       expect(value(page.root(), 'node_1-text')).toBe('Salut');
-      expect(value(page.root(), 'condition-left')).toBe('{{ trigger.labels }}');
+      expect(shown(page.root(), 'condition-left')).toBe('Labels');
       expect(value(page.root(), 'condition-right')).toBe('urgent');
       expect(value(page.root(), 'node_4-number')).toBe('{{ trigger.number }}');
     });

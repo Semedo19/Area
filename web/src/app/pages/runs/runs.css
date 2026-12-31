@@ -1,7 +1,11 @@
+/* Same width and margins as the list of workflows it comes from. */
 .runs {
-  max-width: 48rem;
+  max-width: 52rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 2rem 1.25rem 3rem;
+}
+mat-card-content > p {
+  margin: 0;
 }
 .heading {
   display: flex;
@@ -12,12 +16,14 @@
   margin-bottom: 0.75rem;
 }
 h1 {
-  margin: 1rem 0;
+  margin: 0.5rem 0;
   overflow-wrap: anywhere;
 }
 h3 {
   margin: 0;
-  font: var(--mat-sys-title-medium);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--area-ink);
   overflow-wrap: anywhere;
 }
 .list {
@@ -37,7 +43,7 @@ h3 {
 .muted {
   margin: 0.25rem 0 0;
   font: var(--mat-sys-body-medium);
-  color: var(--mat-sys-on-surface-variant);
+  color: var(--area-muted);
   overflow-wrap: anywhere;
 }
 .more {
@@ -64,7 +70,7 @@ dl {
   margin: 0.5rem 0 0;
 }
 dt {
-  color: var(--mat-sys-on-surface-variant);
+  color: var(--area-muted);
 }
 dd {
   margin: 0;
