@@ -170,7 +170,8 @@
 }
 /* A dropped reaction is put back in the list: its arrival animation would play again, and the card
    would vanish for a moment. */
-.list.cdk-drop-list > .item {
+.list.cdk-drop-list > .item,
+.list.cdk-drop-list app-node-editor {
   animation: none;
 }
 .cdk-drag-animating,

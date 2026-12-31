@@ -59,7 +59,7 @@
   | Rôle | Clair | Sombre |
   | ---- | ----- | ------ |
   | Fond des boutons pleins (`primary`, tons 40 et 80) | `#4D4AD5` | `#C2C1FF` |
-  | État « À reconnecter » d'un service (`tertiary-container`, tons 90 et 30, texte tons 10 et 90) | `#FFD7F6`, texte `#380039` | `#7E0C7F`, texte `#FFD7F6` |
+  | État « À reconnecter » d'un service (`tertiary-container`, tons 90 et 30, texte tons 30 et 90) | `#FFD7F6`, texte `#7E0C7F` | `#7E0C7F`, texte `#FFD7F6` |
 
   Le générateur tire le magenta de « À reconnecter » de l'accent. C'est la seule couleur hors de la famille indigo : un
   service à reconnecter doit se voir dans la liste.
