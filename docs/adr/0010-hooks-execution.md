@@ -2,7 +2,8 @@
 
 - **Statut :** Proposé ; complété par l'ADR 0013 (run en attente d'un workflow désactivé) ;
   tableau des droits modifié par l'ADR 0013 (statut d'un run rejoué), corrigé par l'ADR 0017 (droits des tâches
-  River) et complété par l'ADR 0026 (lecture du bail du leader River par l'API)
+  River) et complété par l'ADR 0026 (lecture du bail du leader River par l'API) ; complété par l'ADR 0035 : aucun run,
+  polling ni sortie d'attente pour un compte ou un service désactivé, et les droits de lecture qu'il faut pour le savoir
 - **Date :** 2026-12-04
 - **Décideurs :** Thiago (proposition), à valider par Lucas (connecteurs), Guillaume (ADR 0005) et Orion (modèle de
   workflow, rétention)
@@ -200,6 +201,7 @@ une seule transaction. Droits de chaque rôle PostgreSQL sur les tables concern�
 | tâches River | insertion, pour le rejeu (#281) ; lecture du bail du leader, pour `GET /health` (ADR 0026) | insertion | lecture, écriture | — |
 | workflow : `active`, `activated_at`, réglage de la pause, trigger | lecture, écriture | lecture | lecture | — |
 | Subscription : état, `reconnected_at`, sans les jetons | lecture | lecture | — | lecture, écriture |
+| compte et service désactivés ou réactivés (ADR 0035) | lecture, écriture | lecture | lecture, service seulement | — |
 
 Le worker n'a plus besoin de lire `occurrence`, puisque le run porte les données du trigger. Le planificateur lit
 l'état des Subscriptions pour savoir quels workflows sont en pause (ADR 0008), sans accès aux colonnes des jetons.

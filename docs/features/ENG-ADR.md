@@ -8,15 +8,15 @@ Les ADR sont dans `docs/adr/`, numérotés à partir de `0001`. Tickets : #114 (
 
 | Critère du sujet | Où l'observer | État |
 | ---------------- | ------------- | ---- |
-| Au moins trois ADR significatifs, dont un sur le moteur de workflow, chacun disant pourquoi il mérite un ADR | 31 ADR mergés, dont 29 acceptés (§3). Moteur de workflow : 0007 (modèle et validation), 0009 (valeur manquante), 0010 (exécution des hooks), 0013 (échec d'un nœud). Chacun a sa ligne « Pourquoi un ADR » en tête | fait |
+| Au moins trois ADR significatifs, dont un sur le moteur de workflow, chacun disant pourquoi il mérite un ADR | 32 ADR mergés, dont 30 acceptés (§3). Moteur de workflow : 0007 (modèle et validation), 0009 (valeur manquante), 0010 (exécution des hooks), 0013 (échec d'un nœud). Chacun a sa ligne « Pourquoi un ADR » en tête | fait |
 | Chacun donne le contexte, de vraies alternatives, la décision et les conséquences acceptées | les parties « Contexte », « Options envisagées », « Décision » et « Conséquences » de chaque ADR ; chaque ADR a au moins une conséquence négative | fait |
 | Les alternatives sont rejetées pour ce projet, pas déclarées mauvaises en général | « Options écartées, pour ce projet » dans la décision (tableau « Écarté, et pourquoi » pour l'ADR 0013) | fait |
 | Les ADR sont datés, ont un statut, et une décision remplacée pointe vers la suivante | chaque ADR : « Date », « Statut » avec la date de la demande de relecture et la PR (la date du merge pour les 26 ADR acceptés par cette page) ; les renvois dans la ligne de statut (§2) | fait |
 | Chaque membre peut dire à quoi ressemblerait le produit avec une option rejetée choisie par l'évaluateur | répétition #120, le 11/01 | à faire |
 
-Vérification faite le 23/12/2026 sur les 28 ADR de `main`, puis sur l'ADR 0030 le 27/12, les ADR 0031 et 0032 le 28/12 :
-chacun a la ligne « Pourquoi un ADR », les parties « Contexte », « Options envisagées » et « Décision », et au moins une
-conséquence négative.
+Vérification faite le 23/12/2026 sur les 28 ADR de `main`, puis sur l'ADR 0030 le 27/12, les ADR 0031 et 0032 le 28/12
+et l'ADR 0035 le 30/12 : chacun a la ligne « Pourquoi un ADR », les parties « Contexte », « Options envisagées » et
+« Décision », et au moins une conséquence négative.
 
 ## 2. Règles
 
@@ -78,6 +78,7 @@ partie « couleurs » de l'ADR 0021.
 | [0030](../adr/0030-account-confirmation-by-email.md) | Confirmation d'un compte par un lien envoyé par e-mail | Accepté le 2026-12-26 | #289 |
 | [0031](../adr/0031-token-key-rotation-by-a-command.md) | Rotation de la clé des jetons par une commande des connecteurs, avec deux clés pendant la rotation | Accepté le 2026-12-28 | #295 |
 | [0032](../adr/0032-attempt-limits-per-address-and-email.md) | Limite des tentatives par adresse du client et par e-mail visé | Accepté le 2026-12-28 | #296 |
+| [0035](../adr/0035-administration-area.md) | Zone d'administration : rôle donné par une commande, services désactivés en base, journal d'audit en table | Accepté le 2026-12-30 | #311 |
 
 Les quatre premiers ont été mergés dans le dépôt de rendu, avant que le travail passe sur `Semedo19/Area` : leurs
 numéros de PR sont ceux de ce dépôt.
