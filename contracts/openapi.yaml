@@ -73,6 +73,8 @@ tags:
     description: Exécutions des workflows
   - name: health
     description: État du serveur et de ses dépendances
+  - name: admin
+    description: Zone d'administration, réservée aux administrateurs (ADR 0035)
 security:
   - cookie: []
   - bearer: []
@@ -550,6 +552,213 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /admin/users:
+    get:
+      operationId: adminListUsers
+      tags: [admin]
+      summary: Lister les comptes
+      description: |
+        Tous les comptes, du plus récemment créé au plus ancien (ADR 0035). Réservé aux
+        administrateurs : une session d'un autre utilisateur reçoit `403 forbidden`. Aucune
+        réponse ne contient de mot de passe, de session ou de jeton.
+      responses:
+        "200":
+          description: Les comptes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /admin/users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    patch:
+      operationId: adminUpdateUser
+      tags: [admin]
+      summary: Désactiver ou réactiver un compte
+      description: |
+        Désactiver un compte supprime toutes ses sessions, dans la même transaction : il reçoit
+        ensuite `403 account_disabled` à la connexion, et ses workflows ne se déclenchent plus.
+        Réactivé, il se connecte de nouveau, et ses workflows repartent de la date de
+        réactivation, sans rejouer ce qui est arrivé entre-temps (ADR 0035).
+
+        Un administrateur ne désactive ni son propre compte ni celui d'un autre administrateur
+        (`409 account_is_admin`) : le rôle se retire d'abord, par la commande de l'exploitant.
+        L'action est inscrite au journal (`user.disable`, `user.enable`). Demander l'état actuel
+        ne change rien et n'inscrit rien.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminUserUpdate"
+      responses:
+        "200":
+          description: Le compte, avec son nouvel état.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Compte d'un administrateur (`account_is_admin`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /admin/users/{user_id}/workflows:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: adminListUserWorkflows
+      tags: [admin]
+      summary: Lire les workflows d'un compte
+      description: |
+        Les workflows du compte, dans la forme et l'ordre de `GET /workflows` pour leur
+        propriétaire. Ils ne contiennent aucun jeton : le rôle de l'API ne lit pas les jetons
+        des services (ADR 0005, ADR 0035). Une lecture n'est pas inscrite au journal.
+      responses:
+        "200":
+          description: Les workflows du compte.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Workflow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /admin/services:
+    get:
+      operationId: adminListServices
+      tags: [admin]
+      summary: Lister l'état des services
+      description: |
+        Un élément par service du catalogue, dans l'ordre de `GET /about.json`, avec son état
+        (ADR 0035).
+      responses:
+        "200":
+          description: Les services et leur état.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ServiceState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+  /admin/services/{service}:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    patch:
+      operationId: adminUpdateService
+      tags: [admin]
+      summary: Désactiver ou réactiver un service
+      description: |
+        Pour tous les utilisateurs (ADR 0035). Désactivé, le planificateur n'interroge plus ses
+        Actions, et le worker refuse ses REActions avant tout appel, en échec définitif
+        `service_disabled`. Les workflows restent, et repartent de la date de réactivation. Le
+        catalogue ne change pas.
+
+        L'action est inscrite au journal (`service.disable`, `service.enable`). Demander l'état
+        actuel ne change rien et n'inscrit rien.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ServiceStateUpdate"
+      responses:
+        "200":
+          description: Le service, avec son nouvel état.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
+        "404":
+          description: Service absent du catalogue (`not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ConnectorsUnavailable"
+  /admin/audit:
+    get:
+      operationId: adminListAudit
+      tags: [admin]
+      summary: Lire le journal d'administration
+      description: |
+        Les actions d'administration qui ont changé un état, de la plus récente à la plus
+        ancienne (ADR 0035). Le journal ne se modifie ni ne s'efface : le rôle de l'API n'en a
+        pas le droit.
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Les dernières actions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminForbidden"
         "500":
           $ref: "#/components/responses/InternalError"
   /workflows:
@@ -1185,6 +1394,13 @@ components:
       schema:
         type: string
         format: uuid
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RunId:
       name: run_id
       in: path
@@ -1234,6 +1450,14 @@ components:
             $ref: "#/components/schemas/ApiError"
     Forbidden:
       description: En-tête `Origin` absent ou hors de la liste autorisée, pour une session par cookie (`origin_not_allowed`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    AdminForbidden:
+      description: |
+        L'utilisateur n'est pas administrateur (`forbidden`, ADR 0035), ou en-tête `Origin`
+        refusé pour une session par cookie (`origin_not_allowed`).
       content:
         application/json:
           schema:
@@ -1390,6 +1614,7 @@ components:
         | `unauthenticated` | 401 | session absente, expirée ou supprimée |
         | `invalid_credentials` | 401 | e-mail ou mot de passe incorrect |
         | `origin_not_allowed` | 403 | en-tête `Origin` refusé, session par cookie |
+        | `forbidden` | 403 | zone d'administration, et l'utilisateur n'est pas administrateur |
         | `account_not_confirmed` | 403 | compte pas encore confirmé |
         | `account_disabled` | 403 | compte désactivé par un administrateur |
         | `not_found` | 404 | ressource introuvable, ou à un autre utilisateur |
@@ -1402,6 +1627,7 @@ components:
         | `workflow_inactive` | 409 | rejeu refusé : workflow désactivé |
         | `workflow_paused` | 409 | rejeu refusé : workflow en pause |
         | `node_removed` | 409 | rejeu refusé : nœud en échec supprimé ou hors de la branche prise |
+        | `account_is_admin` | 409 | compte d'un administrateur : retirer le rôle d'abord |
         | `too_many_requests` | 429 | trop de tentatives, réessayer plus tard |
         | `internal_error` | 500 | erreur inattendue du serveur |
         | `connectors_unavailable` | 503 | service des connecteurs injoignable |
@@ -1414,6 +1640,7 @@ components:
         - unauthenticated
         - invalid_credentials
         - origin_not_allowed
+        - forbidden
         - account_not_confirmed
         - account_disabled
         - not_found
@@ -1426,6 +1653,7 @@ components:
         - workflow_inactive
         - workflow_paused
         - node_removed
+        - account_is_admin
         - too_many_requests
         - internal_error
         - connectors_unavailable
@@ -1574,7 +1802,7 @@ components:
     User:
       type: object
       additionalProperties: false
-      required: [id, email, created_at]
+      required: [id, email, created_at, is_admin]
       properties:
         id:
           type: string
@@ -1585,6 +1813,104 @@ components:
         created_at:
           type: string
           format: date-time
+        is_admin:
+          type: boolean
+          description: |
+            Le compte est administrateur (ADR 0035) : le client peut montrer le lien vers la
+            zone d'administration. Le serveur refuse tout de même chaque opération `/admin/…`
+            à un autre compte.
+    AdminUser:
+      type: object
+      additionalProperties: false
+      required: [id, email, created_at, is_admin]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        created_at:
+          type: string
+          format: date-time
+        confirmed_at:
+          type: string
+          format: date-time
+          description: Absent tant que le compte n'est pas confirmé.
+        disabled_at:
+          type: string
+          format: date-time
+          description: Absent si le compte est actif.
+        is_admin:
+          type: boolean
+    AdminUserUpdate:
+      type: object
+      additionalProperties: false
+      required: [disabled]
+      properties:
+        disabled:
+          type: boolean
+    ServiceState:
+      type: object
+      additionalProperties: false
+      required: [service]
+      properties:
+        service:
+          type: string
+          description: Identifiant du service dans le catalogue (`github`).
+        disabled_at:
+          type: string
+          format: date-time
+          description: Absent si le service est actif.
+        disabled_by:
+          type: string
+          format: email
+          description: |
+            Adresse de l'administrateur qui l'a désactivé. Absent si le service est actif, ou si
+            le compte de cet administrateur a été supprimé.
+    ServiceStateUpdate:
+      type: object
+      additionalProperties: false
+      required: [disabled]
+      properties:
+        disabled:
+          type: boolean
+    AuditEntry:
+      type: object
+      additionalProperties: false
+      required: [id, at, actor, action, target]
+      properties:
+        id:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: string
+          description: |
+            Adresse de l'administrateur au moment de l'action, ou `operator` pour la commande de
+            l'exploitant (`migrate admin grant`, `migrate admin revoke`).
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        target:
+          type: string
+          description: L'adresse du compte, ou l'identifiant du service, visé par l'action.
+    AuditAction:
+      type: string
+      description: |
+        | Action | Par |
+        | ------ | --- |
+        | `admin.grant`, `admin.revoke` | la commande de l'exploitant |
+        | `user.disable`, `user.enable` | `PATCH /admin/users/{user_id}` |
+        | `service.disable`, `service.enable` | `PATCH /admin/services/{service}` |
+      enum:
+        - admin.grant
+        - admin.revoke
+        - user.disable
+        - user.enable
+        - service.disable
+        - service.enable
     PausePolicy:
       type: string
       description: |
@@ -2079,6 +2405,7 @@ components:
         | `worker_lost` | run perdu par le worker, rattrapé par la tâche périodique | définitif |
         | `invalid_params` | paramètres refusés juste avant l'appel, après la substitution (déclaration ou validation propre au nœud) | définitif |
         | `unknown_node_type` | type de nœud absent du catalogue des connecteurs à l'exécution | définitif |
+        | `service_disabled` | service désactivé par un administrateur, vu par le worker avant l'appel (ADR 0035) | définitif |
       enum:
         - service_unavailable
         - rate_limited
@@ -2095,6 +2422,7 @@ components:
         - worker_lost
         - invalid_params
         - unknown_node_type
+        - service_disabled
     StepError:
       type: object
       additionalProperties: false

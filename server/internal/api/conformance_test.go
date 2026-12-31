@@ -156,8 +156,14 @@ func serveChecked(t *testing.T, router http.Handler, request *http.Request) *htt
 // contrat") goes here too, with a failure answer checked: the coverage of
 // TestMain fails otherwise.
 var notImplementedYet = map[string]string{
-	"replayRun":          "#281, the replay of ADR 0013",
-	"deleteSubscription": "#282",
+	"replayRun":              "#281, the replay of ADR 0013",
+	"deleteSubscription":     "#282",
+	"adminListUsers":         "#131, ADR 0035",
+	"adminUpdateUser":        "#131, ADR 0035",
+	"adminListUserWorkflows": "#132, ADR 0035",
+	"adminListServices":      "#131, ADR 0035",
+	"adminUpdateService":     "#131, ADR 0035",
+	"adminListAudit":         "#132, ADR 0035",
 }
 
 // missingAnswers lists the operations of the contract with no success or no

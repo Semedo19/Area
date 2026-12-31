@@ -57,6 +57,13 @@ var isolationChecks = map[string]func(*scene, operation){
 	"getRun":   request{success: http.StatusOK}.checkHidden,
 }
 
+// waivedBodies are the bodies of the operations of notImplementedYet that need
+// one: without it, they answer 400 before their code.
+var waivedBodies = map[string]string{
+	"adminUpdateUser":    `{"disabled": true}`,
+	"adminUpdateService": `{"disabled": true}`,
+}
+
 // The guard of the operations to come: one that is added to the contract, or
 // implemented, fails here until its isolation is checked.
 func TestEveryOperationWithASessionIsChecked(t *testing.T) {
@@ -79,7 +86,7 @@ func TestEveryOperationWithASessionIsChecked(t *testing.T) {
 		if checked {
 			continue
 		}
-		if got := c.do(op.method, op.at(uuid.New(), uuid.New()), "", session...); got.Code != http.StatusInternalServerError {
+		if got := c.do(op.method, op.at(uuid.New(), uuid.New()), waivedBodies[op.id], session...); got.Code != http.StatusInternalServerError {
 			t.Errorf("%s answers %d: it is implemented, move it from notImplementedYet to isolationChecks", op.id, got.Code)
 		}
 	}
@@ -246,7 +253,8 @@ type operation struct{ id, method, path string }
 // at is the path of the operation on a workflow or a run, and on the service
 // chat.
 func (op operation) at(workflowID, runID uuid.UUID) string {
-	return "/api" + strings.NewReplacer("{workflow_id}", workflowID.String(), "{run_id}", runID.String(), "{service}", "chat").Replace(op.path)
+	// {user_id} takes the run's id: any id that is not the caller's will do.
+	return "/api" + strings.NewReplacer("{workflow_id}", workflowID.String(), "{run_id}", runID.String(), "{user_id}", runID.String(), "{service}", "chat").Replace(op.path)
 }
 
 // operationsWithASession returns the operations that the contract does not

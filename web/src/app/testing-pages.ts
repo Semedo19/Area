@@ -57,4 +57,9 @@ export const unauthorized = { status: 401, statusText: 'Unauthorized' };
 export const forbidden = { status: 403, statusText: 'Forbidden' };
 export const noContent = { status: 204, statusText: 'No Content' };
 export const created = { status: 201, statusText: 'Created' };
-export const user = { id: 'u1', email: 'ada@example.com', created_at: '2026-12-01T10:00:00Z' };
+export const user = {
+  id: 'u1',
+  email: 'ada@example.com',
+  created_at: '2026-12-01T10:00:00Z',
+  is_admin: false,
+};

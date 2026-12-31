@@ -687,8 +687,8 @@ components:
       description: |
         Code of a failed REAction: the codes of `StepErrorCode` in the public contract that a
         connector may choose (ADR 0013). The worker adds its own (`connectors_unavailable`,
-        `node_removed`, `worker_lost`), and substitution adds `missing_value`. A test keeps this list
-        inside `StepErrorCode`.
+        `node_removed`, `worker_lost`, `service_disabled`), and substitution adds `missing_value`.
+        A test keeps this list inside `StepErrorCode`.
       enum:
         - service_unavailable
         - rate_limited

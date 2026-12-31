@@ -94,6 +94,7 @@
   "stepErrorWorkerLost": "Le run a été interrompu sur le serveur.",
   "stepErrorInvalidParams": "Les paramètres de cette étape ont été refusés.",
   "stepErrorUnknownNodeType": "Le serveur ne connaît plus cette étape.",
+  "stepErrorServiceDisabled": "Un administrateur a désactivé ce service.",
   "errorRunNotFound": "Ce run n'existe plus.",
   "errorRunNotFailed": "Seul un run en échec peut être rejoué.",
   "errorWorkflowInactiveReplay": "Activez le workflow avant de rejouer ce run.",
