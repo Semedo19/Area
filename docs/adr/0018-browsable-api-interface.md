@@ -1,6 +1,6 @@
 # 0018. Interface navigable de l'API : Swagger UI embarqué dans le serveur
 
-- **Statut :** Accepté le 2026-12-09 (#175)
+- **Statut :** Accepté le 2026-12-09 (#175) ; complété par l'ADR 0033 (scan de Swagger UI)
 - **Date :** 2026-12-08
 - **Décideurs :** Lucas (proposition, #36), à valider par Orion (serveur, ADR 0015), Thiago (image Docker, #34) et
   Guillaume (client web)
@@ -115,8 +115,8 @@ Options écartées, pour ce projet :
   - le navigateur ne charge que des fichiers du serveur.
 - **Négatives :**
   - **du JavaScript tiers dans le binaire** (1,8 Mo de JavaScript, 0,2 Mo de CSS). Il est figé et vérifié ;
-    `govulncheck` ne le voit pas, mais Dependabot le suit par le lockfile, **une fois l'écosystème npm de
-    `server/internal/apidocs` ajouté par #158**. D'ici là, sa montée de version est manuelle (SEC-DEPS).
+    `govulncheck` ne le voit pas, mais OSV-Scanner le vérifie par le lockfile (ADR 0033). Sa montée de version est
+    manuelle tant que Dependabot ne suit pas l'écosystème npm de `server/internal/apidocs` (#158).
   - **le premier `go generate` demande le réseau**, pour télécharger Swagger UI, en plus des modules Go. L'image Docker
     du serveur (#34) et la CI serveur (#35) lancent `go generate ./...` avant de compiler.
   - **deux usages de « Try it out » à connaître** (cookie par l'adresse du web, bearer sur le port de l'API), et le
