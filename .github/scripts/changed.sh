@@ -13,11 +13,11 @@
 #
 # Only a pull request skips work: it compares its merge commit with its
 # first parent, main, and needs a checkout with fetch-depth: 2. Every other
-# event runs everything: a push to main, a manual run, the weekly run of the
-# server. On main, a green CI then always means a tested commit, which the
-# mirror relies on: a skipped run would be green over a broken merge before
-# it. A command that fails stops the script and fails the job, which fails
-# the required check: the check never turns itself off.
+# event runs everything: a push to main, a manual run, the weekly runs. On
+# main, a green CI then always means a tested commit, which the mirror relies
+# on: a skipped run would be green over a broken merge before it. A command
+# that fails stops the script and fails the job, which fails the required
+# check: the check never turns itself off.
 set -euo pipefail
 
 run() {

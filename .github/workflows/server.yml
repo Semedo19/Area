@@ -12,8 +12,9 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Every Monday, govulncheck alone on main: a vulnerability published after
-  # the last merge shows up without waiting for a pull request (SEC-DEPS).
+  # Every Monday, the scan of the dependencies alone on main: a vulnerability
+  # published after the last merge shows up without waiting for a pull request
+  # (SEC-DEPS).
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -66,7 +67,7 @@ jobs:
         id: diff
         env:
           EVENT: ${{ github.event_name }}
-          PATHS: '^(server/|contracts/openapi\.yaml$|deploy/postgres/|compose\.yaml$|compose\.dev\.yaml$|\.env\.example$|\.github/workflows/server\.yml$|\.github/scripts/changed\.sh$)'
+          PATHS: '^(server/|contracts/openapi\.yaml$|deploy/postgres/|compose\.yaml$|compose\.dev\.yaml$|\.env\.example$|\.github/workflows/server\.yml$|\.github/scripts/changed\.sh$|\.github/scripts/check-dependencies(\.test)?\.sh$)'
         run: bash .github/scripts/changed.sh
 
   lint:
@@ -259,7 +260,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      # The repository is then mounted in a third-party image: the token is
+      # not kept after the checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Go (version from server/go.mod)
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -279,6 +284,18 @@ jobs:
       # database.
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+      # The checker, on fake reports, before it is trusted below.
+      - name: Test the dependency checker
+        working-directory: .
+        run: bash .github/scripts/check-dependencies.test.sh
+
+      # Swagger UI, embedded in the API (ADR 0018), is an npm package:
+      # govulncheck does not see it. Fails from a CVSS score of 7.0, warns
+      # below (SEC-DEPS, ADR 0033).
+      - name: OSV-Scanner on Swagger UI
+        working-directory: .
+        run: bash .github/scripts/check-dependencies.sh server/internal/apidocs/package-lock.json
 
   images:
     name: Build the server images
